@@ -1,12 +1,10 @@
-import { isNotNull } from "drizzle-orm";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { AppNav } from "@/components/app-nav";
+import { AppShell } from "@/components/app-shell";
 import { SettingsTabs } from "@/components/settings-tabs";
-import { getDb } from "@/db";
-import { storeSettings } from "@/db/schema";
 import { getSession, hasPermission } from "@/lib/auth";
 import { isSetupComplete } from "@/lib/setup";
+import { getShellBusinessName } from "@/lib/shell-context";
 import { getUmumSettings } from "@/lib/system-settings";
 import { UmumSettingsClient } from "./umum-settings-client";
 
@@ -41,29 +39,24 @@ export default async function PengaturanUmumPage() {
     );
   }
 
-  const db = getDb();
-  const [store] = await db
-    .select({ businessName: storeSettings.businessName })
-    .from(storeSettings)
-    .where(isNotNull(storeSettings.setupCompletedAt))
-    .limit(1);
-
-  const umum = await getUmumSettings();
+  const [businessName, umum] = await Promise.all([
+    getShellBusinessName(),
+    getUmumSettings(),
+  ]);
 
   return (
-    <div className="min-h-screen bg-[#121212] md:pl-60">
-      <AppNav
-        businessName={store?.businessName ?? "Manajemen Stok"}
-        user={session}
-        activePath="/admin/settings"
-      />
-      <main className="mx-auto max-w-3xl space-y-6 px-4 py-8 pb-24 sm:px-6 md:pb-8">
+    <AppShell
+      businessName={businessName}
+      user={session}
+      activePath="/pengaturan/umum"
+    >
+      <main className="mx-auto max-w-3xl space-y-6 px-4 py-8 sm:px-6">
         <SettingsTabs activeTab="umum" />
         <UmumSettingsClient
           initialSettings={umum}
           canManage={hasPermission(session, "pengaturan:manage")}
         />
       </main>
-    </div>
+    </AppShell>
   );
 }

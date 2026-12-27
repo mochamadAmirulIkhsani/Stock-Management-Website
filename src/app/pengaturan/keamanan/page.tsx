@@ -1,12 +1,10 @@
-import { isNotNull } from "drizzle-orm";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { AppNav } from "@/components/app-nav";
+import { AppShell } from "@/components/app-shell";
 import { SettingsTabs } from "@/components/settings-tabs";
-import { getDb } from "@/db";
-import { storeSettings } from "@/db/schema";
 import { getSession, hasPermission } from "@/lib/auth";
 import { isSetupComplete } from "@/lib/setup";
+import { getShellBusinessName } from "@/lib/shell-context";
 import { getKeamananSettings } from "@/lib/system-settings";
 import { KeamananSettingsClient } from "./keamanan-settings-client";
 
@@ -42,23 +40,18 @@ export default async function PengaturanKeamananPage() {
     );
   }
 
-  const db = getDb();
-  const [store] = await db
-    .select({ businessName: storeSettings.businessName })
-    .from(storeSettings)
-    .where(isNotNull(storeSettings.setupCompletedAt))
-    .limit(1);
-
-  const keamanan = await getKeamananSettings();
+  const [businessName, keamanan] = await Promise.all([
+    getShellBusinessName(),
+    getKeamananSettings(),
+  ]);
 
   return (
-    <div className="min-h-screen bg-[#121212] md:pl-60">
-      <AppNav
-        businessName={store?.businessName ?? "Manajemen Stok"}
-        user={session}
-        activePath="/admin/settings"
-      />
-      <main className="mx-auto max-w-3xl space-y-6 px-4 py-8 pb-24 sm:px-6 md:pb-8">
+    <AppShell
+      businessName={businessName}
+      user={session}
+      activePath="/pengaturan/keamanan"
+    >
+      <main className="mx-auto max-w-3xl space-y-6 px-4 py-8 sm:px-6">
         <SettingsTabs activeTab="keamanan" />
         <KeamananSettingsClient
           initialSettings={keamanan}
@@ -66,6 +59,6 @@ export default async function PengaturanKeamananPage() {
           isSuperAdmin={session.isSuperAdmin}
         />
       </main>
-    </div>
+    </AppShell>
   );
 }

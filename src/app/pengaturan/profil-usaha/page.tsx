@@ -1,7 +1,7 @@
 import { isNotNull } from "drizzle-orm";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { AppNav } from "@/components/app-nav";
+import { AppShell } from "@/components/app-shell";
 import { SettingsTabs } from "@/components/settings-tabs";
 import { getDb } from "@/db";
 import { storeSettings } from "@/db/schema";
@@ -56,13 +56,12 @@ export default async function PengaturanProfilUsahaPage() {
     .limit(1);
 
   return (
-    <div className="min-h-screen bg-[#121212] md:pl-60">
-      <AppNav
-        businessName={settings?.businessName ?? "Manajemen Stok"}
-        user={session}
-        activePath="/admin/settings"
-      />
-      <main className="mx-auto max-w-3xl space-y-6 px-4 py-8 pb-24 sm:px-6 md:pb-8">
+    <AppShell
+      businessName={settings?.businessName ?? "Manajemen Stok"}
+      user={session}
+      activePath="/pengaturan/profil-usaha"
+    >
+      <main className="mx-auto max-w-3xl space-y-6 px-4 py-8 sm:px-6">
         <SettingsTabs activeTab="profil-usaha" />
         <ProfilUsahaClient
           initialBusinessName={settings?.businessName ?? ""}
@@ -76,6 +75,6 @@ export default async function PengaturanProfilUsahaPage() {
           canManageBackup={hasPermission(session, "cadangan:manage")}
         />
       </main>
-    </div>
+    </AppShell>
   );
 }
