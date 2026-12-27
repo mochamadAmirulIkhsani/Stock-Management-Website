@@ -10,12 +10,7 @@ import { POST as postLogin } from "@/app/api/auth/login/route";
 
 describe("CLI Admin Password Recovery (admin:reset-password)", () => {
   let testDb: TestDatabase;
-  const tsxBin = path.resolve(
-    process.cwd(),
-    "node_modules",
-    ".bin",
-    process.platform === "win32" ? "tsx.cmd" : "tsx"
-  );
+  const tsxCli = path.resolve(process.cwd(), "node_modules", "tsx", "dist", "cli.mjs");
   const cliScript = path.resolve(process.cwd(), "src/cli/admin-reset-password.ts");
 
   beforeAll(async () => {
@@ -59,12 +54,11 @@ describe("CLI Admin Password Recovery (admin:reset-password)", () => {
 
   it("resets Admin password via CLI script, allows login with new password, and logs PASSWORD_RESET in audit_log", async () => {
     const output = execFileSync(
-      tsxBin,
-      [cliScript, "--identifier", "admin_utama", "--password", "SandiDarurat123!"],
+      process.execPath,
+      [tsxCli, cliScript, "--identifier", "admin_utama", "--password", "SandiDarurat123!"],
       {
         env: { ...process.env, DATABASE_URL: testDb.connectionString },
         encoding: "utf8",
-        shell: process.platform === "win32",
       }
     );
 
@@ -109,24 +103,22 @@ describe("CLI Admin Password Recovery (admin:reset-password)", () => {
   it("rejects non-Admin users and missing users with non-zero exit status", () => {
     expect(() =>
       execFileSync(
-        tsxBin,
-        [cliScript, "--identifier", "staf_satu", "--password", "SandiDarurat123!"],
+        process.execPath,
+        [tsxCli, cliScript, "--identifier", "staf_satu", "--password", "SandiDarurat123!"],
         {
           env: { ...process.env, DATABASE_URL: testDb.connectionString },
           stdio: "pipe",
-          shell: process.platform === "win32",
         }
       )
     ).toThrow();
 
     expect(() =>
       execFileSync(
-        tsxBin,
-        [cliScript, "--identifier", "tidak_ada", "--password", "SandiDarurat123!"],
+        process.execPath,
+        [tsxCli, cliScript, "--identifier", "tidak_ada", "--password", "SandiDarurat123!"],
         {
           env: { ...process.env, DATABASE_URL: testDb.connectionString },
           stdio: "pipe",
-          shell: process.platform === "win32",
         }
       )
     ).toThrow();
