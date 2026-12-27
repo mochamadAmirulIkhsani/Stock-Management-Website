@@ -1,24 +1,18 @@
 import { and, eq, ne, or, sql } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { getDb } from "@/db";
-import { users } from "@/db/schema";
+import { roles, users } from "@/db/schema";
 import { recordAuditLog } from "@/lib/audit";
-import { authErrorResponse, requireRole } from "@/lib/auth";
+import { authErrorResponse, requirePermission } from "@/lib/auth";
 import { parsePositiveIntId } from "@/lib/master-data";
+import { SYSTEM_ROLE_SLUGS } from "@/lib/rbac";
 import { isPgUniqueViolation, updateUserSchema } from "@/lib/user-validation";
 
 class UserNotFoundError extends Error {}
-class LastAdminError extends Error {}
+class InvalidRoleError extends Error {}
+class EscalationError extends Error {}
+class LastSuperAdminError extends Error {}
 class DuplicateUserError extends Error {}
-
-const publicUserColumns = {
-  id: users.id,
-  username: users.username,
-  email: users.email,
-  role: users.role,
-  isActive: users.isActive,
-  createdAt: users.createdAt,
-};
 
 export async function PATCH(
   req: Request,
@@ -26,7 +20,7 @@ export async function PATCH(
 ) {
   let actor;
   try {
-    actor = await requireRole(["ADMIN"], req);
+    actor = await requirePermission("pengguna:edit", req);
   } catch (err) {
     const res = authErrorResponse(err);
     if (res) return res;
@@ -36,7 +30,10 @@ export async function PATCH(
   const { id: rawId } = await context.params;
   const userId = parsePositiveIntId(rawId);
   if (!userId) {
-    return NextResponse.json({ error: "ID pengguna tidak valid." }, { status: 400 });
+    return NextResponse.json(
+      { error: "ID pengguna tidak valid." },
+      { status: 400 }
+    );
   }
 
   let body: unknown;
@@ -52,7 +49,10 @@ export async function PATCH(
   const parsed = updateUserSchema.safeParse(body);
   if (!parsed.success) {
     return NextResponse.json(
-      { error: parsed.error.issues[0]?.message ?? "Data pembaruan tidak valid." },
+      {
+        error:
+          parsed.error.issues[0]?.message ?? "Data pembaruan tidak valid.",
+      },
       { status: 400 }
     );
   }
@@ -61,44 +61,109 @@ export async function PATCH(
 
   try {
     const updated = await db.transaction(async (tx) => {
-      // Lock active ADMIN rows to prevent concurrent last-admin deactivation/demotion races
-      const activeAdminsResult = await tx.execute<{ id: number }>(
-        sql`SELECT id FROM users WHERE role = 'ADMIN' AND is_active = true FOR UPDATE`
+      // Lock active Super Admin rows to prevent concurrent last-Super-Admin deactivation/demotion races
+      const activeSuperAdminsResult = await tx.execute<{ id: number }>(
+        sql`SELECT u.id
+            FROM users u
+            INNER JOIN roles r ON r.id = u.role_id
+            WHERE r.slug = ${SYSTEM_ROLE_SLUGS.SUPER_ADMIN} AND u.is_active = true
+            FOR UPDATE OF u`
       );
-      const activeAdminIds = new Set(activeAdminsResult.rows.map((r) => r.id));
+      const activeSuperAdminIds = new Set(
+        activeSuperAdminsResult.rows.map((r) => r.id)
+      );
 
-      const [target] = await tx
-        .select()
+      const [targetRow] = await tx
+        .select({
+          id: users.id,
+          username: users.username,
+          email: users.email,
+          namaLengkap: users.namaLengkap,
+          roleId: users.roleId,
+          isActive: users.isActive,
+          lastLoginAt: users.lastLoginAt,
+          createdAt: users.createdAt,
+        })
         .from(users)
         .where(eq(users.id, userId))
         .for("update")
         .limit(1);
 
-      if (!target) {
+      if (!targetRow) {
         throw new UserNotFoundError("Pengguna tidak ditemukan.");
       }
 
-      const nextRole = parsed.data.role ?? target.role;
-      const nextIsActive = parsed.data.isActive ?? target.isActive;
-      const nextUsername = parsed.data.username ?? target.username;
-      const nextEmail = parsed.data.email ?? target.email;
+      const [currentRole] = await tx
+        .select()
+        .from(roles)
+        .where(eq(roles.id, targetRow.roleId))
+        .limit(1);
 
-      const isCurrentlyActiveAdmin = target.role === "ADMIN" && target.isActive;
-      const willRemainActiveAdmin = nextRole === "ADMIN" && nextIsActive;
+      let nextRole = currentRole;
+      if (parsed.data.roleId !== undefined) {
+        const [resolved] = await tx
+          .select()
+          .from(roles)
+          .where(eq(roles.id, parsed.data.roleId))
+          .limit(1);
+        if (!resolved) {
+          throw new InvalidRoleError("Peran tidak ditemukan.");
+        }
+        nextRole = resolved;
+      } else if (parsed.data.roleSlug !== undefined) {
+        const [resolved] = await tx
+          .select()
+          .from(roles)
+          .where(eq(roles.slug, parsed.data.roleSlug))
+          .limit(1);
+        if (!resolved) {
+          throw new InvalidRoleError("Peran tidak ditemukan.");
+        }
+        nextRole = resolved;
+      }
 
-      if (isCurrentlyActiveAdmin && !willRemainActiveAdmin && activeAdminIds.size <= 1) {
-        throw new LastAdminError(
-          "Tidak dapat menonaktifkan atau menurunkan peran Admin aktif terakhir."
+      // Anti privilege-escalation: only Super Admin can edit Super Admin accounts or assign Super Admin role
+      if (
+        !actor.isSuperAdmin &&
+        (currentRole.slug === SYSTEM_ROLE_SLUGS.SUPER_ADMIN ||
+          nextRole.slug === SYSTEM_ROLE_SLUGS.SUPER_ADMIN)
+      ) {
+        throw new EscalationError(
+          "Hanya Super Admin yang dapat mengelola akun atau peran Super Admin."
         );
       }
 
-      if (nextUsername !== target.username || nextEmail !== target.email) {
+      const nextIsActive = parsed.data.isActive ?? targetRow.isActive;
+      const nextUsername = parsed.data.username ?? targetRow.username;
+      const nextEmail = parsed.data.email ?? targetRow.email;
+      const nextNamaLengkap =
+        parsed.data.namaLengkap !== undefined
+          ? parsed.data.namaLengkap
+          : targetRow.namaLengkap;
+
+      const isCurrentlyActiveSuperAdmin =
+        currentRole.slug === SYSTEM_ROLE_SLUGS.SUPER_ADMIN &&
+        targetRow.isActive;
+      const willRemainActiveSuperAdmin =
+        nextRole.slug === SYSTEM_ROLE_SLUGS.SUPER_ADMIN && nextIsActive;
+
+      if (
+        isCurrentlyActiveSuperAdmin &&
+        !willRemainActiveSuperAdmin &&
+        activeSuperAdminIds.size <= 1
+      ) {
+        throw new LastSuperAdminError(
+          "Tidak dapat menonaktifkan atau menurunkan peran Super Admin aktif terakhir."
+        );
+      }
+
+      if (nextUsername !== targetRow.username || nextEmail !== targetRow.email) {
         const conflict = await tx
           .select({ id: users.id })
           .from(users)
           .where(
             and(
-              ne(users.id, target.id),
+              ne(users.id, targetRow.id),
               or(
                 eq(users.username, nextUsername),
                 eq(sql`lower(${users.email})`, nextEmail.toLowerCase())
@@ -117,13 +182,23 @@ export async function PATCH(
         .set({
           username: nextUsername,
           email: nextEmail,
-          role: nextRole,
+          namaLengkap: nextNamaLengkap,
+          roleId: nextRole.id,
           isActive: nextIsActive,
         })
-        .where(eq(users.id, target.id))
-        .returning(publicUserColumns);
+        .where(eq(users.id, targetRow.id))
+        .returning({
+          id: users.id,
+          username: users.username,
+          email: users.email,
+          namaLengkap: users.namaLengkap,
+          roleId: users.roleId,
+          isActive: users.isActive,
+          lastLoginAt: users.lastLoginAt,
+          createdAt: users.createdAt,
+        });
 
-      if (target.isActive && !saved.isActive) {
+      if (targetRow.isActive && !saved.isActive) {
         await recordAuditLog(
           {
             actorUserId: actor.id,
@@ -135,7 +210,7 @@ export async function PATCH(
           },
           tx
         );
-      } else if (!target.isActive && saved.isActive) {
+      } else if (!targetRow.isActive && saved.isActive) {
         await recordAuditLog(
           {
             actorUserId: actor.id,
@@ -150,20 +225,26 @@ export async function PATCH(
       }
 
       const profileChanged =
-        target.username !== saved.username ||
-        target.email !== saved.email ||
-        target.role !== saved.role;
+        targetRow.username !== saved.username ||
+        targetRow.email !== saved.email ||
+        targetRow.namaLengkap !== saved.namaLengkap ||
+        targetRow.roleId !== saved.roleId;
 
       if (profileChanged) {
         const changes: string[] = [];
-        if (target.username !== saved.username) {
-          changes.push(`username: ${target.username} -> ${saved.username}`);
+        if (targetRow.username !== saved.username) {
+          changes.push(`username: ${targetRow.username} -> ${saved.username}`);
         }
-        if (target.email !== saved.email) {
-          changes.push(`email: ${target.email} -> ${saved.email}`);
+        if (targetRow.email !== saved.email) {
+          changes.push(`email: ${targetRow.email} -> ${saved.email}`);
         }
-        if (target.role !== saved.role) {
-          changes.push(`peran: ${target.role} -> ${saved.role}`);
+        if (targetRow.namaLengkap !== saved.namaLengkap) {
+          changes.push(
+            `nama lengkap: ${targetRow.namaLengkap ?? "-"} -> ${saved.namaLengkap ?? "-"}`
+          );
+        }
+        if (targetRow.roleId !== saved.roleId) {
+          changes.push(`peran: ${currentRole.name} -> ${nextRole.name}`);
         }
         await recordAuditLog(
           {
@@ -178,7 +259,11 @@ export async function PATCH(
         );
       }
 
-      return saved;
+      return {
+        ...saved,
+        roleSlug: nextRole.slug,
+        roleName: nextRole.name,
+      };
     });
 
     return NextResponse.json({ ok: true, user: updated }, { status: 200 });
@@ -186,8 +271,11 @@ export async function PATCH(
     if (err instanceof UserNotFoundError) {
       return NextResponse.json({ error: err.message }, { status: 404 });
     }
-    if (err instanceof LastAdminError) {
+    if (err instanceof InvalidRoleError || err instanceof LastSuperAdminError) {
       return NextResponse.json({ error: err.message }, { status: 400 });
+    }
+    if (err instanceof EscalationError) {
+      return NextResponse.json({ error: err.message }, { status: 403 });
     }
     if (err instanceof DuplicateUserError || isPgUniqueViolation(err)) {
       return NextResponse.json(

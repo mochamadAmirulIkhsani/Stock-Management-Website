@@ -27,6 +27,9 @@ describe("Database migrations (idempotent startup)", () => {
 
     expect(tableNames).toContain("store_settings");
     expect(tableNames).toContain("users");
+    expect(tableNames).toContain("roles");
+    expect(tableNames).toContain("permissions");
+    expect(tableNames).toContain("role_permissions");
     expect(tableNames).toContain("satuan");
     expect(tableNames).toContain("audit_log");
 
@@ -43,7 +46,18 @@ describe("Database migrations (idempotent startup)", () => {
       WHERE table_schema = 'public' AND table_name = 'users'
     `);
     expect(userCols.rows.map((r) => r.column_name)).toEqual(
-      expect.arrayContaining(["id", "username", "email", "password_hash", "role", "is_active", "created_at"])
+      expect.arrayContaining([
+        "id",
+        "username",
+        "email",
+        "nama_lengkap",
+        "password_hash",
+        "role_id",
+        "is_active",
+        "last_login_at",
+        "session_version",
+        "created_at",
+      ])
     );
 
     const satuanCols = await testDb.pool.query<{ column_name: string }>(`

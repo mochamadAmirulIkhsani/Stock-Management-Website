@@ -5,12 +5,11 @@ import {
   numeric,
   pgEnum,
   pgTable,
+  primaryKey,
   serial,
   text,
   timestamp,
 } from "drizzle-orm/pg-core";
-
-export const userRoleEnum = pgEnum("user_role", ["ADMIN", "STAF"]);
 
 export const mutasiTypeEnum = pgEnum("mutasi_type", [
   "MASUK",
@@ -18,6 +17,37 @@ export const mutasiTypeEnum = pgEnum("mutasi_type", [
   "OPNAME",
   "VOID",
 ]);
+
+export const roles = pgTable("roles", {
+  id: serial("id").primaryKey(),
+  slug: text("slug").notNull().unique(),
+  name: text("name").notNull().unique(),
+  description: text("description"),
+  isSystem: boolean("is_system").notNull().default(false),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const permissions = pgTable("permissions", {
+  id: serial("id").primaryKey(),
+  code: text("code").notNull().unique(),
+  module: text("module").notNull(),
+  description: text("description").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const rolePermissions = pgTable(
+  "role_permissions",
+  {
+    roleId: integer("role_id")
+      .notNull()
+      .references(() => roles.id, { onDelete: "cascade" }),
+    permissionId: integer("permission_id")
+      .notNull()
+      .references(() => permissions.id, { onDelete: "cascade" }),
+  },
+  (table) => [primaryKey({ columns: [table.roleId, table.permissionId] })]
+);
 
 export const storeSettings = pgTable("store_settings", {
   id: serial("id").primaryKey(),
@@ -31,9 +61,14 @@ export const users = pgTable("users", {
   id: serial("id").primaryKey(),
   username: text("username").notNull().unique(),
   email: text("email").notNull().unique(),
+  namaLengkap: text("nama_lengkap"),
   passwordHash: text("password_hash").notNull(),
-  role: userRoleEnum("role").notNull().default("STAF"),
+  roleId: integer("role_id")
+    .notNull()
+    .references(() => roles.id, { onDelete: "restrict" }),
   isActive: boolean("is_active").notNull().default(true),
+  lastLoginAt: timestamp("last_login_at", { withTimezone: true }),
+  sessionVersion: integer("session_version").notNull().default(1),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
@@ -97,6 +132,9 @@ export const mutasiStok = pgTable("mutasi_stok", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
+export type Role = typeof roles.$inferSelect;
+export type Permission = typeof permissions.$inferSelect;
+export type RolePermission = typeof rolePermissions.$inferSelect;
 export type StoreSettings = typeof storeSettings.$inferSelect;
 export type User = typeof users.$inferSelect;
 export type Satuan = typeof satuan.$inferSelect;

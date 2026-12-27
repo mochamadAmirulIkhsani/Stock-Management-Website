@@ -2,12 +2,12 @@ import { asc, count, eq, sql } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { getDb } from "@/db";
 import { barang, kategori, satuan } from "@/db/schema";
-import { authErrorResponse, requireAuth, requireRole } from "@/lib/auth";
+import { authErrorResponse, requirePermission } from "@/lib/auth";
 import { barangCreateSchema, buildBarangFilters, getPgErrorCode } from "@/lib/master-data";
 
 export async function GET(req: Request) {
   try {
-    await requireAuth(req);
+    await requirePermission("barang:view", req);
     const url = new URL(req.url);
 
     const rawPage = Number(url.searchParams.get("page") ?? "1");
@@ -66,7 +66,7 @@ export async function GET(req: Request) {
 
 export async function POST(req: Request) {
   try {
-    await requireRole(["ADMIN"], req);
+    await requirePermission("barang:create", req);
     const body = await req.json().catch(() => null);
     const parsed = barangCreateSchema.safeParse(body);
     if (!parsed.success) {

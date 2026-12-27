@@ -17,6 +17,15 @@ import type { ComponentType } from "react";
 import { useState } from "react";
 import { SignOutButton } from "@/components/sign-out-button";
 import type { SessionUser } from "@/lib/auth";
+import type { PermissionCode } from "@/lib/rbac";
+
+function userHasAnyPermission(
+  user: SessionUser,
+  required: readonly PermissionCode[]
+): boolean {
+  if (user.isSuperAdmin || user.roleSlug === "super_admin") return true;
+  return required.some((perm) => user.permissions.includes(perm));
+}
 
 export type NavPath =
   | "/"
@@ -38,28 +47,57 @@ interface NavItem {
   href: NavPath;
   label: string;
   icon: ComponentType<{ className?: string; strokeWidth?: number }>;
+  requiredPermissions: readonly PermissionCode[];
 }
 
 const PRIMARY_NAV_ITEMS: NavItem[] = [
-  { href: "/", label: "Beranda", icon: Home },
-  { href: "/mutasi", label: "Mutasi Stok", icon: ArrowLeftRight },
-  { href: "/barang", label: "Barang", icon: Package },
-  { href: "/kategori", label: "Kategori", icon: Tag },
-  { href: "/satuan", label: "Satuan", icon: Ruler },
+  { href: "/", label: "Beranda", icon: Home, requiredPermissions: ["beranda:view"] },
+  {
+    href: "/mutasi",
+    label: "Mutasi Stok",
+    icon: ArrowLeftRight,
+    requiredPermissions: ["mutasi_stok:view", "barang_masuk:view", "barang_keluar:view"],
+  },
+  { href: "/barang", label: "Barang", icon: Package, requiredPermissions: ["barang:view"] },
+  {
+    href: "/kategori",
+    label: "Kategori",
+    icon: Tag,
+    requiredPermissions: ["barang:view", "kategori:manage"],
+  },
+  {
+    href: "/satuan",
+    label: "Satuan",
+    icon: Ruler,
+    requiredPermissions: ["barang:view", "satuan:manage"],
+  },
 ];
 
 const ADMIN_NAV_ITEMS: NavItem[] = [
-  { href: "/admin/users", label: "Pengguna", icon: Users },
-  { href: "/admin/audit-log", label: "Audit Log", icon: ClipboardList },
-  { href: "/admin/settings", label: "Pengaturan Toko", icon: Settings },
+  { href: "/admin/users", label: "Pengguna", icon: Users, requiredPermissions: ["pengguna:view"] },
+  {
+    href: "/admin/audit-log",
+    label: "Audit Log",
+    icon: ClipboardList,
+    requiredPermissions: ["log_aktivitas:view"],
+  },
+  {
+    href: "/admin/settings",
+    label: "Pengaturan Toko",
+    icon: Settings,
+    requiredPermissions: ["pengaturan:view"],
+  },
 ];
 
 export function AppNav({ businessName, user, activePath }: AppNavProps) {
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const allNavItems =
-    user.role === "ADMIN"
-      ? [...PRIMARY_NAV_ITEMS, ...ADMIN_NAV_ITEMS]
-      : PRIMARY_NAV_ITEMS;
+  const visiblePrimaryItems = PRIMARY_NAV_ITEMS.filter((item) =>
+    userHasAnyPermission(user, item.requiredPermissions)
+  );
+  const visibleAdminItems = ADMIN_NAV_ITEMS.filter((item) =>
+    userHasAnyPermission(user, item.requiredPermissions)
+  );
+  const allNavItems = [...visiblePrimaryItems, ...visibleAdminItems];
 
   return (
     <>
@@ -82,7 +120,7 @@ export function AppNav({ businessName, user, activePath }: AppNavProps) {
             Operasional
           </div>
           <div className="space-y-1">
-            {PRIMARY_NAV_ITEMS.map((item) => {
+            {visiblePrimaryItems.map((item) => {
               const Icon = item.icon;
               const active = activePath === item.href;
               return (
@@ -107,13 +145,13 @@ export function AppNav({ businessName, user, activePath }: AppNavProps) {
             })}
           </div>
 
-          {user.role === "ADMIN" && (
+          {visibleAdminItems.length > 0 && (
             <>
               <div className="mt-6 mb-2 px-2.5 text-xs font-medium text-[#98989D]">
                 Administrasi
               </div>
               <div className="space-y-1">
-                {ADMIN_NAV_ITEMS.map((item) => {
+                {visibleAdminItems.map((item) => {
                   const Icon = item.icon;
                   const active = activePath === item.href;
                   return (
@@ -147,7 +185,7 @@ export function AppNav({ businessName, user, activePath }: AppNavProps) {
               {user.username}
             </span>
             <span className="font-mono text-xs text-[#00E5FF]">
-              {user.role === "ADMIN" ? "Admin" : "Staf"}
+              {user.roleName}
             </span>
           </div>
           <div className="[&>button]:w-full">
@@ -233,7 +271,7 @@ export function AppNav({ businessName, user, activePath }: AppNavProps) {
               <div className="flex items-center justify-between text-sm">
                 <span className="font-medium text-white">{user.username}</span>
                 <span className="font-mono text-xs text-[#00E5FF]">
-                  {user.role === "ADMIN" ? "Admin" : "Staf"}
+                  {user.roleName}
                 </span>
               </div>
               <div className="[&>button]:w-full [&>button]:min-h-[44px]">

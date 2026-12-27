@@ -1,6 +1,7 @@
 import { and, eq, isNotNull, sql } from "drizzle-orm";
 import { getDb } from "@/db";
-import { satuan, storeSettings, users } from "@/db/schema";
+import { roles, satuan, storeSettings, users } from "@/db/schema";
+import { SYSTEM_ROLE_SLUGS } from "@/lib/rbac";
 import { hashPassword } from "./password";
 
 export const DEFAULT_INDONESIAN_SATUAN = [
@@ -28,17 +29,24 @@ export interface CompleteSetupInput {
   username: string;
   email: string;
   password: string;
+  namaLengkap?: string | null;
 }
 
 export async function isSetupComplete(): Promise<boolean> {
   const db = getDb();
-  const [adminUser] = await db
+  const [superAdminUser] = await db
     .select({ id: users.id })
     .from(users)
-    .where(and(eq(users.role, "ADMIN"), eq(users.isActive, true)))
+    .innerJoin(roles, eq(users.roleId, roles.id))
+    .where(
+      and(
+        eq(roles.slug, SYSTEM_ROLE_SLUGS.SUPER_ADMIN),
+        eq(users.isActive, true)
+      )
+    )
     .limit(1);
 
-  if (!adminUser) {
+  if (!superAdminUser) {
     return false;
   }
 
@@ -53,7 +61,7 @@ export async function isSetupComplete(): Promise<boolean> {
 
 export async function completeInitialSetup(
   input: CompleteSetupInput
-): Promise<{ adminUserId: number }> {
+): Promise<{ adminUserId: number; sessionVersion: number }> {
   const db = getDb();
   const passwordHash = hashPassword(input.password);
 
@@ -61,10 +69,22 @@ export async function completeInitialSetup(
     // Serialize concurrent setup requests across transactions
     await tx.execute(sql`SELECT pg_advisory_xact_lock(711001)`);
 
-    const [existingAdmin] = await tx
+    const [superAdminRole] = await tx
+      .select({ id: roles.id })
+      .from(roles)
+      .where(eq(roles.slug, SYSTEM_ROLE_SLUGS.SUPER_ADMIN))
+      .limit(1);
+
+    if (!superAdminRole) {
+      throw new Error(
+        "Peran sistem 'Super Admin' belum tersedia. Jalankan migrasi database terlebih dahulu."
+      );
+    }
+
+    const [existingSuperAdmin] = await tx
       .select({ id: users.id })
       .from(users)
-      .where(eq(users.role, "ADMIN"))
+      .where(eq(users.roleId, superAdminRole.id))
       .limit(1);
 
     const [existingSettings] = await tx
@@ -73,7 +93,7 @@ export async function completeInitialSetup(
       .where(isNotNull(storeSettings.setupCompletedAt))
       .limit(1);
 
-    if (existingAdmin || existingSettings) {
+    if (existingSuperAdmin || existingSettings) {
       throw new SetupAlreadyCompletedError();
     }
 
@@ -82,11 +102,13 @@ export async function completeInitialSetup(
       .values({
         username: input.username,
         email: input.email,
+        namaLengkap: input.namaLengkap ?? null,
         passwordHash,
-        role: "ADMIN",
+        roleId: superAdminRole.id,
         isActive: true,
+        sessionVersion: 1,
       })
-      .returning({ id: users.id });
+      .returning({ id: users.id, sessionVersion: users.sessionVersion });
 
     await tx.insert(storeSettings).values({
       businessName: input.businessName,
@@ -100,6 +122,9 @@ export async function completeInitialSetup(
       .values(DEFAULT_INDONESIAN_SATUAN.map((name) => ({ name })))
       .onConflictDoNothing();
 
-    return { adminUserId: createdAdmin.id };
+    return {
+      adminUserId: createdAdmin.id,
+      sessionVersion: createdAdmin.sessionVersion,
+    };
   });
 }

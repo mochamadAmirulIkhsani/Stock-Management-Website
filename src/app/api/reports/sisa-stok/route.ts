@@ -2,7 +2,7 @@ import { asc, eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { getDb } from "@/db";
 import { barang, kategori, satuan } from "@/db/schema";
-import { authErrorResponse, requireRole } from "@/lib/auth";
+import { authErrorResponse, requireAllPermissions } from "@/lib/auth";
 import { buildBarangFilters } from "@/lib/master-data";
 import { parseDecimalToCents } from "@/lib/mutasi-stok";
 import {
@@ -29,7 +29,7 @@ function computeStatusLabel(
 
 export async function GET(req: Request) {
   try {
-    await requireRole(["ADMIN"], req);
+    await requireAllPermissions(["laporan_inventaris:view", "laporan:export"], req);
     const url = new URL(req.url);
     const format = parseReportFormat(url.searchParams.get("format"));
     if (!format) {

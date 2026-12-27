@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { AppNav } from "@/components/app-nav";
 import { getDb } from "@/db";
 import { storeSettings } from "@/db/schema";
-import { getSession } from "@/lib/auth";
+import { getSession, hasAnyPermission } from "@/lib/auth";
 import { isSetupComplete } from "@/lib/setup";
 import { BarangClient } from "./barang-client";
 
@@ -34,7 +34,13 @@ export default async function BarangPage() {
         activePath="/barang"
       />
       <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
-        <BarangClient isAdmin={session.role === "ADMIN"} />
+        <BarangClient
+          isAdmin={hasAnyPermission(session, [
+            "barang:create",
+            "barang:edit",
+            "barang:delete",
+          ])}
+        />
       </main>
     </div>
   );

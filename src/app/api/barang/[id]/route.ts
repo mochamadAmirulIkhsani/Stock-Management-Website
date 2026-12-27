@@ -2,7 +2,7 @@ import { and, eq, ne, sql } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { getDb } from "@/db";
 import { barang, kategori, satuan } from "@/db/schema";
-import { authErrorResponse, requireAuth, requireRole } from "@/lib/auth";
+import { authErrorResponse, requirePermission } from "@/lib/auth";
 import {
   barangUpdateSchema,
   getPgErrorCode,
@@ -15,7 +15,7 @@ export async function GET(
   context: { params: Promise<{ id: string }> }
 ) {
   try {
-    await requireAuth(req);
+    await requirePermission("barang:view", req);
     const { id: rawId } = await context.params;
     const id = parsePositiveIntId(rawId);
     if (!id) {
@@ -61,7 +61,7 @@ export async function PATCH(
   context: { params: Promise<{ id: string }> }
 ) {
   try {
-    await requireRole(["ADMIN"], req);
+    await requirePermission("barang:edit", req);
     const { id: rawId } = await context.params;
     const id = parsePositiveIntId(rawId);
     if (!id) {
@@ -157,7 +157,7 @@ export async function DELETE(
   context: { params: Promise<{ id: string }> }
 ) {
   try {
-    await requireRole(["ADMIN"], req);
+    await requirePermission("barang:delete", req);
     const { id: rawId } = await context.params;
     const id = parsePositiveIntId(rawId);
     if (!id) {

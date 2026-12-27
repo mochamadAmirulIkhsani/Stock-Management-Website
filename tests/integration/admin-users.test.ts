@@ -4,6 +4,7 @@ import { runMigrations } from "@/db/migrate";
 import { auditLog, storeSettings, users } from "@/db/schema";
 import { hashPassword } from "@/lib/password";
 import { startTestDatabase, type TestDatabase } from "../helpers/pg-test-harness";
+import { getSystemRoleIds, type SystemRoleIdMap } from "../helpers/rbac-test-helper";
 import { POST as postLogin } from "@/app/api/auth/login/route";
 import { GET as getUsers, POST as postUsers } from "@/app/api/admin/users/route";
 import { PATCH as patchUser } from "@/app/api/admin/users/[id]/route";
@@ -30,6 +31,7 @@ async function loginAs(identifier: string, password: string): Promise<string> {
 
 describe("Admin User Management & Audit Log (/api/admin/users, /api/admin/audit-logs)", () => {
   let testDb: TestDatabase;
+  let roleIds: SystemRoleIdMap;
 
   beforeAll(async () => {
     testDb = await startTestDatabase();
@@ -43,6 +45,7 @@ describe("Admin User Management & Audit Log (/api/admin/users, /api/admin/audit-
       "TRUNCATE TABLE audit_log, store_settings, users RESTART IDENTITY CASCADE"
     );
     const db = getDb();
+    roleIds = await getSystemRoleIds();
     await db.insert(storeSettings).values({
       businessName: "Toko Uji Admin",
       setupCompletedAt: new Date(),
@@ -52,14 +55,14 @@ describe("Admin User Management & Audit Log (/api/admin/users, /api/admin/audit-
         username: "admin_utama",
         email: "admin@toko.id",
         passwordHash: hashPassword("AdminSandi123!"),
-        role: "ADMIN",
+        roleId: roleIds.super_admin,
         isActive: true,
       },
       {
         username: "staf_satu",
         email: "staf@toko.id",
         passwordHash: hashPassword("StafSandi123!"),
-        role: "STAF",
+        roleId: roleIds.warehouse_staff,
         isActive: true,
       },
     ]);
@@ -93,7 +96,7 @@ describe("Admin User Management & Audit Log (/api/admin/users, /api/admin/audit-
           username: "baru",
           email: "baru@toko.id",
           password: "Password123!",
-          role: "STAF",
+          roleId: roleIds.warehouse_staff,
         }),
       })
     );
@@ -114,7 +117,7 @@ describe("Admin User Management & Audit Log (/api/admin/users, /api/admin/audit-
           username: "staf_baru",
           email: "staf.baru@toko.id",
           password: "PasswordBaru123!",
-          role: "STAF",
+          roleId: roleIds.warehouse_staff,
         }),
       })
     );
@@ -123,7 +126,7 @@ describe("Admin User Management & Audit Log (/api/admin/users, /api/admin/audit-
     expect(createdBody.user).toMatchObject({
       username: "staf_baru",
       email: "staf.baru@toko.id",
-      role: "STAF",
+      roleSlug: "warehouse_staff",
       isActive: true,
     });
     expect(createdBody.user.passwordHash).toBeUndefined();
@@ -140,7 +143,7 @@ describe("Admin User Management & Audit Log (/api/admin/users, /api/admin/audit-
           username: "staf_baru",
           email: "lain@toko.id",
           password: "PasswordBaru123!",
-          role: "STAF",
+          roleId: roleIds.warehouse_staff,
         }),
       })
     );
@@ -198,13 +201,13 @@ describe("Admin User Management & Audit Log (/api/admin/users, /api/admin/audit-
           "Content-Type": "application/json",
           cookie: adminCookie,
         },
-        body: JSON.stringify({ role: "STAF" }),
+        body: JSON.stringify({ roleId: roleIds.warehouse_staff }),
       }),
       { params: Promise.resolve({ id: "1" }) }
     );
     expect(demoteLastRes.status).toBe(400);
 
-    // Create a second Admin
+    // Create a second Super Admin
     const createSecondAdmin = await postUsers(
       new Request("http://localhost/api/admin/users", {
         method: "POST",
@@ -216,7 +219,7 @@ describe("Admin User Management & Audit Log (/api/admin/users, /api/admin/audit-
           username: "admin_kedua",
           email: "admin2@toko.id",
           password: "AdminKedua123!",
-          role: "ADMIN",
+          roleId: roleIds.super_admin,
         }),
       })
     );
@@ -334,7 +337,7 @@ describe("Admin User Management & Audit Log (/api/admin/users, /api/admin/audit-
           username: "staf_dua",
           email: "staf2@toko.id",
           password: "Password123!",
-          role: "STAF",
+          roleId: roleIds.warehouse_staff,
         }),
       })
     );

@@ -8,20 +8,33 @@ export interface PublicUserRow {
   id: number;
   username: string;
   email: string;
-  role: "ADMIN" | "STAF";
+  namaLengkap?: string | null;
+  roleId: number;
+  roleSlug: string;
+  roleName: string;
   isActive: boolean;
   createdAt: string;
 }
 
+export interface RoleOption {
+  id: number;
+  slug: string;
+  name: string;
+}
+
 interface UserManagementClientProps {
   initialUsers: PublicUserRow[];
+  roles: RoleOption[];
   currentUserId: number;
 }
 
 export function UserManagementClient({
   initialUsers,
+  roles,
   currentUserId,
 }: UserManagementClientProps) {
+  const defaultRoleId =
+    roles.find((r) => r.slug === "warehouse_staff")?.id ?? roles[0]?.id ?? 1;
   const [userList, setUserList] = useState<PublicUserRow[]>(initialUsers);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
@@ -30,14 +43,14 @@ export function UserManagementClient({
   const [newUsername, setNewUsername] = useState("");
   const [newEmail, setNewEmail] = useState("");
   const [newPassword, setNewPassword] = useState("");
-  const [newRole, setNewRole] = useState<"STAF" | "ADMIN">("STAF");
+  const [newRoleId, setNewRoleId] = useState<number>(defaultRoleId);
   const [creating, setCreating] = useState(false);
 
   // Edit modal state
   const [editingUser, setEditingUser] = useState<PublicUserRow | null>(null);
   const [editUsername, setEditUsername] = useState("");
   const [editEmail, setEditEmail] = useState("");
-  const [editRole, setEditRole] = useState<"STAF" | "ADMIN">("STAF");
+  const [editRoleId, setEditRoleId] = useState<number>(defaultRoleId);
   const [savingEdit, setSavingEdit] = useState(false);
 
   // Reset password modal state
@@ -67,7 +80,7 @@ export function UserManagementClient({
           username: newUsername,
           email: newEmail,
           password: newPassword,
-          role: newRole,
+          roleId: newRoleId,
         }),
       });
       const data = (await res.json().catch(() => ({}))) as {
@@ -82,7 +95,7 @@ export function UserManagementClient({
       setNewUsername("");
       setNewEmail("");
       setNewPassword("");
-      setNewRole("STAF");
+      setNewRoleId(defaultRoleId);
       setSuccess(`Pengguna '${data.user?.username ?? ""}' berhasil dibuat.`);
       await refreshUsers();
     } catch {
@@ -98,7 +111,7 @@ export function UserManagementClient({
     setEditingUser(user);
     setEditUsername(user.username);
     setEditEmail(user.email);
-    setEditRole(user.role);
+    setEditRoleId(user.roleId);
   }
 
   async function handleSaveEdit(e: FormEvent<HTMLFormElement>) {
@@ -115,7 +128,7 @@ export function UserManagementClient({
         body: JSON.stringify({
           username: editUsername,
           email: editEmail,
-          role: editRole,
+          roleId: editRoleId,
         }),
       });
       const data = (await res.json().catch(() => ({}))) as { error?: string };
@@ -288,12 +301,15 @@ export function UserManagementClient({
             </label>
             <select
               id="new-role"
-              value={newRole}
-              onChange={(e) => setNewRole(e.target.value === "ADMIN" ? "ADMIN" : "STAF")}
+              value={newRoleId}
+              onChange={(e) => setNewRoleId(Number(e.target.value))}
               className="mt-1 block w-full rounded-lg border border-[#2C2C2E] bg-[#1E1E1E] px-3 py-2 text-sm focus:border-[#00E5FF] focus:outline-none"
             >
-              <option value="STAF">Staf</option>
-              <option value="ADMIN">Admin</option>
+              {roles.map((r) => (
+                <option key={r.id} value={r.id}>
+                  {r.name}
+                </option>
+              ))}
             </select>
           </div>
           <div className="flex items-end">
@@ -335,12 +351,12 @@ export function UserManagementClient({
                   <td className="px-4 py-3">
                     <span
                       className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium ${
-                        u.role === "ADMIN"
+                        u.roleSlug === "super_admin"
                           ? "bg-indigo-50 text-indigo-700"
                           : "bg-[#252525] text-white"
                       }`}
                     >
-                      {u.role === "ADMIN" ? "Admin" : "Staf"}
+                      {u.roleName}
                     </span>
                   </td>
                   <td className="px-4 py-3">
@@ -424,14 +440,15 @@ export function UserManagementClient({
               <div>
                 <label className="block text-sm font-medium text-white">Peran</label>
                 <select
-                  value={editRole}
-                  onChange={(e) =>
-                    setEditRole(e.target.value === "ADMIN" ? "ADMIN" : "STAF")
-                  }
+                  value={editRoleId}
+                  onChange={(e) => setEditRoleId(Number(e.target.value))}
                   className="mt-1 block w-full rounded-lg border border-[#2C2C2E] bg-[#1E1E1E] px-3 py-2 text-sm"
                 >
-                  <option value="STAF">Staf</option>
-                  <option value="ADMIN">Admin</option>
+                  {roles.map((r) => (
+                    <option key={r.id} value={r.id}>
+                      {r.name}
+                    </option>
+                  ))}
                 </select>
               </div>
               <div className="flex justify-end gap-2 pt-2">

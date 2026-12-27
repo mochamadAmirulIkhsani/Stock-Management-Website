@@ -79,14 +79,18 @@ describe("Setup API (/api/setup)", () => {
       username: string;
       email: string;
       password_hash: string;
-      role: string;
+      role_slug: string;
       is_active: boolean;
-    }>("SELECT username, email, password_hash, role, is_active FROM users");
+    }>(`
+      SELECT u.username, u.email, u.password_hash, r.slug AS role_slug, u.is_active
+      FROM users u
+      INNER JOIN roles r ON r.id = u.role_id
+    `);
     expect(userRows.rows).toHaveLength(1);
     expect(userRows.rows[0]).toMatchObject({
       username: "admin",
       email: "admin@berkahjaya.id",
-      role: "ADMIN",
+      role_slug: "super_admin",
       is_active: true,
     });
     expect(userRows.rows[0].password_hash).not.toBe("SandiRahasia123!");

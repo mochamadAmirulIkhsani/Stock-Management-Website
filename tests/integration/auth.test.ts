@@ -4,6 +4,7 @@ import { runMigrations } from "@/db/migrate";
 import { storeSettings, users } from "@/db/schema";
 import { hashPassword } from "@/lib/password";
 import { startTestDatabase, type TestDatabase } from "../helpers/pg-test-harness";
+import { getSystemRoleIds } from "../helpers/rbac-test-helper";
 import { NextRequest } from "next/server";
 import { POST as postLogin } from "@/app/api/auth/login/route";
 import { POST as postLogout } from "@/app/api/auth/logout/route";
@@ -28,6 +29,7 @@ describe("Authentication & RBAC (/api/auth/*, /api/admin/*)", () => {
   beforeEach(async () => {
     await testDb.pool.query("TRUNCATE TABLE store_settings, users RESTART IDENTITY CASCADE");
     const db = getDb();
+    const roleIds = await getSystemRoleIds();
     await db.insert(storeSettings).values({
       businessName: "Toko Uji Auth",
       setupCompletedAt: new Date(),
@@ -37,21 +39,21 @@ describe("Authentication & RBAC (/api/auth/*, /api/admin/*)", () => {
         username: "admin_toko",
         email: "admin@toko.id",
         passwordHash: hashPassword("AdminSandi123!"),
-        role: "ADMIN",
+        roleId: roleIds.super_admin,
         isActive: true,
       },
       {
         username: "staf_gudang",
         email: "staf@toko.id",
         passwordHash: hashPassword("StafSandi123!"),
-        role: "STAF",
+        roleId: roleIds.warehouse_staff,
         isActive: true,
       },
       {
         username: "staf_nonaktif",
         email: "nonaktif@toko.id",
         passwordHash: hashPassword("Nonaktif123!"),
-        role: "STAF",
+        roleId: roleIds.warehouse_staff,
         isActive: false,
       },
     ]);
@@ -81,7 +83,7 @@ describe("Authentication & RBAC (/api/auth/*, /api/admin/*)", () => {
       user: {
         username: "admin_toko",
         email: "admin@toko.id",
-        role: "ADMIN",
+        roleSlug: "super_admin",
       },
     });
 
@@ -113,7 +115,7 @@ describe("Authentication & RBAC (/api/auth/*, /api/admin/*)", () => {
       const body = await res.json();
       expect(body.user).toMatchObject({
         username: "staf_gudang",
-        role: "STAF",
+        roleSlug: "warehouse_staff",
       });
 
       const setCookie = res.headers.get("set-cookie") ?? "";
@@ -191,7 +193,7 @@ describe("Authentication & RBAC (/api/auth/*, /api/admin/*)", () => {
       new Request("http://localhost/api/auth/me", { headers: { cookie: stafCookie } })
     );
     expect(stafMe.status).toBe(200);
-    expect((await stafMe.json()).user.role).toBe("STAF");
+    expect((await stafMe.json()).user.roleSlug).toBe("warehouse_staff");
 
     const stafAdmin = await getAdminStatus(
       new Request("http://localhost/api/admin/status", { headers: { cookie: stafCookie } })

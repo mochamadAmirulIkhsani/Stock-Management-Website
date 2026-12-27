@@ -36,6 +36,13 @@
       "when": 1798366847986,
       "tag": "0004_high_ender_wiggin",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1798388165982,
+      "tag": "0005_rbac_foundation",
+      "breakpoints": true
     }
   ]
 }

@@ -4,6 +4,7 @@ import { runMigrations } from "@/db/migrate";
 import { barang, mutasiStok, satuan, storeSettings, users } from "@/db/schema";
 import { hashPassword } from "@/lib/password";
 import { startTestDatabase, type TestDatabase } from "../helpers/pg-test-harness";
+import { getSystemRoleIds } from "../helpers/rbac-test-helper";
 import { POST as postLogin } from "@/app/api/auth/login/route";
 import { GET as getDashboard } from "@/app/api/dashboard/route";
 
@@ -46,6 +47,7 @@ describe("Dashboard Metrics & Priority Lists (/api/dashboard)", () => {
       "TRUNCATE TABLE mutasi_stok, barang, kategori, satuan, store_settings, users RESTART IDENTITY CASCADE"
     );
     const db = getDb();
+    const roleIds = await getSystemRoleIds();
     await db.insert(storeSettings).values({
       businessName: "Toko Uji Dashboard",
       setupCompletedAt: new Date(),
@@ -57,14 +59,14 @@ describe("Dashboard Metrics & Priority Lists (/api/dashboard)", () => {
           username: "admin_dash",
           email: "admin@dash.id",
           passwordHash: hashPassword("AdminSandi123!"),
-          role: "ADMIN",
+          roleId: roleIds.super_admin,
           isActive: true,
         },
         {
           username: "staf_dash",
           email: "staf@dash.id",
           passwordHash: hashPassword("StafSandi123!"),
-          role: "STAF",
+          roleId: roleIds.warehouse_staff,
           isActive: true,
         },
       ])

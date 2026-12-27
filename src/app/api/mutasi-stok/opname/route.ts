@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getDb } from "@/db";
-import { authErrorResponse, requireRole } from "@/lib/auth";
+import { authErrorResponse, requirePermission } from "@/lib/auth";
 import {
   MutasiStokError,
   opnameCreateSchema,
@@ -9,7 +9,7 @@ import {
 
 export async function POST(req: Request) {
   try {
-    const user = await requireRole(["ADMIN"], req);
+    const user = await requirePermission("stok_opname:finalize", req);
     const body = await req.json().catch(() => null);
     const parsed = opnameCreateSchema.safeParse(body);
     if (!parsed.success) {

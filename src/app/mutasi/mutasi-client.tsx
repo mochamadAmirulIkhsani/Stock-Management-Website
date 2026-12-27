@@ -36,17 +36,20 @@ interface MutasiItem {
 interface MutasiClientProps {
   initialType: "MASUK" | "KELUAR" | "OPNAME";
   initialBarangId: string;
-  userRole: "ADMIN" | "STAF";
+  canOpname: boolean;
+  canVoid: boolean;
+  canExport: boolean;
   usersList: UserOption[];
 }
 
 export function MutasiClient({
   initialType,
   initialBarangId,
-  userRole,
+  canOpname,
+  canVoid,
+  canExport,
   usersList,
 }: MutasiClientProps) {
-  const isAdmin = userRole === "ADMIN";
   const [type, setType] = useState<"MASUK" | "KELUAR" | "OPNAME">(initialType);
   const [barangList, setBarangList] = useState<BarangOption[]>([]);
   const [barangId, setBarangId] = useState<string>(initialBarangId);
@@ -314,7 +317,7 @@ export function MutasiClient({
 
       <section className="rounded-2xl border border-[#2C2C2E] bg-[#1E1E1E] p-5  sm:p-6">
         <div
-          className={`grid gap-3 ${isAdmin ? "grid-cols-3" : "grid-cols-2"}`}
+          className={`grid gap-3 ${canOpname ? "grid-cols-3" : "grid-cols-2"}`}
           role="tablist"
           aria-label="Jenis mutasi stok"
         >
@@ -352,7 +355,7 @@ export function MutasiClient({
           >
             - Barang Keluar
           </button>
-          {isAdmin && (
+          {canOpname && (
             <button
               type="button"
               role="tab"
@@ -613,7 +616,7 @@ export function MutasiClient({
               Riwayat Mutasi Stok
             </h2>
             <div className="flex flex-wrap items-center gap-2">
-              {isAdmin &&
+              {canExport &&
                 (["xlsx", "csv", "pdf"] as const).map((fmt) => {
                   const params = new URLSearchParams({ format: fmt });
                   if (filterBarangId) params.set("barangId", filterBarangId);
@@ -761,7 +764,7 @@ export function MutasiClient({
                     <th className="px-4 py-3 text-right">Sisa Stok</th>
                     <th className="px-4 py-3">Catatan</th>
                     <th className="px-4 py-3">Oleh</th>
-                    {isAdmin && <th className="px-4 py-3 text-right">Aksi</th>}
+                    {canVoid && <th className="px-4 py-3 text-right">Aksi</th>}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#2C2C2E] bg-[#1E1E1E]">
@@ -825,7 +828,7 @@ export function MutasiClient({
                       <td className="whitespace-nowrap px-4 py-3 text-xs text-[#98989D]">
                         {row.dibuatOlehUsername}
                       </td>
-                      {isAdmin && (
+                      {canVoid && (
                         <td className="whitespace-nowrap px-4 py-3 text-right">
                           {row.type !== "VOID" && !row.isVoided ? (
                             <button

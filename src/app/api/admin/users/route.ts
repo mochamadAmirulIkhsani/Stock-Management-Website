@@ -1,24 +1,16 @@
 import { asc, eq, or, sql } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { getDb } from "@/db";
-import { users } from "@/db/schema";
+import { roles, users } from "@/db/schema";
 import { recordAuditLog } from "@/lib/audit";
-import { authErrorResponse, requireRole } from "@/lib/auth";
+import { authErrorResponse, requirePermission } from "@/lib/auth";
 import { hashPassword } from "@/lib/password";
+import { SYSTEM_ROLE_SLUGS } from "@/lib/rbac";
 import { createUserSchema, isPgUniqueViolation } from "@/lib/user-validation";
-
-const publicUserColumns = {
-  id: users.id,
-  username: users.username,
-  email: users.email,
-  role: users.role,
-  isActive: users.isActive,
-  createdAt: users.createdAt,
-};
 
 export async function GET(req: Request) {
   try {
-    await requireRole(["ADMIN"], req);
+    await requirePermission("pengguna:view", req);
   } catch (err) {
     const res = authErrorResponse(err);
     if (res) return res;
@@ -27,8 +19,20 @@ export async function GET(req: Request) {
 
   const db = getDb();
   const rows = await db
-    .select(publicUserColumns)
+    .select({
+      id: users.id,
+      username: users.username,
+      email: users.email,
+      namaLengkap: users.namaLengkap,
+      roleId: users.roleId,
+      roleSlug: roles.slug,
+      roleName: roles.name,
+      isActive: users.isActive,
+      lastLoginAt: users.lastLoginAt,
+      createdAt: users.createdAt,
+    })
     .from(users)
+    .innerJoin(roles, eq(users.roleId, roles.id))
     .orderBy(asc(users.id));
 
   return NextResponse.json({ users: rows }, { status: 200 });
@@ -37,7 +41,7 @@ export async function GET(req: Request) {
 export async function POST(req: Request) {
   let actor;
   try {
-    actor = await requireRole(["ADMIN"], req);
+    actor = await requirePermission("pengguna:create", req);
   } catch (err) {
     const res = authErrorResponse(err);
     if (res) return res;
@@ -63,6 +67,47 @@ export async function POST(req: Request) {
   }
 
   const db = getDb();
+
+  // Resolve target role by roleId, roleSlug, or default to warehouse_staff
+  const targetRole = parsed.data.roleId
+    ? (
+        await db
+          .select()
+          .from(roles)
+          .where(eq(roles.id, parsed.data.roleId))
+          .limit(1)
+      )[0]
+    : (
+        await db
+          .select()
+          .from(roles)
+          .where(
+            eq(
+              roles.slug,
+              parsed.data.roleSlug ?? SYSTEM_ROLE_SLUGS.WAREHOUSE_STAFF
+            )
+          )
+          .limit(1)
+      )[0];
+
+  if (!targetRole) {
+    return NextResponse.json(
+      { error: "Peran tidak ditemukan." },
+      { status: 400 }
+    );
+  }
+
+  // Anti privilege-escalation: only Super Admin can assign Super Admin role
+  if (
+    targetRole.slug === SYSTEM_ROLE_SLUGS.SUPER_ADMIN &&
+    !actor.isSuperAdmin
+  ) {
+    return NextResponse.json(
+      { error: "Hanya Super Admin yang dapat menugaskan peran Super Admin." },
+      { status: 403 }
+    );
+  }
+
   const existing = await db
     .select({ id: users.id })
     .from(users)
@@ -88,11 +133,22 @@ export async function POST(req: Request) {
         .values({
           username: parsed.data.username,
           email: parsed.data.email,
+          namaLengkap: parsed.data.namaLengkap ?? null,
           passwordHash: hashPassword(parsed.data.password),
-          role: parsed.data.role,
+          roleId: targetRole.id,
           isActive: true,
+          sessionVersion: 1,
         })
-        .returning(publicUserColumns);
+        .returning({
+          id: users.id,
+          username: users.username,
+          email: users.email,
+          namaLengkap: users.namaLengkap,
+          roleId: users.roleId,
+          isActive: users.isActive,
+          lastLoginAt: users.lastLoginAt,
+          createdAt: users.createdAt,
+        });
 
       await recordAuditLog(
         {
@@ -101,12 +157,16 @@ export async function POST(req: Request) {
           action: "USER_CREATE",
           targetUserId: inserted.id,
           targetUsername: inserted.username,
-          details: `Membuat akun ${inserted.role === "ADMIN" ? "Admin" : "Staf"} (${inserted.email})`,
+          details: `Membuat akun ${targetRole.name} (${inserted.email})`,
         },
         tx
       );
 
-      return inserted;
+      return {
+        ...inserted,
+        roleSlug: targetRole.slug,
+        roleName: targetRole.name,
+      };
     });
 
     return NextResponse.json({ ok: true, user: created }, { status: 201 });

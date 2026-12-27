@@ -4,7 +4,7 @@ import { AppNav } from "@/components/app-nav";
 import { SimpleMasterClient } from "@/components/simple-master-client";
 import { getDb } from "@/db";
 import { storeSettings } from "@/db/schema";
-import { getSession } from "@/lib/auth";
+import { getSession, hasPermission } from "@/lib/auth";
 import { isSetupComplete } from "@/lib/setup";
 
 export const dynamic = "force-dynamic";
@@ -41,7 +41,7 @@ export default async function SatuanPage() {
           endpoint="/api/satuan"
           placeholder="Contoh: pcs, dus, kg, liter"
           emptyMessage="Belum ada satuan terdaftar."
-          isAdmin={session.role === "ADMIN"}
+          isAdmin={hasPermission(session, "satuan:manage")}
         />
       </main>
     </div>

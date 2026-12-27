@@ -1,11 +1,11 @@
 import { NextResponse } from "next/server";
 import { recordAuditLog } from "@/lib/audit";
-import { authErrorResponse, requireRole } from "@/lib/auth";
+import { authErrorResponse, requirePermission } from "@/lib/auth";
 import { createCompressedDbBackup } from "@/lib/backup";
 
 export async function GET(req: Request) {
   try {
-    const admin = await requireRole(["ADMIN"], req);
+    const admin = await requirePermission("cadangan:manage", req);
     const { buffer, filename } = await createCompressedDbBackup();
 
     await recordAuditLog({
