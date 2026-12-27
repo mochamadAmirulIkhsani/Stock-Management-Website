@@ -1,10 +1,12 @@
 import { asc, eq } from "drizzle-orm";
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { AppShell } from "@/components/app-shell";
 import { getDb } from "@/db";
 import { roles, users } from "@/db/schema";
 import { getSession, hasPermission } from "@/lib/auth";
 import { isSetupComplete } from "@/lib/setup";
+import { getShellBusinessName } from "@/lib/shell-context";
 import { UsersListClient } from "./users-list-client";
 
 export const dynamic = "force-dynamic";
@@ -39,7 +41,8 @@ export default async function PenggunaPage() {
   }
 
   const db = getDb();
-  const [rows, allRoles] = await Promise.all([
+  const [businessName, rows, allRoles] = await Promise.all([
+    getShellBusinessName(),
     db
       .select({
         id: users.id,
@@ -74,14 +77,16 @@ export default async function PenggunaPage() {
   }));
 
   return (
-    <UsersListClient
-      initialUsers={serializedUsers}
-      roles={allRoles}
-      currentUserId={session.id}
-      isSuperAdmin={session.isSuperAdmin}
-      canCreate={hasPermission(session, "pengguna:create")}
-      canEdit={hasPermission(session, "pengguna:edit")}
-      canViewActivity={hasPermission(session, "aktivitas_pengguna:view")}
-    />
+    <AppShell businessName={businessName} user={session} activePath="/pengguna">
+      <UsersListClient
+        initialUsers={serializedUsers}
+        roles={allRoles}
+        currentUserId={session.id}
+        isSuperAdmin={session.isSuperAdmin}
+        canCreate={hasPermission(session, "pengguna:create")}
+        canEdit={hasPermission(session, "pengguna:edit")}
+        canViewActivity={hasPermission(session, "aktivitas_pengguna:view")}
+      />
+    </AppShell>
   );
 }

@@ -1,11 +1,13 @@
 import { asc } from "drizzle-orm";
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { AppShell } from "@/components/app-shell";
 import { getDb } from "@/db";
 import { roles } from "@/db/schema";
 import { getSession, hasPermission } from "@/lib/auth";
 import { SYSTEM_ROLE_SLUGS } from "@/lib/rbac";
 import { isSetupComplete } from "@/lib/setup";
+import { getShellBusinessName } from "@/lib/shell-context";
 import { CreateUserClient } from "./create-user-client";
 
 export const dynamic = "force-dynamic";
@@ -40,19 +42,30 @@ export default async function TambahPenggunaPage() {
   }
 
   const db = getDb();
-  const allRoles = await db
-    .select({
-      id: roles.id,
-      slug: roles.slug,
-      name: roles.name,
-      description: roles.description,
-    })
-    .from(roles)
-    .orderBy(asc(roles.id));
+  const [businessName, allRoles] = await Promise.all([
+    getShellBusinessName(),
+    db
+      .select({
+        id: roles.id,
+        slug: roles.slug,
+        name: roles.name,
+        description: roles.description,
+      })
+      .from(roles)
+      .orderBy(asc(roles.id)),
+  ]);
 
   const assignableRoles = session.isSuperAdmin
     ? allRoles
     : allRoles.filter((r) => r.slug !== SYSTEM_ROLE_SLUGS.SUPER_ADMIN);
 
-  return <CreateUserClient roles={assignableRoles} />;
+  return (
+    <AppShell
+      businessName={businessName}
+      user={session}
+      activePath="/pengguna/tambah"
+    >
+      <CreateUserClient roles={assignableRoles} />
+    </AppShell>
+  );
 }

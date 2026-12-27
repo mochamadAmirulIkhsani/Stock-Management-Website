@@ -1,8 +1,10 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { AppShell } from "@/components/app-shell";
 import { getSession, hasPermission } from "@/lib/auth";
 import { parsePositiveIntId } from "@/lib/master-data";
 import { isSetupComplete } from "@/lib/setup";
+import { getShellBusinessName } from "@/lib/shell-context";
 import { getPerUserActivityData } from "@/lib/user-activity";
 import { UserActivityClient } from "./user-activity-client";
 
@@ -43,18 +45,27 @@ export default async function AktivitasPenggunaPage({
 
   const params = await searchParams;
   const parsedUserId = params.userId ? parsePositiveIntId(params.userId) : null;
-  const initialData = await getPerUserActivityData({
-    userId: parsedUserId,
-    limit: 100,
-  });
+  const [businessName, initialData] = await Promise.all([
+    getShellBusinessName(),
+    getPerUserActivityData({
+      userId: parsedUserId,
+      limit: 100,
+    }),
+  ]);
 
   return (
-    <UserActivityClient
-      initialSummaries={initialData.summaries}
-      initialSelectedUserId={
-        initialData.selectedUser ? initialData.selectedUser.id : null
-      }
-      initialHistory={initialData.history}
-    />
+    <AppShell
+      businessName={businessName}
+      user={session}
+      activePath="/pengguna/aktivitas"
+    >
+      <UserActivityClient
+        initialSummaries={initialData.summaries}
+        initialSelectedUserId={
+          initialData.selectedUser ? initialData.selectedUser.id : null
+        }
+        initialHistory={initialData.history}
+      />
+    </AppShell>
   );
 }
