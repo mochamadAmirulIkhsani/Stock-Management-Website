@@ -11,6 +11,13 @@ import {
 
 export const userRoleEnum = pgEnum("user_role", ["ADMIN", "STAF"]);
 
+export const mutasiTypeEnum = pgEnum("mutasi_type", [
+  "MASUK",
+  "KELUAR",
+  "OPNAME",
+  "VOID",
+]);
+
 export const storeSettings = pgTable("store_settings", {
   id: serial("id").primaryKey(),
   businessName: text("business_name").notNull(),
@@ -71,9 +78,25 @@ export const auditLog = pgTable("audit_log", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
+export const mutasiStok = pgTable("mutasi_stok", {
+  id: serial("id").primaryKey(),
+  barangId: integer("barang_id")
+    .notNull()
+    .references(() => barang.id, { onDelete: "restrict" }),
+  type: mutasiTypeEnum("type").notNull(),
+  quantityDelta: numeric("quantity_delta", { precision: 12, scale: 2 }).notNull(),
+  resultingBalance: numeric("resulting_balance", { precision: 12, scale: 2 }).notNull(),
+  note: text("note"),
+  dibuatOleh: integer("dibuat_oleh")
+    .notNull()
+    .references(() => users.id, { onDelete: "restrict" }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
 export type StoreSettings = typeof storeSettings.$inferSelect;
 export type User = typeof users.$inferSelect;
 export type Satuan = typeof satuan.$inferSelect;
 export type Kategori = typeof kategori.$inferSelect;
 export type Barang = typeof barang.$inferSelect;
+export type MutasiStok = typeof mutasiStok.$inferSelect;
 export type AuditLog = typeof auditLog.$inferSelect;

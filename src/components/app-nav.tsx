@@ -5,11 +5,15 @@ import type { SessionUser } from "@/lib/auth";
 interface AppNavProps {
   businessName: string;
   user: SessionUser;
-  activePath: "/" | "/barang" | "/kategori" | "/satuan";
+  activePath: "/" | "/mutasi" | "/barang" | "/kategori" | "/satuan";
 }
 
-const NAV_ITEMS: Array<{ href: "/" | "/barang" | "/kategori" | "/satuan"; label: string }> = [
+const NAV_ITEMS: Array<{
+  href: "/" | "/mutasi" | "/barang" | "/kategori" | "/satuan";
+  label: string;
+}> = [
   { href: "/", label: "Beranda" },
+  { href: "/mutasi", label: "Mutasi Stok" },
   { href: "/barang", label: "Barang" },
   { href: "/kategori", label: "Kategori" },
   { href: "/satuan", label: "Satuan" },
