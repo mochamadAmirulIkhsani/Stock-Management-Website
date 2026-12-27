@@ -5,7 +5,6 @@ const ALLOWED_LOGO_TYPES: Record<string, string> = {
   "image/png": "png",
   "image/jpeg": "jpg",
   "image/jpg": "jpg",
-  "image/webp": "webp",
 };
 
 const MAX_LOGO_BYTES = 2 * 1024 * 1024; // 2 MB
@@ -24,7 +23,7 @@ export function getUploadsDir(): string {
 export async function saveStoreLogo(file: File): Promise<string> {
   const ext = ALLOWED_LOGO_TYPES[file.type];
   if (!ext) {
-    throw new InvalidLogoError("Format logo harus PNG, JPG, atau WebP.");
+    throw new InvalidLogoError("Format logo harus PNG atau JPG.");
   }
   if (file.size > MAX_LOGO_BYTES) {
     throw new InvalidLogoError("Ukuran logo maksimal 2 MB.");

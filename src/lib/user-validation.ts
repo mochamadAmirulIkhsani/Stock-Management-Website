@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { getPgErrorCode } from "@/lib/master-data";
 
 export const usernameSchema = z
   .string()
@@ -53,8 +54,5 @@ export const resetPasswordSchema = z.object({
 });
 
 export function isPgUniqueViolation(err: unknown): boolean {
-  if (!err || typeof err !== "object") return false;
-  const code = (err as { code?: unknown; cause?: { code?: unknown } }).code ??
-    (err as { cause?: { code?: unknown } }).cause?.code;
-  return code === "23505";
+  return getPgErrorCode(err) === "23505";
 }

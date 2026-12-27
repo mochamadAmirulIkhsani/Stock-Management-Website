@@ -1,37 +1,19 @@
-import { and, count, desc, eq, gte, lte, sql, type SQL } from "drizzle-orm";
+import { count, desc, eq, sql } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { getDb } from "@/db";
 import { barang, mutasiStok, satuan, users } from "@/db/schema";
 import { authErrorResponse, requireAuth } from "@/lib/auth";
-import { parsePositiveIntId } from "@/lib/master-data";
 import {
+  buildMutasiStokFilters,
   mutasiCreateSchema,
   MutasiStokError,
   recordStockMutation,
 } from "@/lib/mutasi-stok";
 
-const ALLOWED_TYPES = new Set(["MASUK", "KELUAR", "OPNAME", "VOID"]);
-const DATE_ONLY_RE = /^\d{4}-\d{2}-\d{2}$/;
-
-function parseDateBound(raw: string, bound: "start" | "end"): Date | null {
-  if (DATE_ONLY_RE.test(raw)) {
-    const suffix = bound === "start" ? "T00:00:00.000Z" : "T23:59:59.999Z";
-    const parsed = new Date(`${raw}${suffix}`);
-    return Number.isNaN(parsed.getTime()) ? null : parsed;
-  }
-  const parsed = new Date(raw);
-  return Number.isNaN(parsed.getTime()) ? null : parsed;
-}
-
 export async function GET(req: Request) {
   try {
     await requireAuth(req);
     const url = new URL(req.url);
-    const barangIdParam = url.searchParams.get("barangId")?.trim() ?? "";
-    const typeParam = url.searchParams.get("type")?.trim().toUpperCase() ?? "";
-    const dibuatOlehParam = url.searchParams.get("dibuatOleh")?.trim() ?? "";
-    const startDateParam = url.searchParams.get("startDate")?.trim() ?? "";
-    const endDateParam = url.searchParams.get("endDate")?.trim() ?? "";
 
     const rawPage = Number(url.searchParams.get("page") ?? "1");
     const rawPageSize = Number(url.searchParams.get("pageSize") ?? "20");
@@ -39,50 +21,11 @@ export async function GET(req: Request) {
     const pageSize =
       Number.isInteger(rawPageSize) && rawPageSize > 0 ? Math.min(rawPageSize, 100) : 20;
 
-    const conditions: SQL[] = [];
-
-    if (barangIdParam) {
-      const bId = parsePositiveIntId(barangIdParam);
-      if (!bId) {
-        return NextResponse.json({ error: "Filter barang tidak valid." }, { status: 400 });
-      }
-      conditions.push(eq(mutasiStok.barangId, bId));
+    const filterResult = buildMutasiStokFilters(url.searchParams);
+    if (!filterResult.ok) {
+      return NextResponse.json({ error: filterResult.error }, { status: 400 });
     }
-
-    if (typeParam) {
-      if (!ALLOWED_TYPES.has(typeParam)) {
-        return NextResponse.json({ error: "Filter jenis mutasi tidak valid." }, { status: 400 });
-      }
-      conditions.push(
-        eq(mutasiStok.type, typeParam as "MASUK" | "KELUAR" | "OPNAME" | "VOID")
-      );
-    }
-
-    if (dibuatOlehParam) {
-      const actorId = parsePositiveIntId(dibuatOlehParam);
-      if (!actorId) {
-        return NextResponse.json({ error: "Filter pembuat tidak valid." }, { status: 400 });
-      }
-      conditions.push(eq(mutasiStok.dibuatOleh, actorId));
-    }
-
-    if (startDateParam) {
-      const startDate = parseDateBound(startDateParam, "start");
-      if (!startDate) {
-        return NextResponse.json({ error: "Format tanggal mulai tidak valid." }, { status: 400 });
-      }
-      conditions.push(gte(mutasiStok.createdAt, startDate));
-    }
-
-    if (endDateParam) {
-      const endDate = parseDateBound(endDateParam, "end");
-      if (!endDate) {
-        return NextResponse.json({ error: "Format tanggal akhir tidak valid." }, { status: 400 });
-      }
-      conditions.push(lte(mutasiStok.createdAt, endDate));
-    }
-
-    const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
+    const { whereClause } = filterResult;
     const db = getDb();
 
     const [{ total }] = await db

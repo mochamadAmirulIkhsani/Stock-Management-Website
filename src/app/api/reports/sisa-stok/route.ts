@@ -1,9 +1,10 @@
-import { and, asc, eq, ilike, isNull, or, sql, type SQL } from "drizzle-orm";
+import { asc, eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { getDb } from "@/db";
 import { barang, kategori, satuan } from "@/db/schema";
 import { authErrorResponse, requireRole } from "@/lib/auth";
-import { parsePositiveIntId } from "@/lib/master-data";
+import { buildBarangFilters } from "@/lib/master-data";
+import { parseDecimalToCents } from "@/lib/mutasi-stok";
 import {
   buildCsvResponse,
   buildWhiteLabelPdfResponse,
@@ -19,10 +20,10 @@ function computeStatusLabel(
   isArchived: boolean
 ): string {
   if (isArchived) return "Diarsipkan";
-  const sisa = Number(sisaStok);
-  const min = Number(stokMinimum);
-  if (sisa <= 0) return "Habis";
-  if (sisa <= min) return "Stok Menipis";
+  const sisaCents = parseDecimalToCents(sisaStok);
+  const minCents = parseDecimalToCents(stokMinimum);
+  if (sisaCents <= 0) return "Habis";
+  if (sisaCents <= minCents) return "Stok Menipis";
   return "Aman";
 }
 
@@ -38,47 +39,11 @@ export async function GET(req: Request) {
       );
     }
 
-    const q = url.searchParams.get("q")?.trim() ?? "";
-    const kategoriIdParam = url.searchParams.get("kategoriId")?.trim() ?? "";
-    const statusParam = (url.searchParams.get("status")?.trim() ?? "semua").toLowerCase();
-    const archivedParam = (url.searchParams.get("archived")?.trim() ?? "false").toLowerCase();
-
-    const conditions: SQL[] = [];
-
-    if (q) {
-      const pattern = `%${q}%`;
-      conditions.push(or(ilike(barang.kodeSku, pattern), ilike(barang.namaBarang, pattern))!);
+    const filterResult = buildBarangFilters(url.searchParams);
+    if (!filterResult.ok) {
+      return NextResponse.json({ error: filterResult.error }, { status: 400 });
     }
-
-    if (kategoriIdParam === "none") {
-      conditions.push(isNull(barang.kategoriId));
-    } else if (kategoriIdParam) {
-      const katId = parsePositiveIntId(kategoriIdParam);
-      if (!katId) {
-        return NextResponse.json({ error: "Filter kategori tidak valid." }, { status: 400 });
-      }
-      conditions.push(eq(barang.kategoriId, katId));
-    }
-
-    if (archivedParam === "true") {
-      conditions.push(eq(barang.isArchived, true));
-    } else if (archivedParam === "false") {
-      conditions.push(eq(barang.isArchived, false));
-    } else if (archivedParam !== "all") {
-      return NextResponse.json({ error: "Filter arsip tidak valid." }, { status: 400 });
-    }
-
-    if (statusParam === "habis") {
-      conditions.push(sql`${barang.sisaStok} <= 0`);
-    } else if (statusParam === "menipis" || statusParam === "stok_menipis") {
-      conditions.push(sql`${barang.sisaStok} > 0 AND ${barang.sisaStok} <= ${barang.stokMinimum}`);
-    } else if (statusParam === "aman") {
-      conditions.push(sql`${barang.sisaStok} > ${barang.stokMinimum}`);
-    } else if (statusParam !== "semua") {
-      return NextResponse.json({ error: "Filter status stok tidak valid." }, { status: 400 });
-    }
-
-    const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
+    const { whereClause } = filterResult;
     const db = getDb();
 
     const [store, items] = await Promise.all([

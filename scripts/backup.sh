@@ -30,7 +30,14 @@ TMP_DIR="$(mktemp -d)"
 trap 'rm -rf "$TMP_DIR"' EXIT
 
 echo "[backup] Membuat dump database PostgreSQL..."
-if [ -n "${DATABASE_URL:-}" ]; then
+USE_DIRECT_PG_URL=false
+if [ -n "$_ENV_DATABASE_URL" ]; then
+  USE_DIRECT_PG_URL=true
+elif [ -n "${DATABASE_URL:-}" ] && { [ -f "/.dockerenv" ] || ! printf '%s' "$DATABASE_URL" | grep -qE '@db(:[0-9]+)?(/|$)'; }; then
+  USE_DIRECT_PG_URL=true
+fi
+
+if [ "$USE_DIRECT_PG_URL" = true ]; then
   pg_dump --no-owner --no-privileges --clean --if-exists "$DATABASE_URL" | gzip > "$TMP_DIR/db.sql.gz"
 elif [ -n "${PGHOST:-}" ]; then
   pg_dump --no-owner --no-privileges --clean --if-exists | gzip > "$TMP_DIR/db.sql.gz"

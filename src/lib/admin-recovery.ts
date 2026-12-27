@@ -1,7 +1,8 @@
-import { eq, or, sql } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { closePool, getDb } from "@/db";
 import { users } from "@/db/schema";
 import { recordAuditLog } from "@/lib/audit";
+import { findUserByIdentifier } from "@/lib/auth";
 import { hashPassword } from "@/lib/password";
 import { passwordSchema } from "@/lib/user-validation";
 
@@ -28,16 +29,7 @@ export async function resetAdminPassword(
   }
 
   const db = getDb();
-  const [target] = await db
-    .select()
-    .from(users)
-    .where(
-      or(
-        eq(users.username, normalizedIdentifier),
-        eq(sql`lower(${users.email})`, normalizedIdentifier.toLowerCase())
-      )
-    )
-    .limit(1);
+  const target = await findUserByIdentifier(normalizedIdentifier);
 
   if (!target) {
     throw new Error(`Pengguna '${normalizedIdentifier}' tidak ditemukan.`);

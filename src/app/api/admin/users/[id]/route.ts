@@ -4,6 +4,7 @@ import { getDb } from "@/db";
 import { users } from "@/db/schema";
 import { recordAuditLog } from "@/lib/audit";
 import { authErrorResponse, requireRole } from "@/lib/auth";
+import { parsePositiveIntId } from "@/lib/master-data";
 import { isPgUniqueViolation, updateUserSchema } from "@/lib/user-validation";
 
 class UserNotFoundError extends Error {}
@@ -19,12 +20,6 @@ const publicUserColumns = {
   createdAt: users.createdAt,
 };
 
-function parseUserId(rawId: string): number | null {
-  const num = Number(rawId);
-  if (!Number.isInteger(num) || num <= 0) return null;
-  return num;
-}
-
 export async function PATCH(
   req: Request,
   context: { params: Promise<{ id: string }> }
@@ -39,7 +34,7 @@ export async function PATCH(
   }
 
   const { id: rawId } = await context.params;
-  const userId = parseUserId(rawId);
+  const userId = parsePositiveIntId(rawId);
   if (!userId) {
     return NextResponse.json({ error: "ID pengguna tidak valid." }, { status: 400 });
   }

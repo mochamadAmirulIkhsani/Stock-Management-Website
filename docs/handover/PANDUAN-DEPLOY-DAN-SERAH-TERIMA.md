@@ -43,7 +43,7 @@ Saat container `app` menyala pertama kali, entrypoint otomatis menjalankan migra
 ## 4. Konfigurasi Awal (`/setup`)
 
 1. Buka `https://<DOMAIN>` di browser. Semua rute otomatis diarahkan ke `/setup` selama akun `Admin` belum dibuat.
-2. Isi **Nama Usaha**, **Alamat & Kontak** (opsional), unggah **Logo Toko** (PNG/JPG/WebP, maks. 2 MB), dan buat akun `Admin` pertama.
+2. Isi **Nama Usaha**, **Alamat & Kontak** (opsional), unggah **Logo Toko** (PNG/JPG, maks. 2 MB), dan buat akun `Admin` pertama.
 3. Setelah selesai, halaman `/setup` terkunci permanen, **Satuan** standar Indonesia (`pcs`, `dus`, `pack`, `lusin`, `kg`, `gram`, `liter`, `meter`) otomatis dibuat, dan database dimulai bersih tanpa **Barang** maupun **Mutasi Stok**.
 
 > **Catatan Demo Server:** Untuk server demo penjualan saja, jalankan `docker compose exec app npm run seed:demo` secara manual. Jangan jalankan perintah ini pada **Client Instance** produksi pelanggan.

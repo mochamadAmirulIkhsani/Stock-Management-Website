@@ -1,6 +1,7 @@
 import { and, asc, desc, eq, gte, inArray, lte, sql } from "drizzle-orm";
 import type { AppDatabase } from "@/db";
 import { barang, mutasiStok, satuan, users } from "@/db/schema";
+import { parseDecimalToCents } from "@/lib/mutasi-stok";
 
 const JAKARTA_OFFSET_MS = 7 * 60 * 60 * 1000;
 
@@ -103,7 +104,7 @@ export async function getDashboardData(
 
   const lowStockItems: LowStockBarangItem[] = lowStockRows.map((row) => ({
     ...row,
-    status: Number(row.sisaStok) <= 0 ? "HABIS" : "MENIPIS",
+    status: parseDecimalToCents(row.sisaStok) <= 0 ? "HABIS" : "MENIPIS",
   }));
 
   const latestMutasi = await db

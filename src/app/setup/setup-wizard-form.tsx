@@ -97,11 +97,11 @@ export function SetupWizardForm() {
             id="logo"
             name="logo"
             type="file"
-            accept="image/png,image/jpeg,image/webp"
+            accept="image/png,image/jpeg"
             className="mt-1 block w-full text-sm text-slate-600 file:mr-4 file:rounded-lg file:border-0 file:bg-slate-100 file:px-4 file:py-2 file:text-sm file:font-medium file:text-slate-700 hover:file:bg-slate-200"
           />
           <p className="mt-1 text-xs text-slate-500">
-            Format PNG, JPG, atau WebP. Maksimal 2 MB.
+            Format PNG atau JPG. Maksimal 2 MB.
           </p>
         </div>
       </section>

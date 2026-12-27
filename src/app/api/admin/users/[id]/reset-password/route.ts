@@ -4,14 +4,9 @@ import { getDb } from "@/db";
 import { users } from "@/db/schema";
 import { recordAuditLog } from "@/lib/audit";
 import { authErrorResponse, requireRole } from "@/lib/auth";
+import { parsePositiveIntId } from "@/lib/master-data";
 import { hashPassword } from "@/lib/password";
 import { resetPasswordSchema } from "@/lib/user-validation";
-
-function parseUserId(rawId: string): number | null {
-  const num = Number(rawId);
-  if (!Number.isInteger(num) || num <= 0) return null;
-  return num;
-}
 
 export async function POST(
   req: Request,
@@ -27,7 +22,7 @@ export async function POST(
   }
 
   const { id: rawId } = await context.params;
-  const userId = parseUserId(rawId);
+  const userId = parsePositiveIntId(rawId);
   if (!userId) {
     return NextResponse.json({ error: "ID pengguna tidak valid." }, { status: 400 });
   }

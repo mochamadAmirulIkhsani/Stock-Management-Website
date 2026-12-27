@@ -1,6 +1,7 @@
-import { sql } from "drizzle-orm";
+import { and, eq, ilike, isNull, or, sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
 import type { AppDatabase } from "@/db";
+import { barang } from "@/db/schema";
 
 export const masterNameSchema = z.object({
   name: z
@@ -98,4 +99,58 @@ export async function hasBarangMutasiStok(db: AppDatabase, barangId: number): Pr
     sql`SELECT 1 AS found FROM mutasi_stok WHERE barang_id = ${barangId} LIMIT 1`
   );
   return mutasiResult.rows.length > 0;
+}
+
+export type BarangFilterResult =
+  | { ok: true; whereClause: SQL | undefined }
+  | { ok: false; error: string };
+
+/**
+ * Builds the shared Drizzle WHERE clause for Barang listing and Sisa Stok report exports.
+ */
+export function buildBarangFilters(searchParams: URLSearchParams): BarangFilterResult {
+  const q = searchParams.get("q")?.trim() ?? "";
+  const kategoriIdParam = searchParams.get("kategoriId")?.trim() ?? "";
+  const statusParam = (searchParams.get("status")?.trim() ?? "semua").toLowerCase();
+  const archivedParam = (searchParams.get("archived")?.trim() ?? "false").toLowerCase();
+
+  const conditions: SQL[] = [];
+
+  if (q) {
+    const pattern = `%${q}%`;
+    conditions.push(or(ilike(barang.kodeSku, pattern), ilike(barang.namaBarang, pattern))!);
+  }
+
+  if (kategoriIdParam === "none") {
+    conditions.push(isNull(barang.kategoriId));
+  } else if (kategoriIdParam) {
+    const katId = parsePositiveIntId(kategoriIdParam);
+    if (!katId) {
+      return { ok: false, error: "Filter kategori tidak valid." };
+    }
+    conditions.push(eq(barang.kategoriId, katId));
+  }
+
+  if (archivedParam === "true") {
+    conditions.push(eq(barang.isArchived, true));
+  } else if (archivedParam === "false") {
+    conditions.push(eq(barang.isArchived, false));
+  } else if (archivedParam !== "all") {
+    return { ok: false, error: "Filter arsip tidak valid." };
+  }
+
+  if (statusParam === "habis") {
+    conditions.push(sql`${barang.sisaStok} <= 0`);
+  } else if (statusParam === "menipis" || statusParam === "stok_menipis") {
+    conditions.push(sql`${barang.sisaStok} > 0 AND ${barang.sisaStok} <= ${barang.stokMinimum}`);
+  } else if (statusParam === "aman") {
+    conditions.push(sql`${barang.sisaStok} > ${barang.stokMinimum}`);
+  } else if (statusParam !== "semua") {
+    return { ok: false, error: "Filter status stok tidak valid." };
+  }
+
+  return {
+    ok: true,
+    whereClause: conditions.length > 0 ? and(...conditions) : undefined,
+  };
 }

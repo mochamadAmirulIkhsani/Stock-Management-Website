@@ -176,7 +176,7 @@ export function StoreSettingsClient({
             htmlFor="store-logo"
             className="block text-sm font-medium text-slate-700"
           >
-            Logo Toko (PNG, JPG, WebP — maks. 2 MB)
+            Logo Toko (PNG atau JPG — maks. 2 MB)
           </label>
 
           {logoPath && !removeLogo && (
@@ -219,7 +219,7 @@ export function StoreSettingsClient({
             id="store-logo"
             name="logo"
             type="file"
-            accept="image/png,image/jpeg,image/webp"
+            accept="image/png,image/jpeg"
             onChange={(e) => {
               const file = e.target.files?.[0] ?? null;
               setLogoFile(file);

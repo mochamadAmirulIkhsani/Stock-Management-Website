@@ -54,6 +54,6 @@ Gunakan checklist 5 poin ini setiap kali melakukan serah terima atau audit pasca
 
 - [ ] **1. Akses HTTPS / Proxy**: Aplikasi dapat diakses via domain HTTPS (Caddy) atau reverse proxy eksternal tanpa error sertifikat.
 - [ ] **2. Status Setup & Identitas**: `/setup` sudah selesai & terkunci, serta nama usaha dan logo tampil benar.
-- [ ] **3. Integritas Transaksi Stok**: Uji tambah **Barang**, catat **Mutasi Stok** (`MASUK`/`KELUAR`), dan pastikan **Sisa Stok** non-negatif berjalan normal.
+- [ ] **3. Integritas Mutasi Stok**: Uji tambah **Barang**, catat **Mutasi Stok** (`MASUK`/`KELUAR`), dan pastikan **Sisa Stok** non-negatif berjalan normal.
 - [ ] **4. Backup Snapshot UI & RBAC**: Tombol **Unduh Backup Database (.sql.gz)** di `/admin/settings` berhasil untuk `Admin` dan mengembalikan `403` untuk `Staf`.
 - [ ] **5. Layanan Backup & Pemulihan**: Container `backup` aktif, folder `./backups` terisi, dan `.env` tersimpan aman di luar repositori publik.

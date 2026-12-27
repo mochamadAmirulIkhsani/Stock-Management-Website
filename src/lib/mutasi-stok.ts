@@ -1,8 +1,9 @@
-import { eq, sql } from "drizzle-orm";
+import { and, eq, gte, lte, sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
 import type { AppDatabase } from "@/db";
 import { barang, mutasiStok, type Barang, type MutasiStok } from "@/db/schema";
 import { recordAuditLog } from "@/lib/audit";
+import { parsePositiveIntId } from "@/lib/master-data";
 
 const MAX_NUMERIC_12_2_CENTS = 999999999999; // 9,999,999,999.99 * 100
 
@@ -396,4 +397,82 @@ export async function voidStockMutation(
     }
     throw err;
   }
+}
+
+const ALLOWED_MUTASI_TYPES = new Set(["MASUK", "KELUAR", "OPNAME", "VOID"]);
+const DATE_ONLY_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+function parseDateBound(raw: string, bound: "start" | "end"): Date | null {
+  if (DATE_ONLY_RE.test(raw)) {
+    const suffix = bound === "start" ? "T00:00:00.000Z" : "T23:59:59.999Z";
+    const parsed = new Date(`${raw}${suffix}`);
+    return Number.isNaN(parsed.getTime()) ? null : parsed;
+  }
+  const parsed = new Date(raw);
+  return Number.isNaN(parsed.getTime()) ? null : parsed;
+}
+
+export type MutasiStokFilterResult =
+  | { ok: true; whereClause: SQL | undefined }
+  | { ok: false; error: string };
+
+/**
+ * Builds the shared Drizzle WHERE clause for Mutasi Stok listing and report exports.
+ */
+export function buildMutasiStokFilters(
+  searchParams: URLSearchParams
+): MutasiStokFilterResult {
+  const barangIdParam = searchParams.get("barangId")?.trim() ?? "";
+  const typeParam = searchParams.get("type")?.trim().toUpperCase() ?? "";
+  const dibuatOlehParam = searchParams.get("dibuatOleh")?.trim() ?? "";
+  const startDateParam = searchParams.get("startDate")?.trim() ?? "";
+  const endDateParam = searchParams.get("endDate")?.trim() ?? "";
+
+  const conditions: SQL[] = [];
+
+  if (barangIdParam) {
+    const bId = parsePositiveIntId(barangIdParam);
+    if (!bId) {
+      return { ok: false, error: "Filter barang tidak valid." };
+    }
+    conditions.push(eq(mutasiStok.barangId, bId));
+  }
+
+  if (typeParam) {
+    if (!ALLOWED_MUTASI_TYPES.has(typeParam)) {
+      return { ok: false, error: "Filter jenis mutasi tidak valid." };
+    }
+    conditions.push(
+      eq(mutasiStok.type, typeParam as "MASUK" | "KELUAR" | "OPNAME" | "VOID")
+    );
+  }
+
+  if (dibuatOlehParam) {
+    const actorId = parsePositiveIntId(dibuatOlehParam);
+    if (!actorId) {
+      return { ok: false, error: "Filter pembuat tidak valid." };
+    }
+    conditions.push(eq(mutasiStok.dibuatOleh, actorId));
+  }
+
+  if (startDateParam) {
+    const startDate = parseDateBound(startDateParam, "start");
+    if (!startDate) {
+      return { ok: false, error: "Format tanggal mulai tidak valid." };
+    }
+    conditions.push(gte(mutasiStok.createdAt, startDate));
+  }
+
+  if (endDateParam) {
+    const endDate = parseDateBound(endDateParam, "end");
+    if (!endDate) {
+      return { ok: false, error: "Format tanggal akhir tidak valid." };
+    }
+    conditions.push(lte(mutasiStok.createdAt, endDate));
+  }
+
+  return {
+    ok: true,
+    whereClause: conditions.length > 0 ? and(...conditions) : undefined,
+  };
 }

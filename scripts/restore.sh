@@ -48,8 +48,17 @@ echo "[restore] Menghentikan layanan aplikasi (app)..."
 docker compose stop app
 
 echo "[restore] Memulihkan database PostgreSQL..."
-if [ -n "${DATABASE_URL:-}" ]; then
+USE_DIRECT_PG_URL=false
+if [ -n "$_ENV_DATABASE_URL" ]; then
+  USE_DIRECT_PG_URL=true
+elif [ -n "${DATABASE_URL:-}" ] && { [ -f "/.dockerenv" ] || ! printf '%s' "$DATABASE_URL" | grep -qE '@db(:[0-9]+)?(/|$)'; }; then
+  USE_DIRECT_PG_URL=true
+fi
+
+if [ "$USE_DIRECT_PG_URL" = true ]; then
   gzip -dc "$TMP_DIR/db.sql.gz" | psql -v ON_ERROR_STOP=1 "$DATABASE_URL" >/dev/null
+elif [ -f "/.dockerenv" ] && [ -n "${PGHOST:-}" ]; then
+  gzip -dc "$TMP_DIR/db.sql.gz" | psql -v ON_ERROR_STOP=1 >/dev/null
 else
   gzip -dc "$TMP_DIR/db.sql.gz" | docker compose exec -T db psql -v ON_ERROR_STOP=1 -U "${POSTGRES_USER:-stok_app}" -d "${POSTGRES_DB:-stok_db}" >/dev/null
 fi

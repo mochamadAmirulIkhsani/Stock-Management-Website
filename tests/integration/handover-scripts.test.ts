@@ -241,6 +241,82 @@ exit 0
     expect(backups.length).toBeGreaterThanOrEqual(1);
   });
 
+  it("routes backup.sh, restore.sh, and update.sh to docker compose exec -T db when .env sets @db:5432 on host", () => {
+    const workDir = path.join(tempRoot, "vps-host-db-routing");
+    const backupsDir = path.join(workDir, "backups");
+    const uploadsDir = path.join(workDir, "uploads");
+    const shimBinDir = path.join(workDir, "bin");
+    const dockerLog = path.join(workDir, "docker.log");
+
+    fs.mkdirSync(backupsDir, { recursive: true });
+    fs.mkdirSync(uploadsDir, { recursive: true });
+    fs.mkdirSync(shimBinDir, { recursive: true });
+
+    fs.copyFileSync(path.join(REPO_ROOT, ".env.example"), path.join(workDir, ".env"));
+    fs.writeFileSync(path.join(uploadsDir, "sample.txt"), "ok");
+
+    // Docker shim that records calls and produces valid gzipped SQL output for pg_dump
+    fs.writeFileSync(
+      path.join(shimBinDir, "docker"),
+      `#!/usr/bin/env bash
+echo "$*" >> "${toBashPath(dockerLog)}"
+if [[ "$*" == *"pg_dump"* ]]; then
+  echo "-- mock sql dump"
+fi
+exit 0
+`,
+      { mode: 0o755 }
+    );
+
+    // Fail-fast shims for host pg_dump/psql so we prove they are NOT invoked for @db:5432
+    for (const cmd of ["pg_dump", "psql"]) {
+      fs.writeFileSync(
+        path.join(shimBinDir, cmd),
+        `#!/usr/bin/env bash
+echo "ERROR: host ${cmd} should not be called for .env @db:5432" >&2
+exit 99
+`,
+        { mode: 0o755 }
+      );
+    }
+
+    const hostEnv: NodeJS.ProcessEnv = {
+      ...process.env,
+      PATH: `${toBashPath(shimBinDir)}:${process.env.PATH ?? ""}`,
+      BACKUP_DIR: toBashPath(backupsDir),
+      UPLOADS_DIR: toBashPath(uploadsDir),
+      BACKUP_SCRIPT: toBashPath(path.join(REPO_ROOT, "scripts", "backup.sh")),
+    };
+    delete hostEnv.DATABASE_URL;
+    delete hostEnv.PGHOST;
+
+    const backupScript = toBashPath(path.join(REPO_ROOT, "scripts", "backup.sh"));
+    execFileSync(bashBin, [backupScript], { cwd: workDir, env: hostEnv, stdio: "pipe" });
+
+    const createdArchives = fs
+      .readdirSync(backupsDir)
+      .filter((f) => f.startsWith("backup-") && f.endsWith(".tar.gz"));
+    expect(createdArchives).toHaveLength(1);
+
+    const restoreScript = toBashPath(path.join(REPO_ROOT, "scripts", "restore.sh"));
+    execFileSync(
+      bashBin,
+      [restoreScript, toBashPath(path.join(backupsDir, createdArchives[0])), "--yes"],
+      { cwd: workDir, env: hostEnv, stdio: "pipe" }
+    );
+
+    const updateScript = toBashPath(path.join(REPO_ROOT, "scripts", "update.sh"));
+    execFileSync(bashBin, [updateScript, "v1.2.4"], {
+      cwd: workDir,
+      env: hostEnv,
+      stdio: "pipe",
+    });
+
+    const dockerCalls = fs.readFileSync(dockerLog, "utf8");
+    expect(dockerCalls).toContain("compose exec -T db pg_dump");
+    expect(dockerCalls).toContain("compose exec -T db psql");
+  });
+
   it("includes Dockerfile, docker-compose.yml, Caddyfile, .env.example, entrypoint.sh, and 3 Indonesian handover guides with 5-point checklist", () => {
     const requiredFiles = [
       "Dockerfile",
