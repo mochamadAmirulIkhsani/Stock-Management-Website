@@ -8,7 +8,11 @@ import { BarangClient } from "./barang-client";
 
 export const dynamic = "force-dynamic";
 
-export default async function BarangPage() {
+export default async function BarangPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ q?: string }>;
+}) {
   if (!(await isSetupComplete())) {
     redirect("/setup");
   }
@@ -24,12 +28,15 @@ export default async function BarangPage() {
     );
   }
 
+  const params = await searchParams;
+  const initialQuery = params.q ?? "";
   const businessName = await getShellBusinessName();
 
   return (
     <AppShell businessName={businessName} user={session} activePath="/barang">
       <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
         <BarangClient
+          initialQuery={initialQuery}
           isAdmin={hasAnyPermission(session, [
             "barang:create",
             "barang:edit",

@@ -36,6 +36,7 @@ import {
   type ReactNode,
 } from "react";
 import type { SessionUser } from "@/lib/auth";
+import { TopbarUtilities } from "@/components/topbar-utilities";
 import {
   findActiveNavigationMatch,
   getVisibleMobileBottomBarItems,
@@ -630,8 +631,9 @@ export function AppShell({
             </div>
           </div>
 
-          {/* Right: Extensible Slot (#41 Search/Quick Create/Help) + Profile Dropdown */}
+          {/* Right: Global Search, Quick Create, Help & Support + Extensible Slot + Profile Dropdown */}
           <div className="flex shrink-0 items-center gap-2">
+            <TopbarUtilities user={user} />
             {topbarRightSlot}
 
             <div className="relative">

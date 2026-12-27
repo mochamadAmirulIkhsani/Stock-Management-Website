@@ -23,6 +23,7 @@ interface BarangItem {
 
 interface BarangClientProps {
   isAdmin: boolean;
+  initialQuery?: string;
 }
 
 function getStockBadge(item: BarangItem): { label: string; className: string } {
@@ -40,12 +41,15 @@ function getStockBadge(item: BarangItem): { label: string; className: string } {
   return { label: "Aman", className: "bg-emerald-100 text-[#32D74B]" };
 }
 
-export function BarangClient({ isAdmin }: BarangClientProps) {
+export function BarangClient({
+  isAdmin,
+  initialQuery = "",
+}: BarangClientProps) {
   const [items, setItems] = useState<BarangItem[]>([]);
   const [kategoriList, setKategoriList] = useState<OptionItem[]>([]);
   const [satuanList, setSatuanList] = useState<OptionItem[]>([]);
 
-  const [q, setQ] = useState("");
+  const [q, setQ] = useState(initialQuery);
   const [kategoriFilter, setKategoriFilter] = useState("");
   const [statusFilter, setStatusFilter] = useState("semua");
   const [archivedFilter, setArchivedFilter] = useState("false");

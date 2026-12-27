@@ -7,7 +7,7 @@ import {
   SUPPORTED_DATE_FORMATS,
   SUPPORTED_TIMEZONES,
   type UmumSettings,
-} from "@/lib/system-settings";
+} from "@/lib/system-settings-constants";
 
 interface UmumSettingsClientProps {
   initialSettings: UmumSettings;

@@ -79,6 +79,24 @@ export interface MobileBottomBarItem {
   requiredPermissions: readonly PermissionCode[];
 }
 
+export type QuickCreateCategory =
+  | "Dokumen Operasional"
+  | "Master Data"
+  | "Administrasi";
+
+export type QuickCreateMode = "navigate" | "modal";
+
+export interface QuickCreateAction {
+  id: string;
+  featureId: string;
+  label: string;
+  category: QuickCreateCategory;
+  mode: QuickCreateMode;
+  href: string;
+  accent?: string;
+  requiredPermissions: readonly PermissionCode[];
+}
+
 export interface BreadcrumbSegment {
   label: string;
   href?: string;
@@ -548,6 +566,87 @@ const MOBILE_BOTTOM_BAR_ITEMS: readonly MobileBottomBarItem[] = [
   },
 ];
 
+export const QUICK_CREATE_ACTIONS: readonly QuickCreateAction[] = [
+  // Milestone 1 — Operational Stock Entry (navigate to full form)
+  {
+    id: "barang-masuk",
+    featureId: "inventaris.mutasi",
+    label: "Barang Masuk",
+    category: "Dokumen Operasional",
+    mode: "navigate",
+    href: "/inventaris/mutasi?type=MASUK",
+    accent: "text-[#32D74B]",
+    requiredPermissions: ["barang_masuk:create"],
+  },
+  {
+    id: "barang-keluar",
+    featureId: "inventaris.mutasi",
+    label: "Barang Keluar",
+    category: "Dokumen Operasional",
+    mode: "navigate",
+    href: "/inventaris/mutasi?type=KELUAR",
+    accent: "text-[#FF453A]",
+    requiredPermissions: ["barang_keluar:create"],
+  },
+  // Milestone 1 — Master Data (inline modal)
+  {
+    id: "tambah-barang",
+    featureId: "barang.semua",
+    label: "Tambah Barang",
+    category: "Master Data",
+    mode: "modal",
+    href: "/barang",
+    requiredPermissions: ["barang:create"],
+  },
+  // Milestone 1 — Administration (navigate to full form)
+  {
+    id: "tambah-pengguna",
+    featureId: "manajemen-pengguna.tambah",
+    label: "Tambah Pengguna",
+    category: "Administrasi",
+    mode: "navigate",
+    href: "/pengguna/tambah",
+    requiredPermissions: ["pengguna:create"],
+  },
+  {
+    id: "buat-peran",
+    featureId: "peran-hak-akses.buat",
+    label: "Buat Peran",
+    category: "Administrasi",
+    mode: "navigate",
+    href: "/peran/buat",
+    requiredPermissions: ["peran:manage"],
+  },
+  // Milestone 2-5 (hidden via progressive disclosure until shipped)
+  {
+    id: "transfer-stok",
+    featureId: "inventaris.transfer",
+    label: "Transfer Stok",
+    category: "Dokumen Operasional",
+    mode: "navigate",
+    href: "/inventaris/transfer/buat",
+    requiredPermissions: ["transfer_stok:create"],
+  },
+  {
+    id: "tambah-pemasok",
+    featureId: "pemasok.semua",
+    label: "Tambah Pemasok",
+    category: "Master Data",
+    mode: "modal",
+    href: "/pemasok",
+    requiredPermissions: ["pemasok:create"],
+  },
+  {
+    id: "tambah-pelanggan",
+    featureId: "pelanggan.semua",
+    label: "Tambah Pelanggan",
+    category: "Master Data",
+    mode: "modal",
+    href: "/pelanggan",
+    requiredPermissions: ["pelanggan:create"],
+  },
+];
+
 export const LEGACY_ROUTE_REDIRECTS: Readonly<Record<string, string>> = {
   "/kategori": "/barang/kategori",
   "/satuan": "/barang/satuan",
@@ -634,6 +733,16 @@ export function getVisibleMobileBottomBarItems(
 ): MobileBottomBarItem[] {
   return MOBILE_BOTTOM_BAR_ITEMS.filter((item) =>
     subjectHasAnyPermission(user, item.requiredPermissions)
+  );
+}
+
+export function getVisibleQuickCreateActions(
+  user: PermissionSubject
+): QuickCreateAction[] {
+  return QUICK_CREATE_ACTIONS.filter(
+    (action) =>
+      isFeatureActive(action.featureId) &&
+      subjectHasAnyPermission(user, action.requiredPermissions)
   );
 }
 
