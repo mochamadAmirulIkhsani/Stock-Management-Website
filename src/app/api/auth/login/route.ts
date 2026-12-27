@@ -9,6 +9,7 @@ import {
   setSessionCookie,
 } from "@/lib/auth";
 import { verifyPassword } from "@/lib/password";
+import { getKeamananSettings } from "@/lib/system-settings";
 
 const loginSchema = z.object({
   identifier: z
@@ -44,7 +45,71 @@ export async function POST(req: Request) {
   }
 
   const user = await findUserByIdentifier(parsed.data.identifier);
-  if (!user || !verifyPassword(parsed.data.password, user.passwordHash)) {
+  if (!user) {
+    return NextResponse.json(
+      { error: "Username/email atau kata sandi salah." },
+      { status: 401 }
+    );
+  }
+
+  const now = new Date();
+  if (user.lockedUntil && user.lockedUntil.getTime() > now.getTime()) {
+    const remainingMinutes = Math.max(
+      1,
+      Math.ceil((user.lockedUntil.getTime() - now.getTime()) / 60_000)
+    );
+    return NextResponse.json(
+      {
+        error: `Akun terkunci sementara karena terlalu banyak percobaan masuk gagal. Coba lagi dalam ${remainingMinutes} menit atau hubungi Super Admin.`,
+        lockedUntil: user.lockedUntil.toISOString(),
+      },
+      { status: 423 }
+    );
+  }
+
+  const db = getDb();
+  const keamanan = await getKeamananSettings();
+
+  if (!verifyPassword(parsed.data.password, user.passwordHash)) {
+    const windowMs = keamanan.lockoutWindowMinutes * 60_000;
+    const withinWindow =
+      user.firstFailedLoginAt !== null &&
+      now.getTime() - user.firstFailedLoginAt.getTime() <= windowMs;
+
+    const nextCount = withinWindow ? user.failedLoginCount + 1 : 1;
+    const nextFirstFailedAt = withinWindow ? user.firstFailedLoginAt : now;
+
+    if (nextCount >= keamanan.lockoutMaxAttempts) {
+      const lockedUntil = new Date(
+        now.getTime() + keamanan.lockoutDurationMinutes * 60_000
+      );
+      await db
+        .update(users)
+        .set({
+          failedLoginCount: nextCount,
+          firstFailedLoginAt: nextFirstFailedAt,
+          lockedUntil,
+        })
+        .where(eq(users.id, user.id));
+
+      return NextResponse.json(
+        {
+          error: `Akun terkunci sementara selama ${keamanan.lockoutDurationMinutes} menit karena terlalu banyak percobaan masuk gagal. Hubungi Super Admin untuk membuka kunci lebih awal.`,
+          lockedUntil: lockedUntil.toISOString(),
+        },
+        { status: 423 }
+      );
+    }
+
+    await db
+      .update(users)
+      .set({
+        failedLoginCount: nextCount,
+        firstFailedLoginAt: nextFirstFailedAt,
+        lockedUntil: null,
+      })
+      .where(eq(users.id, user.id));
+
     return NextResponse.json(
       { error: "Username/email atau kata sandi salah." },
       { status: 401 }
@@ -58,10 +123,15 @@ export async function POST(req: Request) {
     );
   }
 
-  const db = getDb();
   await db
     .update(users)
-    .set({ lastLoginAt: new Date() })
+    .set({
+      lastLoginAt: now,
+      lastActivityAt: now,
+      failedLoginCount: 0,
+      firstFailedLoginAt: null,
+      lockedUntil: null,
+    })
     .where(eq(users.id, user.id));
 
   const sessionUser = await loadSessionUserById(user.id);
@@ -72,8 +142,13 @@ export async function POST(req: Request) {
     );
   }
 
-  const { isActive: _isActive, ...publicSessionUser } = sessionUser;
+  const {
+    isActive: _isActive,
+    lastActivityAt: _lastActivityAt,
+    ...publicSessionUser
+  } = sessionUser;
   void _isActive;
+  void _lastActivityAt;
 
   const res = NextResponse.json(
     {
@@ -83,6 +158,13 @@ export async function POST(req: Request) {
     { status: 200 }
   );
 
-  setSessionCookie(res, sessionUser.id, sessionUser.sessionVersion, req);
+  const sessionTtlSeconds = keamanan.sessionTtlDays * 24 * 60 * 60;
+  setSessionCookie(
+    res,
+    sessionUser.id,
+    sessionUser.sessionVersion,
+    req,
+    sessionTtlSeconds
+  );
   return res;
 }
