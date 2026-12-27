@@ -4,6 +4,7 @@ import {
   canAccessRoute,
   getVisibleMobileBottomBarItems,
   getVisibleNavigation,
+  getVisibleQuickCreateActions,
   resolveBreadcrumbs,
   resolveLegacyRedirect,
 } from "@/lib/navigation";
@@ -273,5 +274,58 @@ describe("Route RBAC authorization guards", () => {
     expect(canAccessRoute(viewer, "/barang")).toBe(true);
     expect(canAccessRoute(viewer, "/inventaris/mutasi")).toBe(false);
     expect(canAccessRoute(viewer, "/pengguna")).toBe(false);
+  });
+});
+
+describe("Hybrid Quick Create RBAC & Progressive Disclosure", () => {
+  it("hides Quick Create completely for Pemantau (zero create permissions)", () => {
+    const viewer = makeUser(
+      SYSTEM_ROLE_SLUGS.VIEWER,
+      DEFAULT_ROLE_PERMISSIONS.viewer
+    );
+    expect(getVisibleQuickCreateActions(viewer)).toEqual([]);
+  });
+
+  it("shows only permitted Milestone 1 operational actions for Staf Gudang (navigate mode)", () => {
+    const staff = makeUser(
+      SYSTEM_ROLE_SLUGS.WAREHOUSE_STAFF,
+      DEFAULT_ROLE_PERMISSIONS.warehouse_staff
+    );
+    const actions = getVisibleQuickCreateActions(staff);
+    expect(actions.map((a) => ({ id: a.id, mode: a.mode, href: a.href }))).toEqual([
+      { id: "barang-masuk", mode: "navigate", href: "/inventaris/mutasi?type=MASUK" },
+      { id: "barang-keluar", mode: "navigate", href: "/inventaris/mutasi?type=KELUAR" },
+    ]);
+  });
+
+  it("shows hybrid inline modal for Tambah Barang and navigate actions for Admin & Super Admin", () => {
+    const admin = makeUser(
+      SYSTEM_ROLE_SLUGS.ADMIN,
+      DEFAULT_ROLE_PERMISSIONS.admin
+    );
+    const adminActions = getVisibleQuickCreateActions(admin);
+    expect(adminActions.map((a) => ({ id: a.id, mode: a.mode }))).toEqual([
+      { id: "barang-masuk", mode: "navigate" },
+      { id: "barang-keluar", mode: "navigate" },
+      { id: "tambah-barang", mode: "modal" },
+    ]);
+
+    const superAdmin = makeUser(
+      SYSTEM_ROLE_SLUGS.SUPER_ADMIN,
+      ALL_PERMISSION_CODES,
+      true
+    );
+    const superActions = getVisibleQuickCreateActions(superAdmin);
+    expect(superActions.map((a) => a.id)).toEqual([
+      "barang-masuk",
+      "barang-keluar",
+      "tambah-barang",
+      "tambah-pengguna",
+      "buat-peran",
+    ]);
+    // Milestone 2-5 create actions must remain hidden
+    expect(superActions.map((a) => a.id)).not.toContain("tambah-pemasok");
+    expect(superActions.map((a) => a.id)).not.toContain("tambah-pelanggan");
+    expect(superActions.map((a) => a.id)).not.toContain("transfer-stok");
   });
 });

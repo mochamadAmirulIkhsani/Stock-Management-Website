@@ -3,19 +3,19 @@ import { z } from "zod";
 import { getDb } from "@/db";
 import { systemSettings } from "@/db/schema";
 import { recordAuditLog } from "@/lib/audit";
+import {
+  SUPPORTED_CURRENCIES,
+  SUPPORTED_DATE_FORMATS,
+  SUPPORTED_TIMEZONES,
+  type UmumSettings,
+} from "@/lib/system-settings-constants";
 
-export const SUPPORTED_CURRENCIES = ["IDR", "USD", "SGD", "MYR"] as const;
-export const SUPPORTED_TIMEZONES = [
-  "Asia/Jakarta",
-  "Asia/Makassar",
-  "Asia/Jayapura",
-  "UTC",
-] as const;
-export const SUPPORTED_DATE_FORMATS = [
-  "DD/MM/YYYY",
-  "YYYY-MM-DD",
-  "DD MMM YYYY",
-] as const;
+export {
+  SUPPORTED_CURRENCIES,
+  SUPPORTED_DATE_FORMATS,
+  SUPPORTED_TIMEZONES,
+  type UmumSettings,
+};
 
 export const umumSettingsSchema = z.object({
   currency: z.enum(SUPPORTED_CURRENCIES, {
@@ -35,8 +35,6 @@ export const umumSettingsSchema = z.object({
     .nullable()
     .transform((v) => (v && v.length > 0 ? v : null)),
 });
-
-export type UmumSettings = z.infer<typeof umumSettingsSchema>;
 
 export const DEFAULT_UMUM_SETTINGS: UmumSettings = {
   currency: "IDR",
