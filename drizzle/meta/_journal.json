@@ -43,6 +43,13 @@
       "when": 1798388165982,
       "tag": "0005_rbac_foundation",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798400000000,
+      "tag": "0006_base_settings_security",
+      "breakpoints": true
     }
   ]
 }

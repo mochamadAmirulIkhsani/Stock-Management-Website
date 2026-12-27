@@ -7,6 +7,7 @@ import { authErrorResponse, requirePermission } from "@/lib/auth";
 import { parsePositiveIntId } from "@/lib/master-data";
 import { hashPassword } from "@/lib/password";
 import { SYSTEM_ROLE_SLUGS } from "@/lib/rbac";
+import { validatePasswordWithCurrentPolicy } from "@/lib/system-settings";
 import { resetPasswordSchema } from "@/lib/user-validation";
 
 export async function POST(
@@ -47,6 +48,13 @@ export async function POST(
       { error: parsed.error.issues[0]?.message ?? "Kata sandi tidak valid." },
       { status: 400 }
     );
+  }
+
+  const policyCheck = await validatePasswordWithCurrentPolicy(
+    parsed.data.password
+  );
+  if (!policyCheck.valid) {
+    return NextResponse.json({ error: policyCheck.message }, { status: 400 });
   }
 
   const db = getDb();

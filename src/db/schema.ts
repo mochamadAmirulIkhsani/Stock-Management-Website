@@ -2,6 +2,7 @@ import {
   type AnyPgColumn,
   boolean,
   integer,
+  jsonb,
   numeric,
   pgEnum,
   pgTable,
@@ -54,6 +55,10 @@ export const storeSettings = pgTable("store_settings", {
   businessName: text("business_name").notNull(),
   logoPath: text("logo_path"),
   addressContact: text("address_contact"),
+  npwp: text("npwp"),
+  telepon: text("telepon"),
+  emailUsaha: text("email_usaha"),
+  website: text("website"),
   setupCompletedAt: timestamp("setup_completed_at", { withTimezone: true }),
 });
 
@@ -68,8 +73,21 @@ export const users = pgTable("users", {
     .references(() => roles.id, { onDelete: "restrict" }),
   isActive: boolean("is_active").notNull().default(true),
   lastLoginAt: timestamp("last_login_at", { withTimezone: true }),
+  lastActivityAt: timestamp("last_activity_at", { withTimezone: true }),
+  failedLoginCount: integer("failed_login_count").notNull().default(0),
+  firstFailedLoginAt: timestamp("first_failed_login_at", { withTimezone: true }),
+  lockedUntil: timestamp("locked_until", { withTimezone: true }),
   sessionVersion: integer("session_version").notNull().default(1),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const systemSettings = pgTable("system_settings", {
+  key: text("key").primaryKey(),
+  value: jsonb("value").notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedBy: integer("updated_by").references(() => users.id, {
+    onDelete: "set null",
+  }),
 });
 
 export const satuan = pgTable("satuan", {
@@ -136,6 +154,7 @@ export type Role = typeof roles.$inferSelect;
 export type Permission = typeof permissions.$inferSelect;
 export type RolePermission = typeof rolePermissions.$inferSelect;
 export type StoreSettings = typeof storeSettings.$inferSelect;
+export type SystemSetting = typeof systemSettings.$inferSelect;
 export type User = typeof users.$inferSelect;
 export type Satuan = typeof satuan.$inferSelect;
 export type Kategori = typeof kategori.$inferSelect;

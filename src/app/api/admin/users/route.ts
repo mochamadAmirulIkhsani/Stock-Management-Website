@@ -6,6 +6,7 @@ import { recordAuditLog } from "@/lib/audit";
 import { authErrorResponse, requirePermission } from "@/lib/auth";
 import { hashPassword } from "@/lib/password";
 import { SYSTEM_ROLE_SLUGS } from "@/lib/rbac";
+import { validatePasswordWithCurrentPolicy } from "@/lib/system-settings";
 import { createUserSchema, isPgUniqueViolation } from "@/lib/user-validation";
 
 export async function GET(req: Request) {
@@ -29,6 +30,8 @@ export async function GET(req: Request) {
       roleName: roles.name,
       isActive: users.isActive,
       lastLoginAt: users.lastLoginAt,
+      failedLoginCount: users.failedLoginCount,
+      lockedUntil: users.lockedUntil,
       createdAt: users.createdAt,
     })
     .from(users)
@@ -64,6 +67,13 @@ export async function POST(req: Request) {
       { error: parsed.error.issues[0]?.message ?? "Data pengguna tidak valid." },
       { status: 400 }
     );
+  }
+
+  const policyCheck = await validatePasswordWithCurrentPolicy(
+    parsed.data.password
+  );
+  if (!policyCheck.valid) {
+    return NextResponse.json({ error: policyCheck.message }, { status: 400 });
   }
 
   const db = getDb();

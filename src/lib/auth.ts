@@ -9,6 +9,7 @@ import {
   SYSTEM_ROLE_SLUGS,
   type PermissionCode,
 } from "@/lib/rbac";
+import { getKeamananSettings } from "@/lib/system-settings";
 
 export const SESSION_COOKIE_NAME = "stock_session";
 const SESSION_TTL_SECONDS = 60 * 60 * 24 * 7; // 7 days
@@ -217,7 +218,9 @@ export async function getSessionTokenFromRequest(
 
 export async function loadSessionUserById(
   userId: number
-): Promise<(SessionUser & { isActive: boolean }) | null> {
+): Promise<
+  (SessionUser & { isActive: boolean; lastActivityAt: Date | null }) | null
+> {
   const db = getDb();
   const [row] = await db
     .select({
@@ -229,6 +232,7 @@ export async function loadSessionUserById(
       roleSlug: roles.slug,
       roleName: roles.name,
       isActive: users.isActive,
+      lastActivityAt: users.lastActivityAt,
       sessionVersion: users.sessionVersion,
     })
     .from(users)
@@ -266,6 +270,7 @@ export async function loadSessionUserById(
     permissions: userPermissions,
     sessionVersion: row.sessionVersion,
     isActive: row.isActive,
+    lastActivityAt: row.lastActivityAt,
   };
 }
 
@@ -279,8 +284,30 @@ export async function getSession(req?: Request): Promise<SessionUser | null> {
     return null;
   }
 
-  const { isActive: _isActive, ...sessionUser } = user;
+  const now = new Date();
+  const keamanan = await getKeamananSettings();
+  const idleTimeoutMs = keamanan.idleTimeoutMinutes * 60_000;
+
+  if (
+    user.lastActivityAt !== null &&
+    now.getTime() - user.lastActivityAt.getTime() > idleTimeoutMs
+  ) {
+    return null;
+  }
+
+  const db = getDb();
+  await db
+    .update(users)
+    .set({ lastActivityAt: now })
+    .where(eq(users.id, user.id));
+
+  const {
+    isActive: _isActive,
+    lastActivityAt: _lastActivityAt,
+    ...sessionUser
+  } = user;
   void _isActive;
+  void _lastActivityAt;
   return sessionUser;
 }
 
@@ -380,6 +407,10 @@ export async function findUserByIdentifier(identifier: string) {
       roleName: roles.name,
       isActive: users.isActive,
       lastLoginAt: users.lastLoginAt,
+      lastActivityAt: users.lastActivityAt,
+      failedLoginCount: users.failedLoginCount,
+      firstFailedLoginAt: users.firstFailedLoginAt,
+      lockedUntil: users.lockedUntil,
       sessionVersion: users.sessionVersion,
       createdAt: users.createdAt,
     })
