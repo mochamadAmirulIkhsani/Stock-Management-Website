@@ -8,6 +8,13 @@
       "when": 1798365001116,
       "tag": "0000_colossal_slyde",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1798365815136,
+      "tag": "0001_outgoing_rumiko_fujikawa",
+      "breakpoints": true
     }
   ]
 }

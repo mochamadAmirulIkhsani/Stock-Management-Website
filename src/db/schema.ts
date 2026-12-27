@@ -1,5 +1,6 @@
 import {
   boolean,
+  integer,
   pgEnum,
   pgTable,
   serial,
@@ -33,6 +34,22 @@ export const satuan = pgTable("satuan", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
+export const auditLog = pgTable("audit_log", {
+  id: serial("id").primaryKey(),
+  actorUserId: integer("actor_user_id").references(() => users.id, {
+    onDelete: "set null",
+  }),
+  actorUsername: text("actor_username").notNull(),
+  action: text("action").notNull(),
+  targetUserId: integer("target_user_id").references(() => users.id, {
+    onDelete: "set null",
+  }),
+  targetUsername: text("target_username"),
+  details: text("details"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
 export type StoreSettings = typeof storeSettings.$inferSelect;
 export type User = typeof users.$inferSelect;
 export type Satuan = typeof satuan.$inferSelect;
+export type AuditLog = typeof auditLog.$inferSelect;

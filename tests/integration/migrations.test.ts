@@ -28,6 +28,7 @@ describe("Database migrations (idempotent startup)", () => {
     expect(tableNames).toContain("store_settings");
     expect(tableNames).toContain("users");
     expect(tableNames).toContain("satuan");
+    expect(tableNames).toContain("audit_log");
 
     const storeCols = await testDb.pool.query<{ column_name: string }>(`
       SELECT column_name FROM information_schema.columns
@@ -51,6 +52,23 @@ describe("Database migrations (idempotent startup)", () => {
     `);
     expect(satuanCols.rows.map((r) => r.column_name)).toEqual(
       expect.arrayContaining(["id", "name", "created_at"])
+    );
+
+    const auditCols = await testDb.pool.query<{ column_name: string }>(`
+      SELECT column_name FROM information_schema.columns
+      WHERE table_schema = 'public' AND table_name = 'audit_log'
+    `);
+    expect(auditCols.rows.map((r) => r.column_name)).toEqual(
+      expect.arrayContaining([
+        "id",
+        "actor_user_id",
+        "actor_username",
+        "action",
+        "target_user_id",
+        "target_username",
+        "details",
+        "created_at",
+      ])
     );
   });
 });

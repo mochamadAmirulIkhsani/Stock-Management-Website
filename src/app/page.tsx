@@ -1,4 +1,5 @@
 import { isNotNull } from "drizzle-orm";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { SignOutButton } from "@/components/sign-out-button";
 import { getDb } from "@/db";
@@ -46,6 +47,23 @@ export default async function HomePage() {
         <div className="mt-6 rounded-lg bg-emerald-50 border border-emerald-200 px-4 py-3 text-sm text-emerald-800">
           Pengaturan awal selesai. Sistem siap digunakan.
         </div>
+
+        {session.role === "ADMIN" && (
+          <div className="mt-4 flex flex-wrap justify-center gap-3">
+            <Link
+              href="/admin/users"
+              className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+            >
+              Manajemen Pengguna
+            </Link>
+            <Link
+              href="/admin/audit-log"
+              className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+            >
+              Audit Log
+            </Link>
+          </div>
+        )}
 
         <div className="mt-6 flex items-center justify-between border-t border-slate-100 pt-4 text-left">
           <div className="text-sm text-slate-600">
