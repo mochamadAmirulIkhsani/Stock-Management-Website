@@ -121,8 +121,10 @@ test.describe("Authentication & Sign-In/Out E2E", () => {
     await page.getByRole("button", { name: "Masuk" }).click();
 
     await expect(page).toHaveURL(`${BASE_URL}/`);
-    await expect(page.getByText("staf_e2e")).toBeVisible();
-    await expect(page.getByText("Staf", { exact: true })).toBeVisible();
+    await expect(page.getByTestId("desktop-sidebar").getByText("staf_e2e")).toBeVisible();
+    await expect(
+      page.getByTestId("desktop-sidebar").getByText("Staf Gudang", { exact: true })
+    ).toBeVisible();
 
     // 5. Sign out from UI
     await page.getByRole("button", { name: "Keluar" }).click();
