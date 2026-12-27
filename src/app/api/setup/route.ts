@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { setSessionCookie } from "@/lib/auth";
 import {
   completeInitialSetup,
   isSetupComplete,
@@ -85,8 +86,9 @@ export async function POST(req: Request) {
     }
   }
 
+  let adminUserId: number;
   try {
-    await completeInitialSetup({
+    const result = await completeInitialSetup({
       businessName: parsed.data.businessName,
       addressContact: parsed.data.addressContact,
       logoPath,
@@ -94,6 +96,7 @@ export async function POST(req: Request) {
       email: parsed.data.email,
       password: parsed.data.password,
     });
+    adminUserId = result.adminUserId;
   } catch (err) {
     await removeUploadedFile(logoPath);
     if (err instanceof SetupAlreadyCompletedError) {
@@ -105,8 +108,10 @@ export async function POST(req: Request) {
     throw err;
   }
 
-  return NextResponse.json(
+  const res = NextResponse.json(
     { ok: true, businessName: parsed.data.businessName },
     { status: 201 }
   );
+  setSessionCookie(res, adminUserId, "ADMIN", req);
+  return res;
 }

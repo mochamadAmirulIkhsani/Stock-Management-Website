@@ -51,11 +51,13 @@ export async function isSetupComplete(): Promise<boolean> {
   return Boolean(settings);
 }
 
-export async function completeInitialSetup(input: CompleteSetupInput): Promise<void> {
+export async function completeInitialSetup(
+  input: CompleteSetupInput
+): Promise<{ adminUserId: number }> {
   const db = getDb();
   const passwordHash = hashPassword(input.password);
 
-  await db.transaction(async (tx) => {
+  return db.transaction(async (tx) => {
     // Serialize concurrent setup requests across transactions
     await tx.execute(sql`SELECT pg_advisory_xact_lock(711001)`);
 
@@ -75,13 +77,16 @@ export async function completeInitialSetup(input: CompleteSetupInput): Promise<v
       throw new SetupAlreadyCompletedError();
     }
 
-    await tx.insert(users).values({
-      username: input.username,
-      email: input.email,
-      passwordHash,
-      role: "ADMIN",
-      isActive: true,
-    });
+    const [createdAdmin] = await tx
+      .insert(users)
+      .values({
+        username: input.username,
+        email: input.email,
+        passwordHash,
+        role: "ADMIN",
+        isActive: true,
+      })
+      .returning({ id: users.id });
 
     await tx.insert(storeSettings).values({
       businessName: input.businessName,
@@ -94,5 +99,7 @@ export async function completeInitialSetup(input: CompleteSetupInput): Promise<v
       .insert(satuan)
       .values(DEFAULT_INDONESIAN_SATUAN.map((name) => ({ name })))
       .onConflictDoNothing();
+
+    return { adminUserId: createdAdmin.id };
   });
 }

@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { getSession } from "@/lib/auth";
 import { isSetupComplete } from "@/lib/setup";
 
 export async function proxy(request: NextRequest) {
@@ -16,6 +17,13 @@ export async function proxy(request: NextRequest) {
 
   if (!setupCompleted && pathname !== "/setup") {
     return NextResponse.redirect(new URL("/setup", request.url));
+  }
+
+  if (setupCompleted && pathname !== "/login" && pathname !== "/setup") {
+    const user = await getSession(request);
+    if (!user) {
+      return NextResponse.redirect(new URL("/login", request.url));
+    }
   }
 
   return NextResponse.next();

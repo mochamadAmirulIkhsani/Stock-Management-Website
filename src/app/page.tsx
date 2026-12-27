@@ -1,7 +1,9 @@
 import { isNotNull } from "drizzle-orm";
 import { redirect } from "next/navigation";
+import { SignOutButton } from "@/components/sign-out-button";
 import { getDb } from "@/db";
 import { storeSettings } from "@/db/schema";
+import { getSession } from "@/lib/auth";
 import { isSetupComplete } from "@/lib/setup";
 
 export const dynamic = "force-dynamic";
@@ -9,6 +11,11 @@ export const dynamic = "force-dynamic";
 export default async function HomePage() {
   if (!(await isSetupComplete())) {
     redirect("/setup");
+  }
+
+  const session = await getSession();
+  if (!session) {
+    redirect("/login");
   }
 
   const db = getDb();
@@ -38,6 +45,17 @@ export default async function HomePage() {
         )}
         <div className="mt-6 rounded-lg bg-emerald-50 border border-emerald-200 px-4 py-3 text-sm text-emerald-800">
           Pengaturan awal selesai. Sistem siap digunakan.
+        </div>
+
+        <div className="mt-6 flex items-center justify-between border-t border-slate-100 pt-4 text-left">
+          <div className="text-sm text-slate-600">
+            Masuk sebagai{" "}
+            <span className="font-medium text-slate-900">{session.username}</span>{" "}
+            <span className="rounded bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700">
+              {session.role === "ADMIN" ? "Admin" : "Staf"}
+            </span>
+          </div>
+          <SignOutButton />
         </div>
       </div>
     </main>
