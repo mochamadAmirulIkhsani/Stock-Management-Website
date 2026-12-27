@@ -2,7 +2,13 @@ import { count, desc, eq, sql } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { getDb } from "@/db";
 import { barang, mutasiStok, satuan, users } from "@/db/schema";
-import { authErrorResponse, requireAuth } from "@/lib/auth";
+import {
+  authErrorResponse,
+  hasPermission,
+  ForbiddenError,
+  requireAnyPermission,
+  requireAuth,
+} from "@/lib/auth";
 import {
   buildMutasiStokFilters,
   mutasiCreateSchema,
@@ -12,7 +18,10 @@ import {
 
 export async function GET(req: Request) {
   try {
-    await requireAuth(req);
+    await requireAnyPermission(
+      ["mutasi_stok:view", "barang_masuk:view", "barang_keluar:view"],
+      req
+    );
     const url = new URL(req.url);
 
     const rawPage = Number(url.searchParams.get("page") ?? "1");
@@ -82,6 +91,14 @@ export async function POST(req: Request) {
         { error: parsed.error.issues[0]?.message ?? "Data mutasi stok tidak valid." },
         { status: 400 }
       );
+    }
+
+    const requiredPermission =
+      parsed.data.type === "MASUK"
+        ? "barang_masuk:create"
+        : "barang_keluar:create";
+    if (!hasPermission(user, requiredPermission)) {
+      throw new ForbiddenError();
     }
 
     const db = getDb();

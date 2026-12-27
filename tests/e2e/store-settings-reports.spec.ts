@@ -5,7 +5,7 @@ import path from "node:path";
 import { expect, test } from "@playwright/test";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { runMigrations } from "../../src/db/migrate";
-import { barang, mutasiStok, satuan, storeSettings, users } from "../../src/db/schema";
+import { barang, mutasiStok, roles, satuan, storeSettings, users } from "../../src/db/schema";
 import { hashPassword } from "../../src/lib/password";
 import { startTestDatabase, type TestDatabase } from "../helpers/pg-test-harness";
 
@@ -39,6 +39,8 @@ test.describe("Store Settings & Multi-Format Report Exports E2E", () => {
     uploadsDir = fs.mkdtempSync(path.join(os.tmpdir(), "stock-e2e-t18-uploads-"));
 
     const db = drizzle(testDb.pool);
+    const allRoles = await db.select({ id: roles.id, slug: roles.slug }).from(roles);
+    const roleMap = Object.fromEntries(allRoles.map((r) => [r.slug, r.id]));
     await db.insert(storeSettings).values({
       businessName: "Toko E2E Awal",
       addressContact: "Jl. Awal E2E",
@@ -51,14 +53,14 @@ test.describe("Store Settings & Multi-Format Report Exports E2E", () => {
           username: "admin_t18",
           email: "admin18@e2e.id",
           passwordHash: hashPassword("AdminSandi123!"),
-          role: "ADMIN",
+          roleId: roleMap.super_admin,
           isActive: true,
         },
         {
           username: "staf_t18",
           email: "staf18@e2e.id",
           passwordHash: hashPassword("StafSandi123!"),
-          role: "STAF",
+          roleId: roleMap.warehouse_staff,
           isActive: true,
         },
       ])

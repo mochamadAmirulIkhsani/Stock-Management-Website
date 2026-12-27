@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { AppNav } from "@/components/app-nav";
 import { getDb } from "@/db";
 import { storeSettings, users } from "@/db/schema";
-import { getSession } from "@/lib/auth";
+import { getSession, hasAllPermissions, hasPermission } from "@/lib/auth";
 import { isSetupComplete } from "@/lib/setup";
 import { MutasiClient } from "./mutasi-client";
 
@@ -23,10 +23,17 @@ export default async function MutasiPage({
     redirect("/login");
   }
 
+  const canOpname = hasPermission(session, "stok_opname:finalize");
+  const canVoid = hasPermission(session, "mutasi_stok:void");
+  const canExport = hasAllPermissions(session, [
+    "laporan_inventaris:view",
+    "laporan:export",
+  ]);
+
   const params = await searchParams;
   const requestedType = params.type?.toUpperCase();
   const initialType: "MASUK" | "KELUAR" | "OPNAME" =
-    requestedType === "OPNAME" && session.role === "ADMIN"
+    requestedType === "OPNAME" && canOpname
       ? "OPNAME"
       : requestedType === "KELUAR"
         ? "KELUAR"
@@ -57,7 +64,9 @@ export default async function MutasiPage({
         <MutasiClient
           initialType={initialType}
           initialBarangId={initialBarangId}
-          userRole={session.role}
+          canOpname={canOpname}
+          canVoid={canVoid}
+          canExport={canExport}
           usersList={usersList}
         />
       </main>

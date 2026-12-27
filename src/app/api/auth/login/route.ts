@@ -1,6 +1,13 @@
+import { eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { findUserByIdentifier, setSessionCookie } from "@/lib/auth";
+import { getDb } from "@/db";
+import { users } from "@/db/schema";
+import {
+  findUserByIdentifier,
+  loadSessionUserById,
+  setSessionCookie,
+} from "@/lib/auth";
 import { verifyPassword } from "@/lib/password";
 
 const loginSchema = z.object({
@@ -28,7 +35,10 @@ export async function POST(req: Request) {
   if (!parsed.success) {
     const firstIssue = parsed.error.issues[0];
     return NextResponse.json(
-      { error: firstIssue?.message ?? "Username atau email dan kata sandi wajib diisi." },
+      {
+        error:
+          firstIssue?.message ?? "Username atau email dan kata sandi wajib diisi.",
+      },
       { status: 400 }
     );
   }
@@ -48,19 +58,31 @@ export async function POST(req: Request) {
     );
   }
 
+  const db = getDb();
+  await db
+    .update(users)
+    .set({ lastLoginAt: new Date() })
+    .where(eq(users.id, user.id));
+
+  const sessionUser = await loadSessionUserById(user.id);
+  if (!sessionUser) {
+    return NextResponse.json(
+      { error: "Gagal memuat sesi pengguna." },
+      { status: 500 }
+    );
+  }
+
+  const { isActive: _isActive, ...publicSessionUser } = sessionUser;
+  void _isActive;
+
   const res = NextResponse.json(
     {
       ok: true,
-      user: {
-        id: user.id,
-        username: user.username,
-        email: user.email,
-        role: user.role,
-      },
+      user: publicSessionUser,
     },
     { status: 200 }
   );
 
-  setSessionCookie(res, user.id, user.role, req);
+  setSessionCookie(res, sessionUser.id, sessionUser.sessionVersion, req);
   return res;
 }

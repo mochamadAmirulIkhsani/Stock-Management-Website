@@ -17,34 +17,54 @@ export const emailSchema = z
   .email("Format email tidak valid.")
   .transform((v) => v.toLowerCase());
 
+export const namaLengkapSchema = z
+  .string()
+  .trim()
+  .max(120, "Nama lengkap maksimal 120 karakter.")
+  .optional()
+  .nullable()
+  .transform((v) => (v && v.length > 0 ? v : null));
+
 export const passwordSchema = z
   .string()
   .min(8, "Kata sandi minimal 8 karakter.")
   .max(128, "Kata sandi maksimal 128 karakter.");
 
-export const roleSchema = z.enum(["ADMIN", "STAF"], {
-  errorMap: () => ({ message: "Peran harus ADMIN atau STAF." }),
-});
+export const roleIdSchema = z
+  .number({ invalid_type_error: "Peran tidak valid." })
+  .int("Peran tidak valid.")
+  .positive("Peran tidak valid.");
+
+export const roleSlugSchema = z
+  .string()
+  .trim()
+  .min(1, "Slug peran tidak valid.");
 
 export const createUserSchema = z.object({
   username: usernameSchema,
   email: emailSchema,
+  namaLengkap: namaLengkapSchema,
   password: passwordSchema,
-  role: roleSchema.default("STAF"),
+  roleId: roleIdSchema.optional(),
+  roleSlug: roleSlugSchema.optional(),
 });
 
 export const updateUserSchema = z
   .object({
     username: usernameSchema.optional(),
     email: emailSchema.optional(),
-    role: roleSchema.optional(),
+    namaLengkap: namaLengkapSchema,
+    roleId: roleIdSchema.optional(),
+    roleSlug: roleSlugSchema.optional(),
     isActive: z.boolean().optional(),
   })
   .refine(
     (data) =>
       data.username !== undefined ||
       data.email !== undefined ||
-      data.role !== undefined ||
+      data.namaLengkap !== undefined ||
+      data.roleId !== undefined ||
+      data.roleSlug !== undefined ||
       data.isActive !== undefined,
     { message: "Tidak ada perubahan yang dikirim." }
   );

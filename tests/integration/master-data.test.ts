@@ -4,6 +4,7 @@ import { runMigrations } from "@/db/migrate";
 import { barang, kategori, satuan, storeSettings, users } from "@/db/schema";
 import { hashPassword } from "@/lib/password";
 import { startTestDatabase, type TestDatabase } from "../helpers/pg-test-harness";
+import { getSystemRoleIds } from "../helpers/rbac-test-helper";
 import { POST as postLogin } from "@/app/api/auth/login/route";
 import { GET as getKategori, POST as postKategori } from "@/app/api/kategori/route";
 import { PATCH as patchKategori, DELETE as deleteKategori } from "@/app/api/kategori/[id]/route";
@@ -53,6 +54,7 @@ describe("Master Data Schema & API (/api/kategori, /api/satuan, /api/barang)", (
       "TRUNCATE TABLE mutasi_stok, barang, kategori, satuan, store_settings, users RESTART IDENTITY CASCADE"
     );
     const db = getDb();
+    const roleIds = await getSystemRoleIds();
     await db.insert(storeSettings).values({
       businessName: "Toko Uji Master Data",
       setupCompletedAt: new Date(),
@@ -62,14 +64,14 @@ describe("Master Data Schema & API (/api/kategori, /api/satuan, /api/barang)", (
         username: "admin_toko",
         email: "admin@toko.id",
         passwordHash: hashPassword("AdminSandi123!"),
-        role: "ADMIN",
+        roleId: roleIds.super_admin,
         isActive: true,
       },
       {
         username: "staf_gudang",
         email: "staf@toko.id",
         passwordHash: hashPassword("StafSandi123!"),
-        role: "STAF",
+        roleId: roleIds.warehouse_staff,
         isActive: true,
       },
     ]);

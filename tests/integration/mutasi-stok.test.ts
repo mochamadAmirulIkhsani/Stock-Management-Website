@@ -4,6 +4,7 @@ import { runMigrations } from "@/db/migrate";
 import { barang, satuan, storeSettings, users } from "@/db/schema";
 import { hashPassword } from "@/lib/password";
 import { startTestDatabase, type TestDatabase } from "../helpers/pg-test-harness";
+import { getSystemRoleIds } from "../helpers/rbac-test-helper";
 import { POST as postLogin } from "@/app/api/auth/login/route";
 import { GET as getMutasi, POST as postMutasi } from "@/app/api/mutasi-stok/route";
 
@@ -45,6 +46,7 @@ describe("Atomic Stock Ledger (/api/mutasi-stok)", () => {
       "TRUNCATE TABLE mutasi_stok, barang, kategori, satuan, store_settings, users RESTART IDENTITY CASCADE"
     );
     const db = getDb();
+    const roleIds = await getSystemRoleIds();
     await db.insert(storeSettings).values({
       businessName: "Toko Uji Mutasi",
       setupCompletedAt: new Date(),
@@ -54,14 +56,14 @@ describe("Atomic Stock Ledger (/api/mutasi-stok)", () => {
         username: "admin_toko",
         email: "admin@toko.id",
         passwordHash: hashPassword("AdminSandi123!"),
-        role: "ADMIN",
+        roleId: roleIds.super_admin,
         isActive: true,
       },
       {
         username: "staf_gudang",
         email: "staf@toko.id",
         passwordHash: hashPassword("StafSandi123!"),
-        role: "STAF",
+        roleId: roleIds.warehouse_staff,
         isActive: true,
       },
     ]);

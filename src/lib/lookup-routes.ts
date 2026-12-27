@@ -2,7 +2,12 @@ import { and, asc, count, eq, ne, sql } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { getDb } from "@/db";
 import { barang, kategori, satuan } from "@/db/schema";
-import { authErrorResponse, requireAuth, requireRole } from "@/lib/auth";
+import {
+  authErrorResponse,
+  requireAnyPermission,
+  requirePermission,
+} from "@/lib/auth";
+import type { PermissionCode } from "@/lib/rbac";
 import { getPgErrorCode, masterNameSchema, parsePositiveIntId } from "@/lib/master-data";
 
 export interface LookupTableConfig {
@@ -10,6 +15,7 @@ export interface LookupTableConfig {
   barangFk: typeof barang.kategoriId | typeof barang.satuanId;
   labelCapitalized: "Kategori" | "Satuan";
   labelLower: "kategori" | "satuan";
+  managePermission: PermissionCode;
 }
 
 export const KATEGORI_LOOKUP_CONFIG: LookupTableConfig = {
@@ -17,6 +23,7 @@ export const KATEGORI_LOOKUP_CONFIG: LookupTableConfig = {
   barangFk: barang.kategoriId,
   labelCapitalized: "Kategori",
   labelLower: "kategori",
+  managePermission: "kategori:manage",
 };
 
 export const SATUAN_LOOKUP_CONFIG: LookupTableConfig = {
@@ -24,17 +31,18 @@ export const SATUAN_LOOKUP_CONFIG: LookupTableConfig = {
   barangFk: barang.satuanId,
   labelCapitalized: "Satuan",
   labelLower: "satuan",
+  managePermission: "satuan:manage",
 };
 
 /**
  * Creates GET and POST route handlers for a master lookup table (kategori / satuan).
  */
 export function createLookupCollectionHandlers(config: LookupTableConfig) {
-  const { table, barangFk, labelLower } = config;
+  const { table, barangFk, labelLower, managePermission } = config;
 
   async function GET(req: Request) {
     try {
-      await requireAuth(req);
+      await requireAnyPermission(["barang:view", managePermission], req);
       const db = getDb();
       const rows = await db
         .select({
@@ -58,7 +66,7 @@ export function createLookupCollectionHandlers(config: LookupTableConfig) {
 
   async function POST(req: Request) {
     try {
-      await requireRole(["ADMIN"], req);
+      await requirePermission(managePermission, req);
       const body = await req.json().catch(() => null);
       const parsed = masterNameSchema.safeParse(body);
       if (!parsed.success) {
@@ -108,14 +116,14 @@ export function createLookupCollectionHandlers(config: LookupTableConfig) {
  * Creates PATCH and DELETE route handlers for a single master lookup item (kategori / satuan).
  */
 export function createLookupItemHandlers(config: LookupTableConfig) {
-  const { table, barangFk, labelCapitalized, labelLower } = config;
+  const { table, barangFk, labelCapitalized, labelLower, managePermission } = config;
 
   async function PATCH(
     req: Request,
     context: { params: Promise<{ id: string }> }
   ) {
     try {
-      await requireRole(["ADMIN"], req);
+      await requirePermission(managePermission, req);
       const { id: rawId } = await context.params;
       const id = parsePositiveIntId(rawId);
       if (!id) {
@@ -182,7 +190,7 @@ export function createLookupItemHandlers(config: LookupTableConfig) {
     context: { params: Promise<{ id: string }> }
   ) {
     try {
-      await requireRole(["ADMIN"], req);
+      await requirePermission(managePermission, req);
       const { id: rawId } = await context.params;
       const id = parsePositiveIntId(rawId);
       if (!id) {

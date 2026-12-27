@@ -4,7 +4,7 @@ import { z } from "zod";
 import { getDb } from "@/db";
 import { storeSettings } from "@/db/schema";
 import { recordAuditLog } from "@/lib/audit";
-import { authErrorResponse, requireRole } from "@/lib/auth";
+import { authErrorResponse, requirePermission } from "@/lib/auth";
 import {
   InvalidLogoError,
   removeUploadedFile,
@@ -28,7 +28,7 @@ const updateSettingsSchema = z.object({
 
 export async function GET(req: Request) {
   try {
-    await requireRole(["ADMIN"], req);
+    await requirePermission("pengaturan:view", req);
     const db = getDb();
     const [settings] = await db
       .select({
@@ -59,7 +59,7 @@ export async function GET(req: Request) {
 
 export async function PATCH(req: Request) {
   try {
-    const admin = await requireRole(["ADMIN"], req);
+    const admin = await requirePermission("pengaturan:manage", req);
     const db = getDb();
 
     const [current] = await db

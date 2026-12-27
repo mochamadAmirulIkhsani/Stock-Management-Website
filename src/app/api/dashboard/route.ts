@@ -1,11 +1,11 @@
 import { NextResponse } from "next/server";
 import { getDb } from "@/db";
-import { authErrorResponse, requireAuth } from "@/lib/auth";
+import { authErrorResponse, requirePermission } from "@/lib/auth";
 import { getDashboardData } from "@/lib/dashboard";
 
 export async function GET(req: Request) {
   try {
-    await requireAuth(req);
+    await requirePermission("beranda:view", req);
     const db = getDb();
     const data = await getDashboardData(db);
     return NextResponse.json(data, { status: 200 });

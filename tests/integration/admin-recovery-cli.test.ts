@@ -6,6 +6,7 @@ import { runMigrations } from "@/db/migrate";
 import { auditLog, storeSettings, users } from "@/db/schema";
 import { hashPassword } from "@/lib/password";
 import { startTestDatabase, type TestDatabase } from "../helpers/pg-test-harness";
+import { getSystemRoleIds } from "../helpers/rbac-test-helper";
 import { POST as postLogin } from "@/app/api/auth/login/route";
 
 describe("CLI Admin Password Recovery (admin:reset-password)", () => {
@@ -25,6 +26,7 @@ describe("CLI Admin Password Recovery (admin:reset-password)", () => {
       "TRUNCATE TABLE audit_log, store_settings, users RESTART IDENTITY CASCADE"
     );
     const db = getDb();
+    const roleIds = await getSystemRoleIds();
     await db.insert(storeSettings).values({
       businessName: "Toko Uji CLI",
       setupCompletedAt: new Date(),
@@ -34,14 +36,14 @@ describe("CLI Admin Password Recovery (admin:reset-password)", () => {
         username: "admin_utama",
         email: "admin@toko.id",
         passwordHash: hashPassword("AdminLama123!"),
-        role: "ADMIN",
+        roleId: roleIds.super_admin,
         isActive: true,
       },
       {
         username: "staf_satu",
         email: "staf@toko.id",
         passwordHash: hashPassword("StafSandi123!"),
-        role: "STAF",
+        roleId: roleIds.warehouse_staff,
         isActive: true,
       },
     ]);
