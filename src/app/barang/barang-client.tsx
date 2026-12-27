@@ -284,7 +284,7 @@ export function BarangClient({ isAdmin }: BarangClientProps) {
             }}
             placeholder="Cari SKU atau nama barang"
             aria-label="Cari kode SKU atau nama barang"
-            className="min-h-[42px] flex-1 rounded-lg border border-[#2C2C2E] bg-[#1E1E1E] px-3 py-2 text-sm text-white focus:border-[#00E5FF] focus:outline-none"
+            className="min-h-[42px] min-w-0 flex-1 rounded-lg border border-[#2C2C2E] bg-[#121212] px-3 py-2 text-sm text-white focus:border-[#00E5FF] focus:outline-none"
           />
           <button
             type="button"
