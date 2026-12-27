@@ -751,8 +751,8 @@ export function MutasiClient({
         ) : (
           <>
             <div className="overflow-x-auto">
-              <table className="min-w-full divide-y divide-slate-200 text-left text-sm">
-                <thead className="bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-600">
+              <table className="min-w-full divide-y divide-[#1f1b16]/10 text-left text-sm">
+                <thead className="bg-[#f2eee6]/70 text-xs font-medium text-[#5e554a]">
                   <tr>
                     <th className="px-4 py-3">Waktu</th>
                     <th className="px-4 py-3">Barang</th>
@@ -764,57 +764,65 @@ export function MutasiClient({
                     {isAdmin && <th className="px-4 py-3 text-right">Aksi</th>}
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100 bg-white">
-                  {history.map((row) => (
-                    <tr key={row.id}>
-                      <td className="whitespace-nowrap px-4 py-3 text-xs text-slate-600">
+                <tbody className="divide-y divide-[#1f1b16]/8 bg-[#fdfbf7]">
+                  {history.map((row) => {
+                    const dotColor =
+                      row.type === "MASUK"
+                        ? "bg-[#16a34a]"
+                        : row.type === "KELUAR"
+                          ? "bg-[#dc2626]"
+                          : row.type === "OPNAME"
+                            ? "bg-[#d97706]"
+                            : "bg-[#7b7266]";
+                    return (
+                    <tr key={row.id} className="transition-colors duration-150 hover:bg-[#efe9df]/45">
+                      <td className="whitespace-nowrap px-4 py-3 font-mono text-xs tabular-nums text-[#5e554a]">
                         <div>{new Date(row.createdAt).toLocaleString("id-ID")}</div>
-                        <div className="text-[11px] text-slate-400">#{row.id}</div>
+                        <div className="text-[11px] text-[#7b7266]">#{row.id}</div>
                       </td>
                       <td className="px-4 py-3">
-                        <div className="font-medium text-slate-900">{row.namaBarang}</div>
-                        <div className="text-xs text-slate-500">{row.kodeSku}</div>
+                        <div className="font-medium text-[#1f1b16]">{row.namaBarang}</div>
+                        <div className="font-mono text-xs text-[#7b7266]">{row.kodeSku}</div>
                       </td>
                       <td className="whitespace-nowrap px-4 py-3">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <span
-                            className={`rounded px-2 py-0.5 text-xs font-semibold ${
-                              row.type === "MASUK"
-                                ? "bg-emerald-100 text-emerald-800"
-                                : row.type === "KELUAR"
-                                  ? "bg-rose-100 text-rose-800"
-                                  : row.type === "OPNAME"
-                                    ? "bg-amber-100 text-amber-800"
-                                    : "bg-slate-200 text-slate-800"
-                            }`}
-                          >
-                            {row.type}
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="inline-flex items-center gap-1.5 font-mono text-xs font-medium text-[#1f1b16]">
+                            <span className={`h-2 w-2 rounded-full ${dotColor}`} aria-hidden="true" />
+                            <span>{row.type}</span>
                           </span>
                           {row.isVoided && (
-                            <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[11px] font-medium text-slate-600">
-                              Sudah di-VOID
+                            <span className="font-mono text-[11px] text-[#7b7266]">
+                              (Sudah di-VOID)
                             </span>
                           )}
                           {row.type === "VOID" && row.referenceMutasiId && (
-                            <span className="text-[11px] text-slate-500">
+                            <span className="font-mono text-[11px] text-[#7b7266]">
                               Ref #{row.referenceMutasiId}
                             </span>
                           )}
                         </div>
                       </td>
-                      <td className="whitespace-nowrap px-4 py-3 text-right font-mono text-xs font-semibold text-slate-900">
+                      <td
+                        className={`whitespace-nowrap px-4 py-3 text-right font-mono text-xs font-medium tabular-nums ${
+                          Number(row.quantityDelta) > 0
+                            ? "text-[#166534]"
+                            : Number(row.quantityDelta) < 0
+                              ? "text-[#b91c1c]"
+                              : "text-[#1f1b16]"
+                        }`}
+                      >
                         {Number(row.quantityDelta) > 0
                           ? `+${row.quantityDelta}`
                           : row.quantityDelta}{" "}
                         {row.satuanName}
                       </td>
-                      <td className="whitespace-nowrap px-4 py-3 text-right font-mono text-xs text-slate-700">
+                      <td className="whitespace-nowrap px-4 py-3 text-right font-mono text-xs tabular-nums text-[#5e554a]">
                         {row.resultingBalance} {row.satuanName}
                       </td>
-                      <td className="px-4 py-3 text-xs text-slate-600">
-                        {row.note ?? <span className="text-slate-400">-</span>}
+                      <td className="px-4 py-3 text-xs text-[#5e554a]">
+                        {row.note ?? <span className="text-[#7b7266]">-</span>}
                       </td>
-                      <td className="whitespace-nowrap px-4 py-3 text-xs text-slate-700">
+                      <td className="whitespace-nowrap px-4 py-3 text-xs text-[#5e554a]">
                         {row.dibuatOlehUsername}
                       </td>
                       {isAdmin && (
@@ -837,7 +845,8 @@ export function MutasiClient({
                         </td>
                       )}
                     </tr>
-                  ))}
+                    );
+                  })}
                 </tbody>
               </table>
             </div>

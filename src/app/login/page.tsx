@@ -27,19 +27,19 @@ export default async function LoginPage() {
 
   return (
     <main className="mx-auto flex min-h-screen max-w-md flex-col justify-center px-4 py-12">
-      <div className="rounded-xl border border-slate-200 bg-white p-6 sm:p-8 shadow-sm">
+      <div className="rounded-xl border border-[#1f1b16]/10 bg-[#fdfbf7] p-6 sm:p-8">
         <div className="mb-6 text-center">
           {settings?.logoPath && (
             <img
               src={settings.logoPath}
               alt={settings.businessName}
-              className="mx-auto mb-3 h-14 w-14 rounded-lg border border-slate-100 object-contain"
+              className="mx-auto mb-3 h-12 w-12 rounded-lg border border-[#1f1b16]/10 bg-white object-contain p-1"
             />
           )}
-          <h1 className="text-2xl font-semibold text-slate-900">
+          <h1 className="text-2xl font-medium tracking-[-0.01em] text-[#1f1b16]">
             Masuk ke Aplikasi Stok
           </h1>
-          <p className="mt-1 text-sm text-slate-600">
+          <p className="mt-1 text-sm text-[#5e554a]">
             {settings?.businessName ?? "Aplikasi Manajemen Stok"}
           </p>
         </div>

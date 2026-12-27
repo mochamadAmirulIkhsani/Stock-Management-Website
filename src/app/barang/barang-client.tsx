@@ -282,15 +282,15 @@ export function BarangClient({ isAdmin }: BarangClientProps) {
                 void loadBarang();
               }
             }}
-            placeholder="Cari / scan kode SKU atau nama barang..."
+            placeholder="Cari SKU atau nama barang"
             aria-label="Cari kode SKU atau nama barang"
-            className="min-h-[42px] flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
+            className="min-h-[42px] flex-1 rounded-lg border border-[#1f1b16]/15 bg-white px-3 py-2 text-sm text-[#1f1b16] focus:border-[#166534] focus:outline-none"
           />
           <button
             type="button"
             onClick={() => setScannerOpen(true)}
             aria-label="Scan barcode SKU dengan kamera"
-            className="min-h-[42px] shrink-0 rounded-lg border border-slate-900 bg-slate-900 px-3 py-2 text-xs font-medium text-white hover:bg-slate-800"
+            className="min-h-[42px] shrink-0 rounded-lg bg-[#1f1b16] px-3.5 py-2 text-xs font-medium text-[#fdfbf7] transition-colors duration-150 hover:bg-[#332d25]"
           >
             Scan
           </button>
@@ -345,17 +345,17 @@ export function BarangClient({ isAdmin }: BarangClientProps) {
       </div>
 
       {/* Table */}
-      <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+      <div className="overflow-hidden rounded-xl border border-[#1f1b16]/10 bg-[#fdfbf7]">
         {loading ? (
-          <div className="p-8 text-center text-sm text-slate-500">Memuat data barang...</div>
+          <div className="p-8 text-center text-sm text-[#7b7266]">Memuat data barang</div>
         ) : items.length === 0 ? (
-          <div className="p-8 text-center text-sm text-slate-500">
+          <div className="p-8 text-center text-sm text-[#7b7266]">
             Tidak ada barang yang sesuai dengan filter saat ini.
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="min-w-full divide-y divide-slate-200 text-sm">
-              <thead className="bg-slate-50 text-left text-xs font-semibold uppercase tracking-wide text-slate-600">
+            <table className="min-w-full divide-y divide-[#1f1b16]/10 text-sm">
+              <thead className="bg-[#f2eee6]/70 text-left text-xs font-medium text-[#5e554a]">
                 <tr>
                   <th className="px-4 py-3">Kode SKU</th>
                   <th className="px-4 py-3">Nama Barang</th>
@@ -366,29 +366,36 @@ export function BarangClient({ isAdmin }: BarangClientProps) {
                   {isAdmin && <th className="px-4 py-3 text-right">Aksi</th>}
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-200">
+              <tbody className="divide-y divide-[#1f1b16]/8">
                 {items.map((item) => {
                   const badge = getStockBadge(item);
+                  const dotColor =
+                    badge.label === "Habis"
+                      ? "bg-[#dc2626]"
+                      : badge.label === "Stok Menipis"
+                        ? "bg-[#d97706]"
+                        : badge.label === "Diarsipkan"
+                          ? "bg-[#7b7266]"
+                          : "bg-[#16a34a]";
                   return (
-                    <tr key={item.id} className="hover:bg-slate-50">
-                      <td className="whitespace-nowrap px-4 py-3 font-mono text-xs text-slate-700">
+                    <tr key={item.id} className="transition-colors duration-150 hover:bg-[#efe9df]/45">
+                      <td className="whitespace-nowrap px-4 py-3 font-mono text-xs text-[#5e554a]">
                         {item.kodeSku}
                       </td>
-                      <td className="px-4 py-3 font-medium text-slate-900">{item.namaBarang}</td>
-                      <td className="px-4 py-3 text-slate-600">
-                        {item.kategoriName ?? <span className="text-slate-400">-</span>}
+                      <td className="px-4 py-3 font-medium text-[#1f1b16]">{item.namaBarang}</td>
+                      <td className="px-4 py-3 text-[#5e554a]">
+                        {item.kategoriName ?? <span className="text-[#7b7266]">-</span>}
                       </td>
-                      <td className="whitespace-nowrap px-4 py-3 text-right font-medium text-slate-900">
+                      <td className="whitespace-nowrap px-4 py-3 text-right font-mono font-medium tabular-nums text-[#1f1b16]">
                         {item.sisaStok} {item.satuanName}
                       </td>
-                      <td className="whitespace-nowrap px-4 py-3 text-right text-slate-600">
+                      <td className="whitespace-nowrap px-4 py-3 text-right font-mono tabular-nums text-[#5e554a]">
                         {item.stokMinimum} {item.satuanName}
                       </td>
                       <td className="whitespace-nowrap px-4 py-3">
-                        <span
-                          className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium ${badge.className}`}
-                        >
-                          {badge.label}
+                        <span className="inline-flex items-center gap-2 text-xs font-medium text-[#5e554a]">
+                          <span className={`h-2 w-2 rounded-full ${dotColor}`} aria-hidden="true" />
+                          <span>{badge.label}</span>
                         </span>
                       </td>
                       {isAdmin && (

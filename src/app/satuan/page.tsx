@@ -27,7 +27,7 @@ export default async function SatuanPage() {
     .limit(1);
 
   return (
-    <div className="min-h-screen bg-slate-50">
+    <div className="min-h-screen bg-[#f7f4ee] md:pl-60">
       <AppNav
         businessName={settings?.businessName ?? "Manajemen Stok"}
         user={session}

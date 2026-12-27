@@ -99,10 +99,10 @@ export function AuditLogClient({ initialLogs }: { initialLogs: AuditLogRow[] }) 
         {loading && <span className="text-xs text-slate-500">Memuat...</span>}
       </div>
 
-      <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+      <section className="overflow-hidden rounded-xl border border-[#1f1b16]/10 bg-[#fdfbf7]">
         <div className="overflow-x-auto">
-          <table className="min-w-full divide-y divide-slate-200 text-sm">
-            <thead className="bg-slate-50 text-left text-xs font-semibold uppercase tracking-wider text-slate-600">
+          <table className="min-w-full divide-y divide-[#1f1b16]/10 text-sm">
+            <thead className="bg-[#f2eee6]/70 text-left text-xs font-medium text-[#5e554a]">
               <tr>
                 <th className="px-4 py-3">Waktu</th>
                 <th className="px-4 py-3">Aksi</th>

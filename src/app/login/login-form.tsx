@@ -56,7 +56,7 @@ export function LoginForm() {
       )}
 
       <div>
-        <label htmlFor="identifier" className="block text-sm font-medium text-slate-700">
+        <label htmlFor="identifier" className="block text-sm font-medium text-[#5e554a]">
           Username atau Email
         </label>
         <input
@@ -65,13 +65,13 @@ export function LoginForm() {
           type="text"
           autoComplete="username"
           required
-          placeholder="Masukkan username atau email"
-          className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm shadow-sm focus:border-slate-900 focus:outline-none"
+          placeholder="Username atau email"
+          className="mt-1 block w-full rounded-lg border border-[#1f1b16]/15 bg-white px-3 py-2 text-sm text-[#1f1b16] transition-colors duration-150 focus:border-[#166534] focus:outline-none"
         />
       </div>
 
       <div>
-        <label htmlFor="password" className="block text-sm font-medium text-slate-700">
+        <label htmlFor="password" className="block text-sm font-medium text-[#5e554a]">
           Kata Sandi
         </label>
         <input
@@ -80,17 +80,17 @@ export function LoginForm() {
           type="password"
           autoComplete="current-password"
           required
-          placeholder="Masukkan kata sandi"
-          className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm shadow-sm focus:border-slate-900 focus:outline-none"
+          placeholder="Kata sandi"
+          className="mt-1 block w-full rounded-lg border border-[#1f1b16]/15 bg-white px-3 py-2 text-sm text-[#1f1b16] transition-colors duration-150 focus:border-[#166534] focus:outline-none"
         />
       </div>
 
       <button
         type="submit"
         disabled={submitting}
-        className="w-full rounded-lg bg-slate-900 px-4 py-2.5 text-sm font-medium text-white shadow-sm hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-60"
+        className="w-full rounded-lg bg-[#1f1b16] px-4 py-2.5 text-sm font-medium text-[#fdfbf7] transition-colors duration-150 hover:bg-[#332d25] disabled:cursor-not-allowed disabled:opacity-60"
       >
-        {submitting ? "Memproses..." : "Masuk"}
+        {submitting ? "Memproses" : "Masuk"}
       </button>
     </form>
   );

@@ -58,7 +58,7 @@ export function SetupWizardForm() {
       )}
 
       <section className="space-y-4">
-        <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-500">
+        <h2 className="text-sm font-medium text-[#5e554a]">
           Identitas Usaha
         </h2>
 
@@ -109,7 +109,7 @@ export function SetupWizardForm() {
       <hr className="border-slate-200" />
 
       <section className="space-y-4">
-        <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-500">
+        <h2 className="text-sm font-medium text-[#5e554a]">
           Akun Admin Pertama
         </h2>
 

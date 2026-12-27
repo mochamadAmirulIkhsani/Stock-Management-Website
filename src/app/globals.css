@@ -1,1 +1,27 @@
 @import "tailwindcss";
+
+@theme inline {
+  --font-sans: var(--font-ibm-plex-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-ibm-plex-mono), ui-monospace, SFMono-Regular, monospace;
+}
+
+:root {
+  --bg-page: #f7f4ee;
+  --bg-sidebar: #f2eee6;
+  --bg-card: #fdfbf7;
+  --bg-raised: #efe9df;
+  --ink-primary: #1f1b16;
+  --ink-secondary: #5e554a;
+  --ink-muted: #7b7266;
+  --hairline: rgba(31, 27, 22, 0.09);
+}
+
+body {
+  background-color: var(--bg-page);
+  color: var(--ink-primary);
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}

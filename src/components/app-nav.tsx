@@ -1,6 +1,19 @@
 "use client";
 
+import {
+  ArrowLeftRight,
+  ClipboardList,
+  Home,
+  Menu,
+  Package,
+  Ruler,
+  Settings,
+  Tag,
+  Users,
+  X,
+} from "lucide-react";
 import Link from "next/link";
+import type { ComponentType } from "react";
 import { useState } from "react";
 import { SignOutButton } from "@/components/sign-out-button";
 import type { SessionUser } from "@/lib/auth";
@@ -21,18 +34,24 @@ interface AppNavProps {
   activePath: NavPath;
 }
 
-const PRIMARY_NAV_ITEMS: Array<{ href: NavPath; label: string }> = [
-  { href: "/", label: "Beranda" },
-  { href: "/mutasi", label: "Mutasi Stok" },
-  { href: "/barang", label: "Barang" },
-  { href: "/kategori", label: "Kategori" },
-  { href: "/satuan", label: "Satuan" },
+interface NavItem {
+  href: NavPath;
+  label: string;
+  icon: ComponentType<{ className?: string; strokeWidth?: number }>;
+}
+
+const PRIMARY_NAV_ITEMS: NavItem[] = [
+  { href: "/", label: "Beranda", icon: Home },
+  { href: "/mutasi", label: "Mutasi Stok", icon: ArrowLeftRight },
+  { href: "/barang", label: "Barang", icon: Package },
+  { href: "/kategori", label: "Kategori", icon: Tag },
+  { href: "/satuan", label: "Satuan", icon: Ruler },
 ];
 
-const ADMIN_NAV_ITEMS: Array<{ href: NavPath; label: string }> = [
-  { href: "/admin/users", label: "Pengguna" },
-  { href: "/admin/audit-log", label: "Audit Log" },
-  { href: "/admin/settings", label: "Pengaturan Toko" },
+const ADMIN_NAV_ITEMS: NavItem[] = [
+  { href: "/admin/users", label: "Pengguna", icon: Users },
+  { href: "/admin/audit-log", label: "Audit Log", icon: ClipboardList },
+  { href: "/admin/settings", label: "Pengaturan Toko", icon: Settings },
 ];
 
 export function AppNav({ businessName, user, activePath }: AppNavProps) {
@@ -44,56 +63,117 @@ export function AppNav({ businessName, user, activePath }: AppNavProps) {
 
   return (
     <>
-      <header className="sticky top-0 z-30 border-b border-slate-200 bg-white">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
-          <div className="flex items-center gap-4 sm:gap-6">
-            <Link
-              href="/"
-              className="truncate text-base font-semibold text-slate-900"
-            >
-              {businessName}
-            </Link>
-            <nav
-              className="hidden md:flex md:flex-wrap md:items-center md:gap-1.5"
-              aria-label="Navigasi utama"
-            >
-              {allNavItems.map((item) => {
-                const active = activePath === item.href;
-                return (
-                  <Link
-                    key={item.href}
-                    href={item.href}
-                    className={`rounded-lg px-3 py-1.5 text-sm font-medium transition-colors ${
-                      active
-                        ? "bg-slate-900 text-white"
-                        : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+      {/* Desktop Fixed Left Sidebar (240px) */}
+      <aside
+        aria-label="Navigasi utama"
+        className="hidden md:fixed md:inset-y-0 md:left-0 md:z-30 md:flex md:w-60 md:flex-col md:border-r md:border-[#1f1b16]/10 md:bg-[#f2eee6]"
+      >
+        <div className="flex min-h-16 items-center border-b border-[#1f1b16]/10 px-4 py-3">
+          <Link
+            href="/"
+            className="text-base font-medium leading-snug text-[#1f1b16] transition-colors duration-150 hover:text-[#166534]"
+          >
+            {businessName}
+          </Link>
+        </div>
+
+        <nav className="flex-1 overflow-y-auto px-3 py-4" aria-label="Menu sidebar">
+          <div className="mb-2 px-2.5 text-xs font-medium text-[#7b7266]">
+            Operasional
+          </div>
+          <div className="space-y-1">
+            {PRIMARY_NAV_ITEMS.map((item) => {
+              const Icon = item.icon;
+              const active = activePath === item.href;
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  className={`flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-sm font-medium transition-colors duration-150 ease-out ${
+                    active
+                      ? "bg-[#efe9df] text-[#1f1b16] shadow-[inset_0_0_0_1px_rgba(31,27,22,0.09)]"
+                      : "text-[#5e554a] hover:bg-[#efe9df]/60 hover:text-[#1f1b16]"
+                  }`}
+                >
+                  <Icon
+                    className={`h-4 w-4 shrink-0 ${
+                      active ? "text-[#166534]" : "text-[#7b7266]"
                     }`}
-                  >
-                    {item.label}
-                  </Link>
-                );
-              })}
-            </nav>
+                    strokeWidth={1.5}
+                  />
+                  <span>{item.label}</span>
+                </Link>
+              );
+            })}
           </div>
 
-          <div className="hidden items-center gap-3 md:flex">
-            <div className="text-sm text-slate-600">
-              <span className="font-medium text-slate-900">{user.username}</span>{" "}
-              <span className="rounded bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700">
-                {user.role === "ADMIN" ? "Admin" : "Staf"}
-              </span>
-            </div>
+          {user.role === "ADMIN" && (
+            <>
+              <div className="mt-6 mb-2 px-2.5 text-xs font-medium text-[#7b7266]">
+                Administrasi
+              </div>
+              <div className="space-y-1">
+                {ADMIN_NAV_ITEMS.map((item) => {
+                  const Icon = item.icon;
+                  const active = activePath === item.href;
+                  return (
+                    <Link
+                      key={item.href}
+                      href={item.href}
+                      className={`flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-sm font-medium transition-colors duration-150 ease-out ${
+                        active
+                          ? "bg-[#efe9df] text-[#1f1b16] shadow-[inset_0_0_0_1px_rgba(31,27,22,0.09)]"
+                          : "text-[#5e554a] hover:bg-[#efe9df]/60 hover:text-[#1f1b16]"
+                      }`}
+                    >
+                      <Icon
+                        className={`h-4 w-4 shrink-0 ${
+                          active ? "text-[#166534]" : "text-[#7b7266]"
+                        }`}
+                        strokeWidth={1.5}
+                      />
+                      <span>{item.label}</span>
+                    </Link>
+                  );
+                })}
+              </div>
+            </>
+          )}
+        </nav>
+
+        <div className="border-t border-[#1f1b16]/10 p-4 space-y-3">
+          <div className="flex items-center justify-between gap-2 text-sm">
+            <span className="truncate font-medium text-[#1f1b16]">
+              {user.username}
+            </span>
+            <span className="font-mono text-xs text-[#7b7266]">
+              {user.role === "ADMIN" ? "Admin" : "Staf"}
+            </span>
+          </div>
+          <div className="[&>button]:w-full">
             <SignOutButton />
           </div>
+        </div>
+      </aside>
 
+      {/* Mobile Top Header */}
+      <header className="sticky top-0 z-30 border-b border-[#1f1b16]/10 bg-[#f2eee6] md:hidden">
+        <div className="flex items-center justify-between gap-3 px-4 py-3">
+          <Link
+            href="/"
+            className="truncate text-base font-medium text-[#1f1b16]"
+          >
+            {businessName}
+          </Link>
           <button
             type="button"
             onClick={() => setDrawerOpen(true)}
             aria-label="Buka menu navigasi"
             aria-expanded={drawerOpen}
-            className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg border border-slate-300 bg-white px-3 text-sm font-medium text-slate-700 hover:bg-slate-50 md:hidden"
+            className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1.5 rounded-lg border border-[#1f1b16]/12 bg-[#fdfbf7] px-3 text-sm font-medium text-[#1f1b16] transition-colors duration-150 hover:bg-[#efe9df]"
           >
-            Menu
+            <Menu className="h-4 w-4 text-[#5e554a]" strokeWidth={1.5} />
+            <span>Menu</span>
           </button>
         </div>
       </header>
@@ -101,23 +181,24 @@ export function AppNav({ businessName, user, activePath }: AppNavProps) {
       {/* Mobile Drawer Navigation */}
       {drawerOpen && (
         <div
-          className="fixed inset-0 z-50 flex justify-end bg-slate-900/50 md:hidden"
+          className="fixed inset-0 z-50 flex justify-end bg-[#1f1b16]/40 md:hidden"
           role="dialog"
           aria-modal="true"
           aria-label="Menu navigasi mobile"
         >
-          <div className="flex h-full w-72 max-w-[85vw] flex-col bg-white shadow-xl">
-            <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3">
-              <span className="truncate text-base font-semibold text-slate-900">
+          <div className="flex h-full w-72 max-w-[85vw] flex-col border-l border-[#1f1b16]/10 bg-[#f2eee6]">
+            <div className="flex items-center justify-between border-b border-[#1f1b16]/10 px-4 py-3">
+              <span className="truncate text-base font-medium text-[#1f1b16]">
                 {businessName}
               </span>
               <button
                 type="button"
                 onClick={() => setDrawerOpen(false)}
                 aria-label="Tutup menu navigasi"
-                className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg border border-slate-200 px-3 text-sm font-medium text-slate-700 hover:bg-slate-100"
+                className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1 rounded-lg border border-[#1f1b16]/12 bg-[#fdfbf7] px-3 text-sm font-medium text-[#5e554a] hover:bg-[#efe9df]"
               >
-                Tutup
+                <X className="h-4 w-4" strokeWidth={1.5} />
+                <span>Tutup</span>
               </button>
             </div>
 
@@ -126,28 +207,35 @@ export function AppNav({ businessName, user, activePath }: AppNavProps) {
               aria-label="Navigasi drawer"
             >
               {allNavItems.map((item) => {
+                const Icon = item.icon;
                 const active = activePath === item.href;
                 return (
                   <Link
                     key={item.href}
                     href={item.href}
                     onClick={() => setDrawerOpen(false)}
-                    className={`flex min-h-[48px] items-center rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
+                    className={`flex min-h-[44px] items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium transition-colors duration-150 ${
                       active
-                        ? "bg-slate-900 text-white"
-                        : "text-slate-700 hover:bg-slate-100"
+                        ? "bg-[#efe9df] text-[#1f1b16] shadow-[inset_0_0_0_1px_rgba(31,27,22,0.09)]"
+                        : "text-[#5e554a] hover:bg-[#efe9df]/60 hover:text-[#1f1b16]"
                     }`}
                   >
-                    {item.label}
+                    <Icon
+                      className={`h-4 w-4 shrink-0 ${
+                        active ? "text-[#166534]" : "text-[#7b7266]"
+                      }`}
+                      strokeWidth={1.5}
+                    />
+                    <span>{item.label}</span>
                   </Link>
                 );
               })}
             </nav>
 
-            <div className="border-t border-slate-200 p-4 space-y-3">
-              <div className="flex items-center justify-between text-sm text-slate-600">
-                <span className="font-medium text-slate-900">{user.username}</span>
-                <span className="rounded bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700">
+            <div className="border-t border-[#1f1b16]/10 p-4 space-y-3">
+              <div className="flex items-center justify-between text-sm">
+                <span className="font-medium text-[#1f1b16]">{user.username}</span>
+                <span className="font-mono text-xs text-[#7b7266]">
                   {user.role === "ADMIN" ? "Admin" : "Staf"}
                 </span>
               </div>
@@ -162,41 +250,44 @@ export function AppNav({ businessName, user, activePath }: AppNavProps) {
       {/* Mobile Bottom Navigation Bar */}
       <nav
         aria-label="Navigasi bawah mobile"
-        className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-slate-200 bg-white md:hidden"
+        className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-[#1f1b16]/10 bg-[#f2eee6] md:hidden"
       >
         <Link
           href="/"
-          className={`flex min-h-[56px] flex-col items-center justify-center px-1 text-xs font-medium ${
-            activePath === "/" ? "text-slate-900 font-semibold" : "text-slate-600"
+          className={`flex min-h-[56px] flex-col items-center justify-center gap-1 px-1 text-xs font-medium ${
+            activePath === "/" ? "text-[#1f1b16]" : "text-[#5e554a]"
           }`}
         >
+          <Home className="h-4 w-4" strokeWidth={1.5} />
           <span>Beranda</span>
         </Link>
         <Link
           href="/mutasi?type=MASUK"
-          className="flex min-h-[56px] flex-col items-center justify-center px-1 text-xs font-semibold text-emerald-700"
+          className="flex min-h-[56px] flex-col items-center justify-center px-1 text-xs font-medium text-[#166534]"
         >
           <span>+ Masuk</span>
         </Link>
         <Link
           href="/mutasi?type=KELUAR"
-          className="flex min-h-[56px] flex-col items-center justify-center px-1 text-xs font-semibold text-rose-700"
+          className="flex min-h-[56px] flex-col items-center justify-center px-1 text-xs font-medium text-[#b91c1c]"
         >
           <span>- Keluar</span>
         </Link>
         <Link
           href="/barang"
-          className={`flex min-h-[56px] flex-col items-center justify-center px-1 text-xs font-medium ${
-            activePath === "/barang" ? "text-slate-900 font-semibold" : "text-slate-600"
+          className={`flex min-h-[56px] flex-col items-center justify-center gap-1 px-1 text-xs font-medium ${
+            activePath === "/barang" ? "text-[#1f1b16]" : "text-[#5e554a]"
           }`}
         >
+          <Package className="h-4 w-4" strokeWidth={1.5} />
           <span>Barang</span>
         </Link>
         <button
           type="button"
           onClick={() => setDrawerOpen(true)}
-          className="flex min-h-[56px] flex-col items-center justify-center px-1 text-xs font-medium text-slate-600"
+          className="flex min-h-[56px] flex-col items-center justify-center gap-1 px-1 text-xs font-medium text-[#5e554a]"
         >
+          <Menu className="h-4 w-4" strokeWidth={1.5} />
           <span>Lainnya</span>
         </button>
       </nav>
