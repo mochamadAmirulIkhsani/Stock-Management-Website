@@ -5,9 +5,11 @@ import { useMemo, useState, type FormEvent } from "react";
 import {
   Activity,
   KeyRound,
+  Lock,
   Pencil,
   Search,
   ShieldAlert,
+  Unlock,
   UserCheck,
   UserPlus,
   UserX,
@@ -23,6 +25,7 @@ export interface ManagedUserRow {
   roleName: string;
   isActive: boolean;
   lastLoginAt: string | null;
+  lockedUntil: string | null;
   createdAt: string;
 }
 
@@ -55,6 +58,12 @@ function formatDateTime(value: string | null): string {
   }
 }
 
+function isUserLocked(lockedUntil: string | null): boolean {
+  if (!lockedUntil) return false;
+  const ts = new Date(lockedUntil).getTime();
+  return !Number.isNaN(ts) && ts > Date.now();
+}
+
 export function UsersListClient({
   initialUsers,
   roles,
@@ -83,6 +92,7 @@ export function UsersListClient({
   const [resettingUser, setResettingUser] = useState<ManagedUserRow | null>(null);
   const [resetPasswordValue, setResetPasswordValue] = useState("");
   const [savingReset, setSavingReset] = useState(false);
+  const [unlockingUserId, setUnlockingUserId] = useState<number | null>(null);
 
   const assignableRoles = useMemo(
     () =>
@@ -230,6 +240,30 @@ export function UsersListClient({
     }
   }
 
+  async function handleUnlockUser(user: ManagedUserRow) {
+    setError(null);
+    setSuccess(null);
+    setUnlockingUserId(user.id);
+
+    try {
+      const res = await fetch(`/api/admin/users/${user.id}/unlock`, {
+        method: "POST",
+      });
+      const data = (await res.json().catch(() => ({}))) as { error?: string };
+      if (!res.ok) {
+        setError(data.error ?? "Gagal membuka kunci akun pengguna.");
+        return;
+      }
+
+      setSuccess(`Akun '${user.username}' berhasil dibuka kuncinya.`);
+      await refreshUsers();
+    } catch {
+      setError("Terjadi kesalahan jaringan.");
+    } finally {
+      setUnlockingUserId(null);
+    }
+  }
+
   const activeCount = userList.filter((u) => u.isActive).length;
   const inactiveCount = userList.length - activeCount;
 
@@ -370,6 +404,7 @@ export function UsersListClient({
               ) : (
                 filteredUsers.map((u) => {
                   const rowEditable = canManageRow(u);
+                  const locked = isUserLocked(u.lockedUntil);
                   return (
                     <tr
                       key={u.id}
@@ -406,15 +441,26 @@ export function UsersListClient({
                         {formatDateTime(u.lastLoginAt)}
                       </td>
                       <td className="px-4 py-3">
-                        <span
-                          className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium ${
-                            u.isActive
-                              ? "bg-[#32D74B]/10 text-[#32D74B]"
-                              : "bg-[#3A1C1C] text-[#FF453A]"
-                          }`}
-                        >
-                          {u.isActive ? "Aktif" : "Nonaktif"}
-                        </span>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span
+                            className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium ${
+                              u.isActive
+                                ? "bg-[#32D74B]/10 text-[#32D74B]"
+                                : "bg-[#3A1C1C] text-[#FF453A]"
+                            }`}
+                          >
+                            {u.isActive ? "Aktif" : "Nonaktif"}
+                          </span>
+                          {locked && (
+                            <span
+                              title={`Terkunci hingga ${formatDateTime(u.lockedUntil)}`}
+                              className="inline-flex items-center gap-1 rounded-full border border-[#FF9F0A]/40 bg-[#FF9F0A]/10 px-2.5 py-0.5 text-xs font-medium text-[#FF9F0A]"
+                            >
+                              <Lock className="h-3 w-3" />
+                              Terkunci
+                            </span>
+                          )}
+                        </div>
                       </td>
                       <td className="px-4 py-3 text-right whitespace-nowrap">
                         <div className="inline-flex items-center gap-1.5">
@@ -427,6 +473,17 @@ export function UsersListClient({
                               <Activity className="h-3.5 w-3.5" />
                               Aktivitas
                             </Link>
+                          )}
+                          {locked && isSuperAdmin && (
+                            <button
+                              type="button"
+                              onClick={() => handleUnlockUser(u)}
+                              disabled={unlockingUserId === u.id}
+                              className="inline-flex items-center gap-1 rounded border border-[#FF9F0A]/40 px-2 py-1 text-xs font-medium text-[#FF9F0A] hover:bg-[#FF9F0A]/10 disabled:opacity-60"
+                            >
+                              <Unlock className="h-3.5 w-3.5" />
+                              {unlockingUserId === u.id ? "Membuka..." : "Buka Kunci"}
+                            </button>
                           )}
                           {rowEditable && (
                             <>

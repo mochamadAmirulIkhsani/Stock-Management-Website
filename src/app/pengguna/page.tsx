@@ -54,6 +54,7 @@ export default async function PenggunaPage() {
         roleName: roles.name,
         isActive: users.isActive,
         lastLoginAt: users.lastLoginAt,
+        lockedUntil: users.lockedUntil,
         createdAt: users.createdAt,
       })
       .from(users)
@@ -73,6 +74,7 @@ export default async function PenggunaPage() {
   const serializedUsers = rows.map((r) => ({
     ...r,
     lastLoginAt: r.lastLoginAt ? r.lastLoginAt.toISOString() : null,
+    lockedUntil: r.lockedUntil ? r.lockedUntil.toISOString() : null,
     createdAt: r.createdAt.toISOString(),
   }));
 

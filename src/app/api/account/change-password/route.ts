@@ -5,6 +5,7 @@ import { users } from "@/db/schema";
 import { recordAuditLog } from "@/lib/audit";
 import { authErrorResponse, requireAuth, setSessionCookie } from "@/lib/auth";
 import { hashPassword, verifyPassword } from "@/lib/password";
+import { validatePasswordWithCurrentPolicy } from "@/lib/system-settings";
 import { changePasswordSchema } from "@/lib/user-validation";
 
 export async function POST(req: Request) {
@@ -68,6 +69,13 @@ export async function POST(req: Request) {
       { error: "Kata sandi baru tidak boleh sama dengan kata sandi saat ini." },
       { status: 400 }
     );
+  }
+
+  const policyCheck = await validatePasswordWithCurrentPolicy(
+    parsed.data.newPassword
+  );
+  if (!policyCheck.valid) {
+    return NextResponse.json({ error: policyCheck.message }, { status: 400 });
   }
 
   const nextSessionVersion = await db.transaction(async (tx) => {
