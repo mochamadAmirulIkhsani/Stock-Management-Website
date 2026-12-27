@@ -1,7 +1,7 @@
 import { isNotNull } from "drizzle-orm";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { AppNav } from "@/components/app-nav";
+import { AppShell } from "@/components/app-shell";
 import { getDb } from "@/db";
 import { storeSettings } from "@/db/schema";
 import { getSession } from "@/lib/auth";
@@ -41,10 +41,8 @@ export default async function HomePage() {
   const { metrics, lowStockItems, latestMutasi } = dashboard;
 
   return (
-    <div className="min-h-screen bg-[#121212] md:pl-60">
-      <AppNav businessName={businessName} user={session} activePath="/" />
-
-      <main className="mx-auto max-w-7xl space-y-6 px-4 py-6 pb-24 sm:px-6 md:px-8 md:py-8 md:pb-10">
+    <AppShell businessName={businessName} user={session} activePath="/">
+      <main className="mx-auto max-w-7xl space-y-6 px-4 py-6 sm:px-6 md:px-8 md:py-8">
         {/* Store Identity & Quick Actions */}
         <section className="rounded-2xl border border-[#2C2C2E] bg-[#1E1E1E] p-5">
           <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
@@ -70,13 +68,13 @@ export default async function HomePage() {
 
             <div className="grid grid-cols-2 gap-3 sm:flex sm:items-center">
               <Link
-                href="/mutasi?type=MASUK"
+                href="/inventaris/mutasi?type=MASUK"
                 className="flex min-h-[44px] items-center justify-center rounded-lg bg-[#00E5FF] px-4 py-2.5 text-sm font-semibold text-[#121212] transition-colors duration-150 hover:bg-[#33ECFF]"
               >
                 + Barang Masuk
               </Link>
               <Link
-                href="/mutasi?type=KELUAR"
+                href="/inventaris/mutasi?type=KELUAR"
                 className="flex min-h-[44px] items-center justify-center rounded-lg border border-[#FF453A]/40 bg-[#3A1C1C] px-4 py-2.5 text-sm font-medium text-[#FF453A] transition-colors duration-150 hover:bg-[#4d2424]"
               >
                 - Barang Keluar
@@ -173,7 +171,7 @@ export default async function HomePage() {
                 10 Mutasi Stok Terbaru
               </h2>
               <Link
-                href="/mutasi"
+                href="/inventaris/mutasi"
                 className="text-xs font-medium text-[#00E5FF] transition-colors duration-150 hover:underline"
               >
                 Lihat Semua
@@ -285,7 +283,7 @@ export default async function HomePage() {
                       </div>
                     </div>
                     <Link
-                      href={`/mutasi?type=MASUK&barangId=${item.id}`}
+                      href={`/inventaris/mutasi?type=MASUK&barangId=${item.id}`}
                       className="shrink-0 rounded-lg bg-[#00E5FF] px-3 py-1.5 text-xs font-semibold text-[#121212] transition-colors duration-150 hover:bg-[#33ECFF]"
                     >
                       + Masuk
@@ -297,6 +295,6 @@ export default async function HomePage() {
           </div>
         </section>
       </main>
-    </div>
+    </AppShell>
   );
 }
