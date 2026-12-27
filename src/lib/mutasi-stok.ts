@@ -2,6 +2,7 @@ import { eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { AppDatabase } from "@/db";
 import { barang, mutasiStok, type Barang, type MutasiStok } from "@/db/schema";
+import { recordAuditLog } from "@/lib/audit";
 
 const MAX_NUMERIC_12_2_CENTS = 999999999999; // 9,999,999,999.99 * 100
 
@@ -157,4 +158,242 @@ export async function recordStockMutation(
       barang: updatedBarang,
     };
   });
+}
+
+export const opnameCreateSchema = z.object({
+  barangId: z
+    .number({ required_error: "Barang wajib dipilih." })
+    .int("ID barang tidak valid.")
+    .positive("ID barang tidak valid."),
+  actualQuantity: z
+    .union([z.string(), z.number()])
+    .transform((val) => (typeof val === "number" ? String(val) : val.trim()))
+    .refine((val) => val !== "" && /^\d+(\.\d{1,2})?$/.test(val), {
+      message: "Jumlah fisik harus berupa angka non-negatif (maksimal 2 angka desimal).",
+    })
+    .refine((val) => parseDecimalToCents(val) <= MAX_NUMERIC_12_2_CENTS, {
+      message: "Jumlah melebihi batas maksimum.",
+    }),
+  note: z
+    .string({ required_error: "Catatan stok opname wajib diisi." })
+    .trim()
+    .min(1, "Catatan stok opname wajib diisi.")
+    .max(500, "Catatan maksimal 500 karakter."),
+});
+
+export interface RecordStockOpnameInput {
+  barangId: number;
+  actualQuantity: string;
+  note: string;
+  userId: number;
+  username: string;
+}
+
+export async function recordStockOpname(
+  db: AppDatabase,
+  input: RecordStockOpnameInput
+): Promise<RecordStockMutationResult> {
+  const actualCents = parseDecimalToCents(input.actualQuantity);
+
+  return db.transaction(async (tx) => {
+    const lockResult = await tx.execute<{
+      id: number;
+      kode_sku: string;
+      nama_barang: string;
+      sisa_stok: string;
+      is_archived: boolean;
+    }>(
+      sql`SELECT id, kode_sku, nama_barang, sisa_stok, is_archived FROM barang WHERE id = ${input.barangId} FOR UPDATE`
+    );
+
+    const lockedRow = lockResult.rows[0];
+    if (!lockedRow) {
+      throw new MutasiStokError("Barang tidak ditemukan.", 404);
+    }
+
+    if (lockedRow.is_archived) {
+      throw new MutasiStokError(
+        "Barang sudah diarsipkan dan tidak dapat di-opname.",
+        409
+      );
+    }
+
+    const currentCents = parseDecimalToCents(String(lockedRow.sisa_stok));
+    const deltaCents = actualCents - currentCents;
+
+    const quantityDeltaStr = formatCentsToDecimal(deltaCents);
+    const resultingBalanceStr = formatCentsToDecimal(actualCents);
+
+    const [createdMutasi] = await tx
+      .insert(mutasiStok)
+      .values({
+        barangId: input.barangId,
+        type: "OPNAME",
+        quantityDelta: quantityDeltaStr,
+        resultingBalance: resultingBalanceStr,
+        note: input.note,
+        dibuatOleh: input.userId,
+      })
+      .returning();
+
+    const [updatedBarang] = await tx
+      .update(barang)
+      .set({
+        sisaStok: resultingBalanceStr,
+        updatedAt: new Date(),
+      })
+      .where(eq(barang.id, input.barangId))
+      .returning();
+
+    await recordAuditLog(
+      {
+        actorUserId: input.userId,
+        actorUsername: input.username,
+        action: "STOK_OPNAME",
+        details: `[${lockedRow.kode_sku}] ${lockedRow.nama_barang}: sistem ${formatCentsToDecimal(currentCents)} -> fisik ${resultingBalanceStr} (selisih ${deltaCents >= 0 ? "+" : ""}${quantityDeltaStr}). Catatan: ${input.note}`,
+      },
+      tx
+    );
+
+    return {
+      mutasi: createdMutasi,
+      barang: updatedBarang,
+    };
+  });
+}
+
+export const voidMutasiSchema = z.object({
+  note: z
+    .string({ required_error: "Catatan VOID wajib diisi." })
+    .trim()
+    .min(1, "Catatan VOID wajib diisi.")
+    .max(500, "Catatan maksimal 500 karakter."),
+});
+
+export interface VoidStockMutationInput {
+  mutasiId: number;
+  note: string;
+  userId: number;
+  username: string;
+}
+
+export async function voidStockMutation(
+  db: AppDatabase,
+  input: VoidStockMutationInput
+): Promise<RecordStockMutationResult> {
+  try {
+    return await db.transaction(async (tx) => {
+      const targetResult = await tx.execute<{
+        id: number;
+        barang_id: number;
+        type: string;
+        quantity_delta: string;
+      }>(
+        sql`SELECT id, barang_id, type, quantity_delta FROM mutasi_stok WHERE id = ${input.mutasiId} FOR UPDATE`
+      );
+
+      const targetRow = targetResult.rows[0];
+      if (!targetRow) {
+        throw new MutasiStokError("Mutasi stok tidak ditemukan.", 404);
+      }
+
+      if (targetRow.type === "VOID") {
+        throw new MutasiStokError("Mutasi VOID tidak dapat di-void lagi.", 409);
+      }
+
+      const existingVoid = await tx.execute<{ id: number }>(
+        sql`SELECT id FROM mutasi_stok WHERE reference_mutasi_id = ${input.mutasiId} LIMIT 1`
+      );
+      if (existingVoid.rows[0]) {
+        throw new MutasiStokError("Mutasi ini sudah pernah di-void.", 409);
+      }
+
+      const lockResult = await tx.execute<{
+        id: number;
+        kode_sku: string;
+        nama_barang: string;
+        sisa_stok: string;
+        is_archived: boolean;
+      }>(
+        sql`SELECT id, kode_sku, nama_barang, sisa_stok, is_archived FROM barang WHERE id = ${targetRow.barang_id} FOR UPDATE`
+      );
+
+      const lockedBarang = lockResult.rows[0];
+      if (!lockedBarang) {
+        throw new MutasiStokError("Barang tidak ditemukan.", 404);
+      }
+
+      if (lockedBarang.is_archived) {
+        throw new MutasiStokError(
+          "Barang sudah diarsipkan dan tidak dapat di-void.",
+          409
+        );
+      }
+
+      const currentCents = parseDecimalToCents(String(lockedBarang.sisa_stok));
+      const reversalDeltaCents = -parseDecimalToCents(String(targetRow.quantity_delta));
+      const resultingCents = currentCents + reversalDeltaCents;
+
+      if (resultingCents < 0) {
+        throw new MutasiStokError(
+          `Tidak dapat melakukan VOID karena akan menyebabkan sisa stok negatif. Sisa stok saat ini: ${formatCentsToDecimal(currentCents)}.`,
+          409
+        );
+      }
+
+      if (resultingCents > MAX_NUMERIC_12_2_CENTS) {
+        throw new MutasiStokError("Hasil sisa stok melebihi batas maksimum.", 400);
+      }
+
+      const quantityDeltaStr = formatCentsToDecimal(reversalDeltaCents);
+      const resultingBalanceStr = formatCentsToDecimal(resultingCents);
+
+      const [createdMutasi] = await tx
+        .insert(mutasiStok)
+        .values({
+          barangId: targetRow.barang_id,
+          type: "VOID",
+          quantityDelta: quantityDeltaStr,
+          resultingBalance: resultingBalanceStr,
+          note: input.note,
+          referenceMutasiId: input.mutasiId,
+          dibuatOleh: input.userId,
+        })
+        .returning();
+
+      const [updatedBarang] = await tx
+        .update(barang)
+        .set({
+          sisaStok: resultingBalanceStr,
+          updatedAt: new Date(),
+        })
+        .where(eq(barang.id, targetRow.barang_id))
+        .returning();
+
+      await recordAuditLog(
+        {
+          actorUserId: input.userId,
+          actorUsername: input.username,
+          action: "MUTASI_VOID",
+          details: `VOID mutasi #${input.mutasiId} (${targetRow.type} ${targetRow.quantity_delta}) pada [${lockedBarang.kode_sku}] ${lockedBarang.nama_barang}; sisa stok ${formatCentsToDecimal(currentCents)} -> ${resultingBalanceStr}. Catatan: ${input.note}`,
+        },
+        tx
+      );
+
+      return {
+        mutasi: createdMutasi,
+        barang: updatedBarang,
+      };
+    });
+  } catch (err) {
+    if (
+      typeof err === "object" &&
+      err !== null &&
+      "code" in err &&
+      (err as { code?: string }).code === "23505"
+    ) {
+      throw new MutasiStokError("Mutasi ini sudah pernah di-void.", 409);
+    }
+    throw err;
+  }
 }

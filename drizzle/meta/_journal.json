@@ -29,6 +29,13 @@
       "when": 1798366388308,
       "tag": "0003_slippery_miek",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1798366847986,
+      "tag": "0004_high_ender_wiggin",
+      "breakpoints": true
     }
   ]
 }

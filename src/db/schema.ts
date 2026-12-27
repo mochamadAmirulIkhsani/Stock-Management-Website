@@ -1,4 +1,5 @@
 import {
+  type AnyPgColumn,
   boolean,
   integer,
   numeric,
@@ -87,6 +88,9 @@ export const mutasiStok = pgTable("mutasi_stok", {
   quantityDelta: numeric("quantity_delta", { precision: 12, scale: 2 }).notNull(),
   resultingBalance: numeric("resulting_balance", { precision: 12, scale: 2 }).notNull(),
   note: text("note"),
+  referenceMutasiId: integer("reference_mutasi_id")
+    .references((): AnyPgColumn => mutasiStok.id, { onDelete: "restrict" })
+    .unique(),
   dibuatOleh: integer("dibuat_oleh")
     .notNull()
     .references(() => users.id, { onDelete: "restrict" }),

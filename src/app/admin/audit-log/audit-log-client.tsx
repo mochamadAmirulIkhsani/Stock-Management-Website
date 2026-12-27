@@ -21,6 +21,8 @@ const ACTION_LABELS: Record<string, string> = {
   USER_DEACTIVATE: "Nonaktifkan Pengguna",
   USER_REACTIVATE: "Aktifkan Pengguna",
   PASSWORD_RESET: "Reset Kata Sandi",
+  STOK_OPNAME: "Stok Opname",
+  MUTASI_VOID: "Void Mutasi",
 };
 
 export function AuditLogClient({ initialLogs }: { initialLogs: AuditLogRow[] }) {
@@ -88,6 +90,8 @@ export function AuditLogClient({ initialLogs }: { initialLogs: AuditLogRow[] }) 
             <option value="USER_DEACTIVATE">USER_DEACTIVATE</option>
             <option value="USER_REACTIVATE">USER_REACTIVATE</option>
             <option value="PASSWORD_RESET">PASSWORD_RESET</option>
+            <option value="STOK_OPNAME">STOK_OPNAME</option>
+            <option value="MUTASI_VOID">MUTASI_VOID</option>
           </select>
         </div>
         {loading && <span className="text-xs text-slate-500">Memuat...</span>}
