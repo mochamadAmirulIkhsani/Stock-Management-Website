@@ -1,4 +1,5 @@
 import { isNotNull } from "drizzle-orm";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { SignOutButton } from "@/components/sign-out-button";
 import { getDb } from "@/db";
@@ -45,6 +46,30 @@ export default async function HomePage() {
         )}
         <div className="mt-6 rounded-lg bg-emerald-50 border border-emerald-200 px-4 py-3 text-sm text-emerald-800">
           Pengaturan awal selesai. Sistem siap digunakan.
+        </div>
+
+        <div className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-3 text-left">
+          <Link
+            href="/barang"
+            className="rounded-lg border border-slate-200 p-4 hover:border-slate-300 hover:bg-slate-50 transition-colors"
+          >
+            <div className="text-sm font-semibold text-slate-900">Master Barang</div>
+            <div className="mt-1 text-xs text-slate-600">Kelola SKU, stok minimum, dan arsip.</div>
+          </Link>
+          <Link
+            href="/kategori"
+            className="rounded-lg border border-slate-200 p-4 hover:border-slate-300 hover:bg-slate-50 transition-colors"
+          >
+            <div className="text-sm font-semibold text-slate-900">Master Kategori</div>
+            <div className="mt-1 text-xs text-slate-600">Kelompokkan barang untuk filter.</div>
+          </Link>
+          <Link
+            href="/satuan"
+            className="rounded-lg border border-slate-200 p-4 hover:border-slate-300 hover:bg-slate-50 transition-colors"
+          >
+            <div className="text-sm font-semibold text-slate-900">Master Satuan</div>
+            <div className="mt-1 text-xs text-slate-600">Kelola satuan dasar pengukuran.</div>
+          </Link>
         </div>
 
         <div className="mt-6 flex items-center justify-between border-t border-slate-100 pt-4 text-left">
