@@ -612,13 +612,34 @@ export function MutasiClient({
             <h2 className="text-base font-semibold text-slate-900">
               Riwayat Mutasi Stok
             </h2>
-            <button
-              type="button"
-              onClick={resetFilters}
-              className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
-            >
-              Reset Filter
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              {isAdmin &&
+                (["xlsx", "csv", "pdf"] as const).map((fmt) => {
+                  const params = new URLSearchParams({ format: fmt });
+                  if (filterBarangId) params.set("barangId", filterBarangId);
+                  if (filterType) params.set("type", filterType);
+                  if (filterStartDate) params.set("startDate", filterStartDate);
+                  if (filterEndDate) params.set("endDate", filterEndDate);
+                  if (filterDibuatOleh) params.set("dibuatOleh", filterDibuatOleh);
+                  return (
+                    <a
+                      key={fmt}
+                      href={`/api/reports/mutasi-stok?${params.toString()}`}
+                      download
+                      className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                    >
+                      Ekspor {fmt.toUpperCase()}
+                    </a>
+                  );
+                })}
+              <button
+                type="button"
+                onClick={resetFilters}
+                className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+              >
+                Reset Filter
+              </button>
+            </div>
           </div>
 
           <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">

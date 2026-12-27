@@ -23,6 +23,7 @@ const ACTION_LABELS: Record<string, string> = {
   PASSWORD_RESET: "Reset Kata Sandi",
   STOK_OPNAME: "Stok Opname",
   MUTASI_VOID: "Void Mutasi",
+  SETTINGS_UPDATE: "Perbarui Pengaturan Toko",
 };
 
 export function AuditLogClient({ initialLogs }: { initialLogs: AuditLogRow[] }) {
@@ -92,6 +93,7 @@ export function AuditLogClient({ initialLogs }: { initialLogs: AuditLogRow[] }) 
             <option value="PASSWORD_RESET">PASSWORD_RESET</option>
             <option value="STOK_OPNAME">STOK_OPNAME</option>
             <option value="MUTASI_VOID">MUTASI_VOID</option>
+            <option value="SETTINGS_UPDATE">SETTINGS_UPDATE</option>
           </select>
         </div>
         {loading && <span className="text-xs text-slate-500">Memuat...</span>}

@@ -225,13 +225,34 @@ export function BarangClient({ isAdmin }: BarangClientProps) {
           </p>
         </div>
         {isAdmin && (
-          <button
-            type="button"
-            onClick={openCreateModal}
-            className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800"
-          >
-            + Tambah Barang
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            {(["xlsx", "csv", "pdf"] as const).map((fmt) => {
+              const params = new URLSearchParams({
+                format: fmt,
+                status: statusFilter,
+                archived: archivedFilter,
+              });
+              if (q.trim()) params.set("q", q.trim());
+              if (kategoriFilter) params.set("kategoriId", kategoriFilter);
+              return (
+                <a
+                  key={fmt}
+                  href={`/api/reports/sisa-stok?${params.toString()}`}
+                  download
+                  className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                >
+                  Ekspor {fmt.toUpperCase()}
+                </a>
+              );
+            })}
+            <button
+              type="button"
+              onClick={openCreateModal}
+              className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800"
+            >
+              + Tambah Barang
+            </button>
+          </div>
         )}
       </div>
 
