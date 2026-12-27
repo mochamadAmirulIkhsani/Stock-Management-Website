@@ -140,6 +140,16 @@ test.describe("Store Settings & Multi-Format Report Exports E2E", () => {
     await page.goto(`${BASE_URL}/`);
     await expect(page.getByRole("heading", { name: "Toko Nusantara Baru" })).toBeVisible();
 
+    // 2b. Download compressed DB backup snapshot from Admin Settings UI
+    await page.goto(`${BASE_URL}/admin/settings`);
+    const backupDownloadPromise = page.waitForEvent("download");
+    await page.getByRole("button", { name: "Unduh Backup Database (.sql.gz)" }).click();
+    const backupDownload = await backupDownloadPromise;
+    expect(backupDownload.suggestedFilename()).toMatch(/^backup-stok-.*\.sql\.gz$/);
+    const backupPath = await backupDownload.path();
+    expect(backupPath).toBeTruthy();
+    expect(fs.statSync(backupPath!).size).toBeGreaterThan(100);
+
     // 3. Download Sisa Stok reports (.xlsx, .csv, .pdf)
     await page.goto(`${BASE_URL}/barang`);
     await expect(page.getByText("Buku Kas")).toBeVisible();
@@ -189,5 +199,11 @@ test.describe("Store Settings & Multi-Format Report Exports E2E", () => {
       return r.status;
     });
     expect(stafReportStatus).toBe(403);
+
+    const stafBackupStatus = await page.evaluate(async () => {
+      const r = await fetch("/api/admin/backup");
+      return r.status;
+    });
+    expect(stafBackupStatus).toBe(403);
   });
 });

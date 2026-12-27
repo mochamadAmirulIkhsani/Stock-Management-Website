@@ -22,8 +22,44 @@ export function StoreSettingsClient({
   const [removeLogo, setRemoveLogo] = useState(false);
 
   const [submitting, setSubmitting] = useState(false);
+  const [downloadingBackup, setDownloadingBackup] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
+
+  async function handleDownloadBackup() {
+    setError(null);
+    setSuccess(null);
+    setDownloadingBackup(true);
+
+    try {
+      const res = await fetch("/api/admin/backup", { method: "GET" });
+      if (!res.ok) {
+        const data = await res.json().catch(() => null);
+        setError(data?.error ?? "Gagal mengunduh cadangan database.");
+        return;
+      }
+
+      const blob = await res.blob();
+      const disposition = res.headers.get("content-disposition") ?? "";
+      const match = disposition.match(/filename="([^"]+)"/);
+      const filename = match?.[1] ?? "backup-stok.sql.gz";
+
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = filename;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+
+      setSuccess(`Cadangan database (${filename}) berhasil diunduh.`);
+    } catch {
+      setError("Gagal mengunduh cadangan database.");
+    } finally {
+      setDownloadingBackup(false);
+    }
+  }
 
   async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -203,6 +239,28 @@ export function StoreSettingsClient({
           </button>
         </div>
       </form>
+
+      <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
+        <h2 className="text-lg font-semibold text-slate-900">
+          Cadangan Database (Backup)
+        </h2>
+        <p className="mt-1 text-sm text-slate-600">
+          Unduh snapshot database PostgreSQL terkompresi (.sql.gz) secara manual
+          sebelum melakukan pembaruan aplikasi atau penyimpanan arsip lokal.
+        </p>
+        <div className="mt-4">
+          <button
+            type="button"
+            onClick={handleDownloadBackup}
+            disabled={downloadingBackup}
+            className="min-h-[44px] rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-50"
+          >
+            {downloadingBackup
+              ? "Menyiapkan Backup..."
+              : "Unduh Backup Database (.sql.gz)"}
+          </button>
+        </div>
+      </section>
     </div>
   );
 }

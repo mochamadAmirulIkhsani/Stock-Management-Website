@@ -9,7 +9,8 @@ export type AuditAction =
   | "PASSWORD_RESET"
   | "STOK_OPNAME"
   | "MUTASI_VOID"
-  | "SETTINGS_UPDATE";
+  | "SETTINGS_UPDATE"
+  | "BACKUP_DOWNLOAD";
 
 export interface RecordAuditLogInput {
   actorUserId: number | null;
