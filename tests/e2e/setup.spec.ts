@@ -93,11 +93,31 @@ test.describe("First-Run /setup Wizard & Permanent Lock E2E", () => {
 
     await page.getByRole("button", { name: "Simpan & Mulai Aplikasi" }).click();
 
-    // 4. Redirects to / and displays store identity
+    // 4. Redirects to / and displays store identity + Super Admin role
     await expect(page).toHaveURL(`${BASE_URL}/`);
     await expect(page.getByRole("heading", { name: "Toko Sejahtera E2E" })).toBeVisible();
-    await expect(page.getByText("Pengaturan awal selesai. Sistem siap digunakan.")).toBeVisible();
+    await expect(page.getByText("Pengaturan awal selesai, sistem siap digunakan")).toBeVisible();
     await expect(page.locator("img[alt='Toko Sejahtera E2E']")).toBeVisible();
+    await expect(
+      page.getByTestId("desktop-sidebar").getByText("Super Admin", { exact: true })
+    ).toBeVisible();
+
+    // 4b. Verify all 6 default system roles and base settings are active after fresh /setup
+    await page.goto(`${BASE_URL}/peran`);
+    await expect(page.getByRole("heading", { name: "Peran & Hak Akses" })).toBeVisible();
+    for (const roleName of [
+      "Super Admin",
+      "Admin",
+      "Manajer Gudang",
+      "Staf Gudang",
+      "Staf Pembelian",
+      "Pemantau",
+    ]) {
+      await expect(page.getByText(roleName, { exact: true }).first()).toBeVisible();
+    }
+
+    await page.goto(`${BASE_URL}/pengaturan/umum`);
+    await expect(page.locator("select").first()).toHaveValue("IDR");
 
     // 5. Revisiting /setup is permanently locked (404)
     const setupRes = await page.goto("/setup");

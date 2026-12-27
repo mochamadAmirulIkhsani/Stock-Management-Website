@@ -204,13 +204,12 @@ export function AppShell({
     }
     if (activeMatch.sectionId) {
       setMobileActiveSection(activeMatch.sectionId);
-    } else if (
-      visibleSections.length > 0 &&
-      !visibleSections.some((s) => s.id === mobileActiveSection)
-    ) {
-      setMobileActiveSection(visibleSections[0].id);
+    } else if (visibleSections.length > 0) {
+      setMobileActiveSection((prev) =>
+        visibleSections.some((s) => s.id === prev) ? prev : visibleSections[0].id
+      );
     }
-  }, [activeMatch.menuId, activeMatch.sectionId, visibleSections, mobileActiveSection]);
+  }, [activeMatch.menuId, activeMatch.sectionId, visibleSections]);
 
   function updateSidebarCollapsed(next: boolean) {
     setSidebarCollapsed(next);

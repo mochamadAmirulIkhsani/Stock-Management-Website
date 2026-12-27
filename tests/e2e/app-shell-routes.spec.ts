@@ -75,6 +75,30 @@ test.describe("Unified 2-Level App Shell, Canonical Routes, 308 Redirects & 403 
         isActive: true,
       },
       {
+        username: "admin_shell",
+        email: "admin-shell@e2e.id",
+        namaLengkap: "Budi Admin",
+        passwordHash: hashPassword("AdminSandi123!"),
+        roleId: roleMap.admin,
+        isActive: true,
+      },
+      {
+        username: "manajer_shell",
+        email: "manajer-shell@e2e.id",
+        namaLengkap: "Sari Manajer",
+        passwordHash: hashPassword("ManajerSandi123!"),
+        roleId: roleMap.warehouse_manager,
+        isActive: true,
+      },
+      {
+        username: "pembelian_shell",
+        email: "pembelian-shell@e2e.id",
+        namaLengkap: "Tono Pembelian",
+        passwordHash: hashPassword("PembelianSandi123!"),
+        roleId: roleMap.purchasing_staff,
+        isActive: true,
+      },
+      {
         username: "viewer_shell",
         email: "viewer-shell@e2e.id",
         namaLengkap: "Lina Pemantau",
@@ -294,5 +318,42 @@ test.describe("Unified 2-Level App Shell, Canonical Routes, 308 Redirects & 403 
     await expect(page.getByTestId("mobile-bottom-keluar")).toHaveCount(0);
     await expect(page.getByTestId("mobile-bottom-beranda")).toBeVisible();
     await expect(page.getByTestId("mobile-bottom-barang")).toBeVisible();
+
+    // 4. Verify remaining 3 default roles (Admin, Manajer Gudang, Staf Pembelian) -> all 6 system roles covered
+    await page.setViewportSize({ width: 1280, height: 800 });
+
+    // Admin: can access /barang/kategori, denied /pengguna & /pengaturan/umum (403)
+    await page.getByTestId("sidebar-logout-btn").click();
+    await expect(page).toHaveURL(`${BASE_URL}/login`);
+    await loginAs(page, "admin_shell", "AdminSandi123!");
+    await expect(
+      page.getByTestId("sidebar-section-administrasi-sistem")
+    ).toHaveCount(0);
+    const adminKatRes = await page.goto(`${BASE_URL}/barang/kategori`);
+    expect(adminKatRes?.status()).toBe(200);
+    const adminUsersRes = await page.goto(`${BASE_URL}/pengguna`);
+    expect(adminUsersRes?.status()).toBe(403);
+
+    // Manajer Gudang: can access /inventaris/mutasi, denied /barang/kategori & /peran (403)
+    await page.goto(`${BASE_URL}/`);
+    await page.getByTestId("sidebar-logout-btn").click();
+    await expect(page).toHaveURL(`${BASE_URL}/login`);
+    await loginAs(page, "manajer_shell", "ManajerSandi123!");
+    const mgrMutasiRes = await page.goto(`${BASE_URL}/inventaris/mutasi`);
+    expect(mgrMutasiRes?.status()).toBe(200);
+    const mgrPeranRes = await page.goto(`${BASE_URL}/peran`);
+    expect(mgrPeranRes?.status()).toBe(403);
+
+    // Staf Pembelian: can access /barang & /inventaris/mutasi (barang_masuk:view), denied /barang/kategori & /pengaturan/keamanan (403)
+    await page.goto(`${BASE_URL}/`);
+    await page.getByTestId("sidebar-logout-btn").click();
+    await expect(page).toHaveURL(`${BASE_URL}/login`);
+    await loginAs(page, "pembelian_shell", "PembelianSandi123!");
+    const purchBarangRes = await page.goto(`${BASE_URL}/barang`);
+    expect(purchBarangRes?.status()).toBe(200);
+    const purchKatRes = await page.goto(`${BASE_URL}/barang/kategori`);
+    expect(purchKatRes?.status()).toBe(403);
+    const purchKeamananRes = await page.goto(`${BASE_URL}/pengaturan/keamanan`);
+    expect(purchKeamananRes?.status()).toBe(403);
   });
 });

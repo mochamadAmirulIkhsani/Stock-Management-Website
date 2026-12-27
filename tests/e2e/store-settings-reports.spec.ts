@@ -127,16 +127,17 @@ test.describe("Store Settings & Multi-Format Report Exports E2E", () => {
     await page.getByRole("button", { name: "Masuk" }).click();
     await expect(page).toHaveURL(`${BASE_URL}/`);
 
-    // 2. Update Store Settings with logo
+    // 2. Update Store Settings with logo (legacy /admin/settings 308-redirects to /pengaturan/profil-usaha)
     await page.goto(`${BASE_URL}/admin/settings`);
+    await expect(page).toHaveURL(`${BASE_URL}/pengaturan/profil-usaha`);
     await page.getByLabel("Nama Usaha").fill("Toko Nusantara Baru");
-    await page.getByLabel("Alamat & Kontak").fill("Jl. Nusantara 99, Jakarta");
+    await page.getByLabel("Alamat & Catatan Kontak").fill("Jl. Nusantara 99, Jakarta");
 
     const logoPath = path.join(uploadsDir, "tmp-e2e-logo.png");
     fs.writeFileSync(logoPath, Buffer.from(PNG_1X1_BASE64, "base64"));
-    await page.getByLabel(/Logo Toko/).setInputFiles(logoPath);
-    await page.getByRole("button", { name: "Simpan Pengaturan" }).click();
-    await expect(page.getByText("Pengaturan toko berhasil disimpan.")).toBeVisible();
+    await page.getByLabel(/Logo Usaha/).setInputFiles(logoPath);
+    await page.getByRole("button", { name: "Simpan Profil Usaha" }).click();
+    await expect(page.getByText("Profil usaha berhasil disimpan.")).toBeVisible();
 
     // Verify branding updated on Home
     await page.goto(`${BASE_URL}/`);
