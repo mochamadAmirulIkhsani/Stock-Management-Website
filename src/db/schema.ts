@@ -1,5 +1,7 @@
 import {
   boolean,
+  integer,
+  numeric,
   pgEnum,
   pgTable,
   serial,
@@ -33,6 +35,29 @@ export const satuan = pgTable("satuan", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
+export const kategori = pgTable("kategori", {
+  id: serial("id").primaryKey(),
+  name: text("name").notNull().unique(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const barang = pgTable("barang", {
+  id: serial("id").primaryKey(),
+  kodeSku: text("kode_sku").notNull().unique(),
+  namaBarang: text("nama_barang").notNull(),
+  kategoriId: integer("kategori_id").references(() => kategori.id, { onDelete: "restrict" }),
+  satuanId: integer("satuan_id")
+    .notNull()
+    .references(() => satuan.id, { onDelete: "restrict" }),
+  sisaStok: numeric("sisa_stok", { precision: 12, scale: 2 }).notNull().default("0.00"),
+  stokMinimum: numeric("stok_minimum", { precision: 12, scale: 2 }).notNull().default("0.00"),
+  isArchived: boolean("is_archived").notNull().default(false),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
 export type StoreSettings = typeof storeSettings.$inferSelect;
 export type User = typeof users.$inferSelect;
 export type Satuan = typeof satuan.$inferSelect;
+export type Kategori = typeof kategori.$inferSelect;
+export type Barang = typeof barang.$inferSelect;
