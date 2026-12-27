@@ -42,7 +42,7 @@ export default async function MutasiPage({
         user={session}
         activePath="/mutasi"
       />
-      <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
+      <main className="mx-auto max-w-6xl px-4 py-8 pb-24 sm:px-6 md:pb-8">
         <MutasiClient
           initialType={initialType}
           initialBarangId={initialBarangId}

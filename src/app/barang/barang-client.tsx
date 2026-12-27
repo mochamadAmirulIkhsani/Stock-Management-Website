@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { BarcodeScannerModal } from "@/components/barcode-scanner-modal";
 
 interface OptionItem {
   id: number;
@@ -58,6 +59,7 @@ export function BarangClient({ isAdmin }: BarangClientProps) {
 
   // Create / Edit modal state
   const [modalOpen, setModalOpen] = useState(false);
+  const [scannerOpen, setScannerOpen] = useState(false);
   const [editingItem, setEditingItem] = useState<BarangItem | null>(null);
   const [kodeSku, setKodeSku] = useState("");
   const [namaBarang, setNamaBarang] = useState("");
@@ -244,17 +246,34 @@ export function BarangClient({ isAdmin }: BarangClientProps) {
 
       {/* Search & Filters */}
       <div className="grid grid-cols-1 gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:grid-cols-2 lg:grid-cols-4">
-        <input
-          type="search"
-          value={q}
-          onChange={(e) => {
-            setQ(e.target.value);
-            setPage(1);
-          }}
-          placeholder="Cari kode SKU atau nama barang..."
-          aria-label="Cari kode SKU atau nama barang"
-          className="rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
-        />
+        <div className="flex gap-2">
+          <input
+            type="search"
+            value={q}
+            onChange={(e) => {
+              setQ(e.target.value);
+              setPage(1);
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                setPage(1);
+                void loadBarang();
+              }
+            }}
+            placeholder="Cari / scan kode SKU atau nama barang..."
+            aria-label="Cari kode SKU atau nama barang"
+            className="min-h-[42px] flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
+          />
+          <button
+            type="button"
+            onClick={() => setScannerOpen(true)}
+            aria-label="Scan barcode SKU dengan kamera"
+            className="min-h-[42px] shrink-0 rounded-lg border border-slate-900 bg-slate-900 px-3 py-2 text-xs font-medium text-white hover:bg-slate-800"
+          >
+            Scan
+          </button>
+        </div>
 
         <select
           value={kategoriFilter}
@@ -539,6 +558,14 @@ export function BarangClient({ isAdmin }: BarangClientProps) {
           </div>
         </div>
       )}
+      <BarcodeScannerModal
+        open={scannerOpen}
+        onDetected={(code) => {
+          setQ(code);
+          setPage(1);
+        }}
+        onClose={() => setScannerOpen(false)}
+      />
     </div>
   );
 }
