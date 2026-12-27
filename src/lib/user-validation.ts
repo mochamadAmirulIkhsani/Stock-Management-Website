@@ -73,6 +73,21 @@ export const resetPasswordSchema = z.object({
   password: passwordSchema,
 });
 
+export const updateProfileSchema = z
+  .object({
+    namaLengkap: namaLengkapSchema,
+    email: emailSchema.optional(),
+  })
+  .refine(
+    (data) => data.namaLengkap !== undefined || data.email !== undefined,
+    { message: "Tidak ada perubahan yang dikirim." }
+  );
+
+export const changePasswordSchema = z.object({
+  currentPassword: z.string().min(1, "Kata sandi saat ini wajib diisi."),
+  newPassword: passwordSchema,
+});
+
 export function isPgUniqueViolation(err: unknown): boolean {
   return getPgErrorCode(err) === "23505";
 }
