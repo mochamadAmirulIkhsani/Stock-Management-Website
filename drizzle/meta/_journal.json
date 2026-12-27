@@ -22,6 +22,13 @@
       "when": 1798366125815,
       "tag": "0002_bumpy_vin_gonzales",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1798366388308,
+      "tag": "0003_slippery_miek",
+      "breakpoints": true
     }
   ]
 }

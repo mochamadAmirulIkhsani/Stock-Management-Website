@@ -48,7 +48,29 @@ export default async function HomePage() {
           Pengaturan awal selesai. Sistem siap digunakan.
         </div>
 
-        <div className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-3 text-left">
+        <div className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <Link
+            href="/mutasi?type=MASUK"
+            className="flex min-h-[48px] items-center justify-center rounded-lg bg-emerald-600 px-4 py-3 text-sm font-semibold text-white hover:bg-emerald-700 transition-colors"
+          >
+            + Barang Masuk
+          </Link>
+          <Link
+            href="/mutasi?type=KELUAR"
+            className="flex min-h-[48px] items-center justify-center rounded-lg bg-rose-600 px-4 py-3 text-sm font-semibold text-white hover:bg-rose-700 transition-colors"
+          >
+            - Barang Keluar
+          </Link>
+        </div>
+
+        <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-4 text-left">
+          <Link
+            href="/mutasi"
+            className="rounded-lg border border-slate-200 p-4 hover:border-slate-300 hover:bg-slate-50 transition-colors"
+          >
+            <div className="text-sm font-semibold text-slate-900">Mutasi Stok</div>
+            <div className="mt-1 text-xs text-slate-600">Catat barang masuk & keluar.</div>
+          </Link>
           <Link
             href="/barang"
             className="rounded-lg border border-slate-200 p-4 hover:border-slate-300 hover:bg-slate-50 transition-colors"

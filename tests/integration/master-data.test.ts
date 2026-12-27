@@ -50,7 +50,7 @@ describe("Master Data Schema & API (/api/kategori, /api/satuan, /api/barang)", (
 
   beforeEach(async () => {
     await testDb.pool.query(
-      "TRUNCATE TABLE barang, kategori, satuan, store_settings, users RESTART IDENTITY CASCADE"
+      "TRUNCATE TABLE mutasi_stok, barang, kategori, satuan, store_settings, users RESTART IDENTITY CASCADE"
     );
     const db = getDb();
     await db.insert(storeSettings).values({
@@ -447,38 +447,32 @@ describe("Master Data Schema & API (/api/kategori, /api/satuan, /api/barang)", (
     );
     const barangWithMutasi = (await resB.json()).item;
 
-    await testDb.pool.query(`
-      CREATE TABLE IF NOT EXISTS mutasi_stok (
-        id serial PRIMARY KEY,
-        barang_id integer NOT NULL REFERENCES barang(id) ON DELETE RESTRICT
-      );
-      INSERT INTO mutasi_stok (barang_id) VALUES (${barangWithMutasi.id});
-    `);
+    await testDb.pool.query(
+      `INSERT INTO mutasi_stok (barang_id, type, quantity_delta, resulting_balance, dibuat_oleh)
+       VALUES ($1, 'MASUK', 1.00, 1.00, (SELECT id FROM users WHERE username = 'admin_toko' LIMIT 1))`,
+      [barangWithMutasi.id]
+    );
 
-    try {
-      const delWithMutasiRes = await deleteBarang(
-        new Request(`http://localhost/api/barang/${barangWithMutasi.id}`, {
-          method: "DELETE",
-          headers: { cookie: adminCookie },
-        }),
-        { params: Promise.resolve({ id: String(barangWithMutasi.id) }) }
-      );
-      expect(delWithMutasiRes.status).toBe(409);
+    const delWithMutasiRes = await deleteBarang(
+      new Request(`http://localhost/api/barang/${barangWithMutasi.id}`, {
+        method: "DELETE",
+        headers: { cookie: adminCookie },
+      }),
+      { params: Promise.resolve({ id: String(barangWithMutasi.id) }) }
+    );
+    expect(delWithMutasiRes.status).toBe(409);
 
-      // Soft-archive succeeds
-      const archiveRes = await patchBarang(
-        new Request(`http://localhost/api/barang/${barangWithMutasi.id}`, {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json", cookie: adminCookie },
-          body: JSON.stringify({ isArchived: true }),
-        }),
-        { params: Promise.resolve({ id: String(barangWithMutasi.id) }) }
-      );
-      expect(archiveRes.status).toBe(200);
-      expect((await archiveRes.json()).item.isArchived).toBe(true);
-    } finally {
-      await testDb.pool.query("DROP TABLE IF EXISTS mutasi_stok CASCADE");
-    }
+    // Soft-archive succeeds
+    const archiveRes = await patchBarang(
+      new Request(`http://localhost/api/barang/${barangWithMutasi.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", cookie: adminCookie },
+        body: JSON.stringify({ isArchived: true }),
+      }),
+      { params: Promise.resolve({ id: String(barangWithMutasi.id) }) }
+    );
+    expect(archiveRes.status).toBe(200);
+    expect((await archiveRes.json()).item.isArchived).toBe(true);
   });
 
   it("supports Staf server-side search, Kategori/status/archived filtering, and pagination", async () => {
