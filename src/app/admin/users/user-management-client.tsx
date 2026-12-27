@@ -193,23 +193,23 @@ export function UserManagementClient({
 
   return (
     <div className="mx-auto max-w-5xl px-4 py-8 space-y-6">
-      <header className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 pb-4">
+      <header className="flex flex-wrap items-center justify-between gap-4 border-b border-[#2C2C2E] pb-4">
         <div>
-          <h1 className="text-2xl font-semibold text-slate-900">Manajemen Pengguna</h1>
-          <p className="text-sm text-slate-600">
+          <h1 className="text-2xl font-semibold text-white">Manajemen Pengguna</h1>
+          <p className="text-sm text-[#98989D]">
             Kelola akun Admin dan Staf, status aktif, serta reset kata sandi.
           </p>
         </div>
         <div className="flex items-center gap-3">
           <Link
             href="/"
-            className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
+            className="rounded-lg border border-[#2C2C2E] bg-[#1E1E1E] px-3 py-1.5 text-sm font-medium text-white hover:bg-[#121212]"
           >
             Beranda
           </Link>
           <Link
             href="/admin/audit-log"
-            className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
+            className="rounded-lg border border-[#2C2C2E] bg-[#1E1E1E] px-3 py-1.5 text-sm font-medium text-white hover:bg-[#121212]"
           >
             Audit Log
           </Link>
@@ -220,7 +220,7 @@ export function UserManagementClient({
       {error && (
         <div
           role="alert"
-          className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
+          className="rounded-lg border border-[#FF453A]/40 bg-[#3A1C1C] px-4 py-3 text-sm text-[#FF453A]"
         >
           {error}
         </div>
@@ -229,17 +229,17 @@ export function UserManagementClient({
       {success && (
         <div
           role="status"
-          className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800"
+          className="rounded-lg border border-[#32D74B]/40 bg-[#121212] px-4 py-3 text-sm text-[#32D74B]"
         >
           {success}
         </div>
       )}
 
-      <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
-        <h2 className="text-lg font-medium text-slate-900">Tambah Pengguna Baru</h2>
+      <section className="rounded-2xl border border-[#2C2C2E] bg-[#1E1E1E] p-6 ">
+        <h2 className="text-lg font-medium text-white">Tambah Pengguna Baru</h2>
         <form onSubmit={handleCreateUser} className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
           <div>
-            <label htmlFor="new-username" className="block text-xs font-medium text-slate-700">
+            <label htmlFor="new-username" className="block text-xs font-medium text-white">
               Username
             </label>
             <input
@@ -250,11 +250,11 @@ export function UserManagementClient({
               value={newUsername}
               onChange={(e) => setNewUsername(e.target.value)}
               placeholder="mis. staf_gudang"
-              className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-slate-900 focus:outline-none"
+              className="mt-1 block w-full rounded-lg border border-[#2C2C2E] px-3 py-2 text-sm focus:border-[#00E5FF] focus:outline-none"
             />
           </div>
           <div>
-            <label htmlFor="new-email" className="block text-xs font-medium text-slate-700">
+            <label htmlFor="new-email" className="block text-xs font-medium text-white">
               Email
             </label>
             <input
@@ -264,11 +264,11 @@ export function UserManagementClient({
               value={newEmail}
               onChange={(e) => setNewEmail(e.target.value)}
               placeholder="staf@toko.id"
-              className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-slate-900 focus:outline-none"
+              className="mt-1 block w-full rounded-lg border border-[#2C2C2E] px-3 py-2 text-sm focus:border-[#00E5FF] focus:outline-none"
             />
           </div>
           <div>
-            <label htmlFor="new-password" className="block text-xs font-medium text-slate-700">
+            <label htmlFor="new-password" className="block text-xs font-medium text-white">
               Kata Sandi
             </label>
             <input
@@ -279,18 +279,18 @@ export function UserManagementClient({
               value={newPassword}
               onChange={(e) => setNewPassword(e.target.value)}
               placeholder="Min. 8 karakter"
-              className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-slate-900 focus:outline-none"
+              className="mt-1 block w-full rounded-lg border border-[#2C2C2E] px-3 py-2 text-sm focus:border-[#00E5FF] focus:outline-none"
             />
           </div>
           <div>
-            <label htmlFor="new-role" className="block text-xs font-medium text-slate-700">
+            <label htmlFor="new-role" className="block text-xs font-medium text-white">
               Peran
             </label>
             <select
               id="new-role"
               value={newRole}
               onChange={(e) => setNewRole(e.target.value === "ADMIN" ? "ADMIN" : "STAF")}
-              className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-slate-900 focus:outline-none"
+              className="mt-1 block w-full rounded-lg border border-[#2C2C2E] bg-[#1E1E1E] px-3 py-2 text-sm focus:border-[#00E5FF] focus:outline-none"
             >
               <option value="STAF">Staf</option>
               <option value="ADMIN">Admin</option>
@@ -300,7 +300,7 @@ export function UserManagementClient({
             <button
               type="submit"
               disabled={creating}
-              className="w-full rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-60"
+              className="w-full rounded-lg bg-[#00E5FF] px-4 py-2 text-sm font-medium text-[#121212] hover:bg-[#33ECFF] disabled:opacity-60"
             >
               {creating ? "Menyimpan..." : "Tambah Pengguna"}
             </button>
@@ -308,10 +308,10 @@ export function UserManagementClient({
         </form>
       </section>
 
-      <section className="overflow-hidden rounded-xl border border-[#1f1b16]/10 bg-[#fdfbf7]">
+      <section className="overflow-hidden rounded-2xl border border-[#2C2C2E] bg-[#1E1E1E]">
         <div className="overflow-x-auto">
-          <table className="min-w-full divide-y divide-[#1f1b16]/10 text-sm">
-            <thead className="bg-[#f2eee6]/70 text-left text-xs font-medium text-[#5e554a]">
+          <table className="min-w-full divide-y divide-[#2C2C2E] text-sm">
+            <thead className="bg-[#121212] text-left text-xs font-medium text-[#98989D]">
               <tr>
                 <th className="px-4 py-3">Username</th>
                 <th className="px-4 py-3">Email</th>
@@ -320,13 +320,13 @@ export function UserManagementClient({
                 <th className="px-4 py-3 text-right">Aksi</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-[#2C2C2E]">
               {userList.map((u) => (
-                <tr key={u.id} className={!u.isActive ? "bg-slate-50/60 text-slate-500" : ""}>
-                  <td className="px-4 py-3 font-medium text-slate-900">
+                <tr key={u.id} className={!u.isActive ? "bg-[#252525] text-[#98989D]" : ""}>
+                  <td className="px-4 py-3 font-medium text-white">
                     {u.username}
                     {u.id === currentUserId && (
-                      <span className="ml-2 rounded bg-slate-100 px-1.5 py-0.5 text-xs text-slate-600">
+                      <span className="ml-2 rounded bg-[#252525] px-1.5 py-0.5 text-xs text-[#98989D]">
                         Anda
                       </span>
                     )}
@@ -337,7 +337,7 @@ export function UserManagementClient({
                       className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium ${
                         u.role === "ADMIN"
                           ? "bg-indigo-50 text-indigo-700"
-                          : "bg-slate-100 text-slate-700"
+                          : "bg-[#252525] text-white"
                       }`}
                     >
                       {u.role === "ADMIN" ? "Admin" : "Staf"}
@@ -347,8 +347,8 @@ export function UserManagementClient({
                     <span
                       className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium ${
                         u.isActive
-                          ? "bg-emerald-50 text-emerald-700"
-                          : "bg-red-50 text-red-700"
+                          ? "bg-[#121212] text-[#32D74B]"
+                          : "bg-[#3A1C1C] text-[#FF453A]"
                       }`}
                     >
                       {u.isActive ? "Aktif" : "Nonaktif"}
@@ -358,7 +358,7 @@ export function UserManagementClient({
                     <button
                       type="button"
                       onClick={() => openEditModal(u)}
-                      className="rounded border border-slate-300 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                      className="rounded border border-[#2C2C2E] px-2.5 py-1 text-xs font-medium text-white hover:bg-[#121212]"
                     >
                       Edit
                     </button>
@@ -370,7 +370,7 @@ export function UserManagementClient({
                         setResettingUser(u);
                         setResetPasswordValue("");
                       }}
-                      className="rounded border border-slate-300 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                      className="rounded border border-[#2C2C2E] px-2.5 py-1 text-xs font-medium text-white hover:bg-[#121212]"
                     >
                       Reset Sandi
                     </button>
@@ -379,8 +379,8 @@ export function UserManagementClient({
                       onClick={() => handleToggleActive(u)}
                       className={`rounded border px-2.5 py-1 text-xs font-medium ${
                         u.isActive
-                          ? "border-red-200 text-red-700 hover:bg-red-50"
-                          : "border-emerald-200 text-emerald-700 hover:bg-emerald-50"
+                          ? "border-[#FF453A]/40 text-[#FF453A] hover:bg-[#3A1C1C]"
+                          : "border-[#32D74B]/40 text-[#32D74B] hover:bg-[#121212]"
                       }`}
                     >
                       {u.isActive ? "Nonaktifkan" : "Aktifkan"}
@@ -394,41 +394,41 @@ export function UserManagementClient({
       </section>
 
       {editingUser && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4">
-          <div className="w-full max-w-md rounded-xl bg-white p-6 shadow-lg">
-            <h3 className="text-lg font-semibold text-slate-900">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#00E5FF]/40 p-4">
+          <div className="w-full max-w-md rounded-2xl bg-[#1E1E1E] p-6 shadow-lg">
+            <h3 className="text-lg font-semibold text-white">
               Edit Pengguna: {editingUser.username}
             </h3>
             <form onSubmit={handleSaveEdit} className="mt-4 space-y-4">
               <div>
-                <label className="block text-sm font-medium text-slate-700">Username</label>
+                <label className="block text-sm font-medium text-white">Username</label>
                 <input
                   type="text"
                   required
                   minLength={3}
                   value={editUsername}
                   onChange={(e) => setEditUsername(e.target.value)}
-                  className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                  className="mt-1 block w-full rounded-lg border border-[#2C2C2E] px-3 py-2 text-sm"
                 />
               </div>
               <div>
-                <label className="block text-sm font-medium text-slate-700">Email</label>
+                <label className="block text-sm font-medium text-white">Email</label>
                 <input
                   type="email"
                   required
                   value={editEmail}
                   onChange={(e) => setEditEmail(e.target.value)}
-                  className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                  className="mt-1 block w-full rounded-lg border border-[#2C2C2E] px-3 py-2 text-sm"
                 />
               </div>
               <div>
-                <label className="block text-sm font-medium text-slate-700">Peran</label>
+                <label className="block text-sm font-medium text-white">Peran</label>
                 <select
                   value={editRole}
                   onChange={(e) =>
                     setEditRole(e.target.value === "ADMIN" ? "ADMIN" : "STAF")
                   }
-                  className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+                  className="mt-1 block w-full rounded-lg border border-[#2C2C2E] bg-[#1E1E1E] px-3 py-2 text-sm"
                 >
                   <option value="STAF">Staf</option>
                   <option value="ADMIN">Admin</option>
@@ -438,14 +438,14 @@ export function UserManagementClient({
                 <button
                   type="button"
                   onClick={() => setEditingUser(null)}
-                  className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+                  className="rounded-lg border border-[#2C2C2E] px-4 py-2 text-sm font-medium text-white hover:bg-[#121212]"
                 >
                   Batal
                 </button>
                 <button
                   type="submit"
                   disabled={savingEdit}
-                  className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-60"
+                  className="rounded-lg bg-[#00E5FF] px-4 py-2 text-sm font-medium text-[#121212] hover:bg-[#33ECFF] disabled:opacity-60"
                 >
                   {savingEdit ? "Menyimpan..." : "Simpan"}
                 </button>
@@ -456,14 +456,14 @@ export function UserManagementClient({
       )}
 
       {resettingUser && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4">
-          <div className="w-full max-w-md rounded-xl bg-white p-6 shadow-lg">
-            <h3 className="text-lg font-semibold text-slate-900">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#00E5FF]/40 p-4">
+          <div className="w-full max-w-md rounded-2xl bg-[#1E1E1E] p-6 shadow-lg">
+            <h3 className="text-lg font-semibold text-white">
               Reset Kata Sandi: {resettingUser.username}
             </h3>
             <form onSubmit={handleResetPassword} className="mt-4 space-y-4">
               <div>
-                <label className="block text-sm font-medium text-slate-700">
+                <label className="block text-sm font-medium text-white">
                   Kata Sandi Baru
                 </label>
                 <input
@@ -473,21 +473,21 @@ export function UserManagementClient({
                   value={resetPasswordValue}
                   onChange={(e) => setResetPasswordValue(e.target.value)}
                   placeholder="Minimal 8 karakter"
-                  className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                  className="mt-1 block w-full rounded-lg border border-[#2C2C2E] px-3 py-2 text-sm"
                 />
               </div>
               <div className="flex justify-end gap-2 pt-2">
                 <button
                   type="button"
                   onClick={() => setResettingUser(null)}
-                  className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+                  className="rounded-lg border border-[#2C2C2E] px-4 py-2 text-sm font-medium text-white hover:bg-[#121212]"
                 >
                   Batal
                 </button>
                 <button
                   type="submit"
                   disabled={savingReset}
-                  className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-60"
+                  className="rounded-lg bg-[#00E5FF] px-4 py-2 text-sm font-medium text-[#121212] hover:bg-[#33ECFF] disabled:opacity-60"
                 >
                   {savingReset ? "Menyimpan..." : "Reset Kata Sandi"}
                 </button>

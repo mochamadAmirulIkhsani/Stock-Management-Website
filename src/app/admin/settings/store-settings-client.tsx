@@ -104,8 +104,8 @@ export function StoreSettingsClient({
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-semibold text-slate-900">Pengaturan Toko</h1>
-        <p className="mt-1 text-sm text-slate-600">
+        <h1 className="text-2xl font-semibold text-white">Pengaturan Toko</h1>
+        <p className="mt-1 text-sm text-[#98989D]">
           Kelola identitas toko (nama usaha, logo, serta alamat dan kontak) untuk tampilan aplikasi dan laporan PDF/Excel.
         </p>
       </div>
@@ -113,7 +113,7 @@ export function StoreSettingsClient({
       {error && (
         <div
           role="alert"
-          className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800"
+          className="rounded-lg border border-[#FF453A]/40 bg-[#3A1C1C] px-4 py-3 text-sm text-rose-800"
         >
           {error}
         </div>
@@ -122,7 +122,7 @@ export function StoreSettingsClient({
       {success && (
         <div
           role="status"
-          className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800"
+          className="rounded-lg border border-[#32D74B]/40 bg-[#121212] px-4 py-3 text-sm text-[#32D74B]"
         >
           {success}
         </div>
@@ -130,12 +130,12 @@ export function StoreSettingsClient({
 
       <form
         onSubmit={handleSubmit}
-        className="space-y-5 rounded-xl border border-slate-200 bg-white p-6 shadow-sm"
+        className="space-y-5 rounded-2xl border border-[#2C2C2E] bg-[#1E1E1E] p-6 "
       >
         <div>
           <label
             htmlFor="business-name"
-            className="block text-sm font-medium text-slate-700"
+            className="block text-sm font-medium text-white"
           >
             Nama Usaha
           </label>
@@ -148,14 +148,14 @@ export function StoreSettingsClient({
             maxLength={120}
             value={businessName}
             onChange={(e) => setBusinessName(e.target.value)}
-            className="mt-1 min-h-[44px] w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
+            className="mt-1 min-h-[44px] w-full rounded-lg border border-[#2C2C2E] px-3 py-2 text-sm text-white focus:border-[#00E5FF] focus:outline-none"
           />
         </div>
 
         <div>
           <label
             htmlFor="address-contact"
-            className="block text-sm font-medium text-slate-700"
+            className="block text-sm font-medium text-white"
           >
             Alamat &amp; Kontak
           </label>
@@ -167,27 +167,27 @@ export function StoreSettingsClient({
             value={addressContact}
             onChange={(e) => setAddressContact(e.target.value)}
             placeholder="Contoh: Jl. Merdeka No. 10, Bandung | Telp: 0812-3456-7890"
-            className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
+            className="mt-1 w-full rounded-lg border border-[#2C2C2E] px-3 py-2 text-sm text-white focus:border-[#00E5FF] focus:outline-none"
           />
         </div>
 
         <div className="space-y-2">
           <label
             htmlFor="store-logo"
-            className="block text-sm font-medium text-slate-700"
+            className="block text-sm font-medium text-white"
           >
             Logo Toko (PNG atau JPG — maks. 2 MB)
           </label>
 
           {logoPath && !removeLogo && (
-            <div className="flex items-center gap-4 rounded-lg border border-slate-200 bg-slate-50 p-3">
+            <div className="flex items-center gap-4 rounded-lg border border-[#2C2C2E] bg-[#121212] p-3">
               <img
                 src={logoPath}
                 alt={businessName || "Logo Toko"}
-                className="h-14 w-14 rounded-lg border border-slate-200 bg-white object-contain"
+                className="h-14 w-14 rounded-lg border border-[#2C2C2E] bg-[#1E1E1E] object-contain"
               />
               <div className="flex flex-col gap-1">
-                <span className="text-xs text-slate-600">Logo saat ini</span>
+                <span className="text-xs text-[#98989D]">Logo saat ini</span>
                 <button
                   type="button"
                   onClick={() => {
@@ -225,7 +225,7 @@ export function StoreSettingsClient({
               setLogoFile(file);
               if (file) setRemoveLogo(false);
             }}
-            className="block w-full text-sm text-slate-600 file:mr-4 file:rounded-lg file:border-0 file:bg-slate-100 file:px-3 file:py-2 file:text-sm file:font-medium file:text-slate-700 hover:file:bg-slate-200"
+            className="block w-full text-sm text-[#98989D] file:mr-4 file:rounded-lg file:border-0 file:bg-[#252525] file:px-3 file:py-2 file:text-sm file:font-medium file:text-white hover:file:bg-slate-200"
           />
         </div>
 
@@ -233,18 +233,18 @@ export function StoreSettingsClient({
           <button
             type="submit"
             disabled={submitting}
-            className="min-h-[44px] rounded-lg bg-slate-900 px-5 py-2.5 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
+            className="min-h-[44px] rounded-lg bg-[#00E5FF] px-5 py-2.5 text-sm font-semibold text-[#121212] hover:bg-[#33ECFF] disabled:opacity-50"
           >
             {submitting ? "Menyimpan..." : "Simpan Pengaturan"}
           </button>
         </div>
       </form>
 
-      <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
-        <h2 className="text-lg font-semibold text-slate-900">
+      <section className="rounded-2xl border border-[#2C2C2E] bg-[#1E1E1E] p-6 ">
+        <h2 className="text-lg font-semibold text-white">
           Cadangan Database (Backup)
         </h2>
-        <p className="mt-1 text-sm text-slate-600">
+        <p className="mt-1 text-sm text-[#98989D]">
           Unduh snapshot database PostgreSQL terkompresi (.sql.gz) secara manual
           sebelum melakukan pembaruan aplikasi atau penyimpanan arsip lokal.
         </p>
@@ -253,7 +253,7 @@ export function StoreSettingsClient({
             type="button"
             onClick={handleDownloadBackup}
             disabled={downloadingBackup}
-            className="min-h-[44px] rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-50"
+            className="min-h-[44px] rounded-lg border border-[#2C2C2E] bg-[#1E1E1E] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#121212] disabled:opacity-50"
           >
             {downloadingBackup
               ? "Menyiapkan Backup..."

@@ -11,10 +11,10 @@ import { isSetupComplete } from "@/lib/setup";
 export const dynamic = "force-dynamic";
 
 const MUTASI_DOT_COLOR: Record<string, string> = {
-  MASUK: "bg-[#16a34a]",
-  KELUAR: "bg-[#dc2626]",
-  OPNAME: "bg-[#d97706]",
-  VOID: "bg-[#7b7266]",
+  MASUK: "bg-[#32D74B]",
+  KELUAR: "bg-[#FF453A]",
+  OPNAME: "bg-[#00E5FF]",
+  VOID: "bg-[#98989D]",
 };
 
 export default async function HomePage() {
@@ -41,27 +41,27 @@ export default async function HomePage() {
   const { metrics, lowStockItems, latestMutasi } = dashboard;
 
   return (
-    <div className="min-h-screen bg-[#f7f4ee] md:pl-60">
+    <div className="min-h-screen bg-[#121212] md:pl-60">
       <AppNav businessName={businessName} user={session} activePath="/" />
 
-      <main className="mx-auto max-w-6xl space-y-6 px-4 py-6 pb-24 sm:px-6 md:px-8 md:py-8 md:pb-10">
+      <main className="mx-auto max-w-7xl space-y-6 px-4 py-6 pb-24 sm:px-6 md:px-8 md:py-8 md:pb-10">
         {/* Store Identity & Quick Actions */}
-        <section className="rounded-xl border border-[#1f1b16]/10 bg-[#fdfbf7] p-5 sm:p-6">
+        <section className="rounded-2xl border border-[#2C2C2E] bg-[#1E1E1E] p-5">
           <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex items-center gap-4">
               {settings?.logoPath && (
                 <img
                   src={settings.logoPath}
                   alt={businessName}
-                  className="h-12 w-12 shrink-0 rounded-lg border border-[#1f1b16]/10 bg-white object-contain p-1"
+                  className="h-12 w-12 shrink-0 rounded-lg border border-[#2C2C2E] bg-[#121212] object-contain p-1"
                 />
               )}
               <div>
-                <h1 className="text-xl font-medium tracking-[-0.01em] text-[#1f1b16] sm:text-2xl">
+                <h1 className="text-2xl font-semibold text-white">
                   {businessName}
                 </h1>
                 {settings?.addressContact && (
-                  <p className="mt-1 whitespace-pre-line text-sm text-[#5e554a]">
+                  <p className="mt-1 whitespace-pre-line text-sm text-[#98989D]">
                     {settings.addressContact}
                   </p>
                 )}
@@ -71,92 +71,92 @@ export default async function HomePage() {
             <div className="grid grid-cols-2 gap-3 sm:flex sm:items-center">
               <Link
                 href="/mutasi?type=MASUK"
-                className="flex min-h-[44px] items-center justify-center rounded-lg bg-[#166534] px-4 py-2.5 text-sm font-medium text-white transition-colors duration-150 ease-out hover:bg-[#14532d]"
+                className="flex min-h-[44px] items-center justify-center rounded-lg bg-[#00E5FF] px-4 py-2.5 text-sm font-semibold text-[#121212] transition-colors duration-150 hover:bg-[#33ECFF]"
               >
                 + Barang Masuk
               </Link>
               <Link
                 href="/mutasi?type=KELUAR"
-                className="flex min-h-[44px] items-center justify-center rounded-lg border border-[#1f1b16]/15 bg-[#fdfbf7] px-4 py-2.5 text-sm font-medium text-[#b91c1c] transition-colors duration-150 ease-out hover:bg-[#efe9df]"
+                className="flex min-h-[44px] items-center justify-center rounded-lg border border-[#FF453A]/40 bg-[#3A1C1C] px-4 py-2.5 text-sm font-medium text-[#FF453A] transition-colors duration-150 hover:bg-[#4d2424]"
               >
                 - Barang Keluar
               </Link>
             </div>
           </div>
           {metrics.totalActiveBarang === 0 && latestMutasi.length === 0 && (
-            <div className="mt-4 rounded-lg border border-[#166534]/20 bg-[#166534]/5 px-4 py-2.5 text-sm text-[#166534]">
+            <div className="mt-4 rounded-lg border-l-4 border-[#32D74B] bg-[#121212] px-4 py-3 text-sm text-[#32D74B]">
               Pengaturan awal selesai, sistem siap digunakan
             </div>
           )}
         </section>
 
-        {/* 4 Metric Cards */}
+        {/* 12-Col KPI Row (4 x 3 cols) */}
         <section
           aria-label="Ringkasan metrik stok"
-          className="grid grid-cols-2 gap-4 lg:grid-cols-4"
+          className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-12"
         >
           <div
             data-testid="metric-total-barang"
-            className="rounded-xl border border-[#1f1b16]/10 bg-[#fdfbf7] p-5"
+            className="rounded-2xl border border-[#2C2C2E] bg-[#1E1E1E] p-5 lg:col-span-3"
           >
-            <div className="text-sm text-[#5e554a]">Total Barang Aktif</div>
-            <div className="mt-2 font-mono text-3xl font-medium leading-none tabular-nums text-[#1f1b16]">
+            <div className="text-sm text-[#98989D]">Total Barang Aktif</div>
+            <div className="mt-2 font-mono text-[32px] font-bold leading-none tabular-nums text-[#00E5FF]">
               {metrics.totalActiveBarang}
             </div>
-            <div className="mt-2 text-xs text-[#7b7266]">Item terdaftar aktif</div>
+            <div className="mt-2 text-xs text-[#98989D]">Item terdaftar aktif</div>
           </div>
 
           <div
             data-testid="metric-stok-menipis"
-            className="rounded-xl border border-[#1f1b16]/10 bg-[#fdfbf7] p-5"
+            className="rounded-2xl border border-[#2C2C2E] bg-[#1E1E1E] p-5 lg:col-span-3"
           >
-            <div className="flex items-center gap-2 text-sm text-[#5e554a]">
-              <span className="h-2 w-2 rounded-full bg-[#d97706]" aria-hidden="true" />
+            <div className="flex items-center gap-2 text-sm text-[#98989D]">
+              <span className="h-2 w-2 rounded-full bg-[#FF9F0A]" aria-hidden="true" />
               <span>Stok Menipis</span>
             </div>
-            <div className="mt-2 font-mono text-3xl font-medium leading-none tabular-nums text-[#1f1b16]">
+            <div className="mt-2 font-mono text-[32px] font-bold leading-none tabular-nums text-white">
               {metrics.lowStockCount}
             </div>
-            <div className="mt-2 text-xs text-[#7b7266]">
+            <div className="mt-2 text-xs text-[#98989D]">
               Di bawah batas minimum
             </div>
           </div>
 
           <div
             data-testid="metric-stok-habis"
-            className="rounded-xl border border-[#1f1b16]/10 bg-[#fdfbf7] p-5"
+            className="rounded-2xl border border-[#2C2C2E] bg-[#1E1E1E] p-5 lg:col-span-3"
           >
-            <div className="flex items-center gap-2 text-sm text-[#5e554a]">
-              <span className="h-2 w-2 rounded-full bg-[#dc2626]" aria-hidden="true" />
+            <div className="flex items-center gap-2 text-sm text-[#98989D]">
+              <span className="h-2 w-2 rounded-full bg-[#FF453A]" aria-hidden="true" />
               <span>Stok Habis</span>
             </div>
-            <div className="mt-2 font-mono text-3xl font-medium leading-none tabular-nums text-[#b91c1c]">
+            <div className="mt-2 font-mono text-[32px] font-bold leading-none tabular-nums text-[#FF453A]">
               {metrics.outOfStockCount}
             </div>
-            <div className="mt-2 text-xs text-[#7b7266]">Perlu restok</div>
+            <div className="mt-2 text-xs text-[#98989D]">Perlu restok</div>
           </div>
 
           <div
             data-testid="metric-mutasi-hari-ini"
-            className="rounded-xl border border-[#1f1b16]/10 bg-[#fdfbf7] p-5"
+            className="rounded-2xl border border-[#2C2C2E] bg-[#1E1E1E] p-5 lg:col-span-3"
           >
-            <div className="text-sm text-[#5e554a]">Mutasi Hari Ini</div>
-            <div className="mt-3 space-y-1.5 text-sm">
+            <div className="text-sm text-[#98989D]">Mutasi Hari Ini</div>
+            <div className="mt-3 space-y-2 text-sm">
               <div className="flex items-center justify-between gap-2">
-                <span className="flex items-center gap-1.5 text-[#5e554a]">
-                  <span className="h-2 w-2 rounded-full bg-[#16a34a]" aria-hidden="true" />
+                <span className="flex items-center gap-2 text-[#32D74B]">
+                  <span className="h-2 w-2 rounded-full bg-[#32D74B]" aria-hidden="true" />
                   <span>Masuk</span>
                 </span>
-                <span className="font-mono font-medium tabular-nums text-[#1f1b16]">
+                <span className="font-mono font-bold tabular-nums text-white">
                   {metrics.todayMasukCount}x ({metrics.todayMasukTotal})
                 </span>
               </div>
               <div className="flex items-center justify-between gap-2">
-                <span className="flex items-center gap-1.5 text-[#5e554a]">
-                  <span className="h-2 w-2 rounded-full bg-[#dc2626]" aria-hidden="true" />
+                <span className="flex items-center gap-2 text-[#FF453A]">
+                  <span className="h-2 w-2 rounded-full bg-[#FF453A]" aria-hidden="true" />
                   <span>Keluar</span>
                 </span>
-                <span className="font-mono font-medium tabular-nums text-[#1f1b16]">
+                <span className="font-mono font-bold tabular-nums text-white">
                   {metrics.todayKeluarCount}x ({metrics.todayKeluarTotal})
                 </span>
               </div>
@@ -164,110 +164,55 @@ export default async function HomePage() {
           </div>
         </section>
 
-        {/* Priority Lists (Asymmetric 5 / 7 split) */}
+        {/* 12-Col Layout: 8 cols Latest Mutasi + 4 cols Alert Panel */}
         <section className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-          {/* Low / Out-of-Stock Barang */}
-          <div className="rounded-xl border border-[#1f1b16]/10 bg-[#fdfbf7] lg:col-span-5">
-            <div className="flex items-center justify-between border-b border-[#1f1b16]/10 px-5 py-4">
-              <h2 className="text-base font-medium text-[#1f1b16]">
-                Barang Stok Menipis &amp; Habis
-              </h2>
-              <Link
-                href="/barang"
-                className="text-xs font-medium text-[#5e554a] transition-colors duration-150 hover:text-[#1f1b16]"
-              >
-                Lihat Semua
-              </Link>
-            </div>
-
-            {lowStockItems.length === 0 ? (
-              <div className="p-6 text-center text-sm text-[#7b7266]">
-                Semua stok barang dalam kondisi aman
-              </div>
-            ) : (
-              <ul className="divide-y divide-[#1f1b16]/8">
-                {lowStockItems.map((item) => (
-                  <li
-                    key={item.id}
-                    className="flex items-center justify-between gap-3 px-5 py-3.5"
-                  >
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2">
-                        <span
-                          className={`h-2 w-2 shrink-0 rounded-full ${
-                            item.status === "HABIS" ? "bg-[#dc2626]" : "bg-[#d97706]"
-                          }`}
-                          aria-hidden="true"
-                        />
-                        <span className="truncate text-sm font-medium text-[#1f1b16]">
-                          {item.namaBarang}
-                        </span>
-                      </div>
-                      <div className="mt-1 flex flex-wrap items-center gap-x-2 text-xs text-[#7b7266]">
-                        <span className="font-mono">{item.kodeSku}</span>
-                        <span>·</span>
-                        <span className="font-mono tabular-nums text-[#5e554a]">
-                          {item.sisaStok} {item.satuanName}
-                        </span>
-                        <span>(Min {item.stokMinimum})</span>
-                      </div>
-                    </div>
-                    <Link
-                      href={`/mutasi?type=MASUK&barangId=${item.id}`}
-                      className="shrink-0 rounded-lg border border-[#1f1b16]/12 bg-[#efe9df]/60 px-3 py-1.5 text-xs font-medium text-[#166534] transition-colors duration-150 hover:bg-[#efe9df]"
-                    >
-                      + Masuk
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-
-          {/* 10 Latest Mutasi Stok */}
-          <div className="rounded-xl border border-[#1f1b16]/10 bg-[#fdfbf7] lg:col-span-7">
-            <div className="flex items-center justify-between border-b border-[#1f1b16]/10 px-5 py-4">
-              <h2 className="text-base font-medium text-[#1f1b16]">
+          {/* 10 Latest Mutasi Stok (8 cols) */}
+          <div className="rounded-2xl border border-[#2C2C2E] bg-[#1E1E1E] lg:col-span-8">
+            <div className="flex items-center justify-between border-b border-[#2C2C2E] p-5">
+              <h2 className="text-base font-semibold text-white">
                 10 Mutasi Stok Terbaru
               </h2>
               <Link
                 href="/mutasi"
-                className="text-xs font-medium text-[#5e554a] transition-colors duration-150 hover:text-[#1f1b16]"
+                className="text-xs font-medium text-[#00E5FF] transition-colors duration-150 hover:underline"
               >
                 Lihat Semua
               </Link>
             </div>
 
             {latestMutasi.length === 0 ? (
-              <div className="p-6 text-center text-sm text-[#7b7266]">
+              <div className="p-6 text-center text-sm text-[#98989D]">
                 Belum ada mutasi stok yang tercatat
               </div>
             ) : (
-              <ul className="divide-y divide-[#1f1b16]/8">
+              <ul className="divide-y divide-[#2C2C2E]">
                 {latestMutasi.map((row) => (
-                  <li key={row.id} className="px-5 py-3.5">
+                  <li
+                    key={row.id}
+                    className="px-5 py-3.5 transition-colors duration-150 hover:bg-[#252525]"
+                  >
                     <div className="flex items-center justify-between gap-3">
                       <div className="flex min-w-0 items-center gap-2.5">
                         <span
                           className={`h-2 w-2 shrink-0 rounded-full ${
-                            MUTASI_DOT_COLOR[row.type] ?? "bg-[#7b7266]"
+                            MUTASI_DOT_COLOR[row.type] ?? "bg-[#98989D]"
                           }`}
                           aria-hidden="true"
                         />
-                        <span className="w-16 shrink-0 font-mono text-xs text-[#5e554a]">
+                        <span className="w-16 shrink-0 font-mono text-xs text-[#98989D]">
                           {row.type}
                         </span>
-                        <span className="truncate text-sm font-medium text-[#1f1b16]">
+                        <span className="truncate text-sm font-medium text-white">
                           {row.namaBarang}
                         </span>
                       </div>
                       <span
-                        className={`shrink-0 font-mono text-xs font-medium tabular-nums ${
+                        className={`shrink-0 font-mono text-xs font-bold tabular-nums ${
                           Number(row.quantityDelta) > 0
-                            ? "text-[#166534]"
+                            ? "text-[#32D74B]"
                             : Number(row.quantityDelta) < 0
-                              ? "text-[#b91c1c]"
-                              : "text-[#1f1b16]"
+                              ? "text-[#FF453A]"
+                              : "text-[#00E5FF]"
                         }`}
                       >
                         {Number(row.quantityDelta) > 0
@@ -276,7 +221,7 @@ export default async function HomePage() {
                         {row.satuanName}
                       </span>
                     </div>
-                    <div className="mt-1 flex flex-wrap items-center justify-between gap-2 pl-[18px] text-xs text-[#7b7266]">
+                    <div className="mt-1 flex flex-wrap items-center justify-between gap-2 pl-[18px] text-xs text-[#98989D]">
                       <span className="font-mono tabular-nums">
                         {row.kodeSku} · Sisa {row.resultingBalance} {row.satuanName} ·{" "}
                         {row.dibuatOlehUsername}
@@ -288,6 +233,66 @@ export default async function HomePage() {
                   </li>
                 ))}
               </ul>
+            )}
+          </div>
+
+          {/* Alert Panel: Low / Out-of-Stock Barang (4 cols) */}
+          <div className="rounded-2xl border border-[#2C2C2E] bg-[#1E1E1E] lg:col-span-4">
+            <div className="flex items-center justify-between border-b border-[#2C2C2E] p-5">
+              <h2 className="text-base font-semibold text-white">
+                Barang Stok Menipis &amp; Habis
+              </h2>
+              <Link
+                href="/barang"
+                className="text-xs font-medium text-[#00E5FF] transition-colors duration-150 hover:underline"
+              >
+                Lihat Semua
+              </Link>
+            </div>
+
+            {lowStockItems.length === 0 ? (
+              <div className="p-6 text-center text-sm text-[#98989D]">
+                Semua stok barang dalam kondisi aman
+              </div>
+            ) : (
+              <div className="space-y-3 p-5">
+                {lowStockItems.map((item) => (
+                  <div
+                    key={item.id}
+                    className={`flex items-center justify-between gap-3 rounded-lg border-l-4 p-3 ${
+                      item.status === "HABIS"
+                        ? "border-[#FF453A] bg-[#3A1C1C]"
+                        : "border-[#FF9F0A] bg-[#252525]"
+                    }`}
+                  >
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <span
+                          className={`truncate text-sm font-medium ${
+                            item.status === "HABIS" ? "text-[#FF453A]" : "text-white"
+                          }`}
+                        >
+                          {item.namaBarang}
+                        </span>
+                      </div>
+                      <div className="mt-1 flex flex-wrap items-center gap-x-2 text-xs text-[#98989D]">
+                        <span className="font-mono">{item.kodeSku}</span>
+                        <span>·</span>
+                        <span className="font-mono font-bold tabular-nums text-white">
+                          {item.sisaStok} {item.satuanName}
+                        </span>
+                        <span>(Min {item.stokMinimum})</span>
+                      </div>
+                    </div>
+                    <Link
+                      href={`/mutasi?type=MASUK&barangId=${item.id}`}
+                      className="shrink-0 rounded-lg bg-[#00E5FF] px-3 py-1.5 text-xs font-semibold text-[#121212] transition-colors duration-150 hover:bg-[#33ECFF]"
+                    >
+                      + Masuk
+                    </Link>
+                  </div>
+                ))}
+              </div>
             )}
           </div>
         </section>

@@ -27,7 +27,7 @@ interface BarangClientProps {
 
 function getStockBadge(item: BarangItem): { label: string; className: string } {
   if (item.isArchived) {
-    return { label: "Diarsipkan", className: "bg-slate-100 text-slate-700" };
+    return { label: "Diarsipkan", className: "bg-[#252525] text-white" };
   }
   const sisa = Number(item.sisaStok);
   const min = Number(item.stokMinimum);
@@ -37,7 +37,7 @@ function getStockBadge(item: BarangItem): { label: string; className: string } {
   if (sisa <= min) {
     return { label: "Stok Menipis", className: "bg-amber-100 text-amber-800" };
   }
-  return { label: "Aman", className: "bg-emerald-100 text-emerald-800" };
+  return { label: "Aman", className: "bg-emerald-100 text-[#32D74B]" };
 }
 
 export function BarangClient({ isAdmin }: BarangClientProps) {
@@ -219,8 +219,8 @@ export function BarangClient({ isAdmin }: BarangClientProps) {
     <div className="space-y-6">
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div>
-          <h1 className="text-2xl font-semibold text-slate-900">Master Barang</h1>
-          <p className="mt-1 text-sm text-slate-600">
+          <h1 className="text-2xl font-semibold text-white">Master Barang</h1>
+          <p className="mt-1 text-sm text-[#98989D]">
             Daftar barang beserta kode SKU, kategori, satuan, dan sisa stok terkini.
           </p>
         </div>
@@ -239,7 +239,7 @@ export function BarangClient({ isAdmin }: BarangClientProps) {
                   key={fmt}
                   href={`/api/reports/sisa-stok?${params.toString()}`}
                   download
-                  className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                  className="rounded-lg border border-[#2C2C2E] bg-[#1E1E1E] px-3 py-2 text-xs font-medium text-white hover:bg-[#121212]"
                 >
                   Ekspor {fmt.toUpperCase()}
                 </a>
@@ -248,7 +248,7 @@ export function BarangClient({ isAdmin }: BarangClientProps) {
             <button
               type="button"
               onClick={openCreateModal}
-              className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800"
+              className="rounded-lg bg-[#00E5FF] px-4 py-2 text-sm font-medium text-[#121212] hover:bg-[#33ECFF]"
             >
               + Tambah Barang
             </button>
@@ -259,14 +259,14 @@ export function BarangClient({ isAdmin }: BarangClientProps) {
       {error && (
         <div
           role="alert"
-          className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800"
+          className="rounded-lg border border-[#FF453A]/40 bg-[#3A1C1C] px-4 py-3 text-sm text-rose-800"
         >
           {error}
         </div>
       )}
 
       {/* Search & Filters */}
-      <div className="grid grid-cols-1 gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-1 gap-3 rounded-2xl border border-[#2C2C2E] bg-[#1E1E1E] p-4  sm:grid-cols-2 lg:grid-cols-4">
         <div className="flex gap-2">
           <input
             type="search"
@@ -284,13 +284,13 @@ export function BarangClient({ isAdmin }: BarangClientProps) {
             }}
             placeholder="Cari SKU atau nama barang"
             aria-label="Cari kode SKU atau nama barang"
-            className="min-h-[42px] flex-1 rounded-lg border border-[#1f1b16]/15 bg-white px-3 py-2 text-sm text-[#1f1b16] focus:border-[#166534] focus:outline-none"
+            className="min-h-[42px] flex-1 rounded-lg border border-[#2C2C2E] bg-[#1E1E1E] px-3 py-2 text-sm text-white focus:border-[#00E5FF] focus:outline-none"
           />
           <button
             type="button"
             onClick={() => setScannerOpen(true)}
             aria-label="Scan barcode SKU dengan kamera"
-            className="min-h-[42px] shrink-0 rounded-lg bg-[#1f1b16] px-3.5 py-2 text-xs font-medium text-[#fdfbf7] transition-colors duration-150 hover:bg-[#332d25]"
+            className="min-h-[42px] shrink-0 rounded-lg bg-[#00E5FF] text-[#121212] px-3.5 py-2 text-xs font-medium text-[#121212] transition-colors duration-150 hover:bg-[#33ECFF]"
           >
             Scan
           </button>
@@ -303,7 +303,7 @@ export function BarangClient({ isAdmin }: BarangClientProps) {
             setPage(1);
           }}
           aria-label="Filter kategori"
-          className="rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
+          className="rounded-lg border border-[#2C2C2E] px-3 py-2 text-sm text-white focus:border-[#00E5FF] focus:outline-none"
         >
           <option value="">Semua Kategori</option>
           <option value="none">Tanpa Kategori</option>
@@ -321,7 +321,7 @@ export function BarangClient({ isAdmin }: BarangClientProps) {
             setPage(1);
           }}
           aria-label="Filter status stok"
-          className="rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
+          className="rounded-lg border border-[#2C2C2E] px-3 py-2 text-sm text-white focus:border-[#00E5FF] focus:outline-none"
         >
           <option value="semua">Semua Status Stok</option>
           <option value="aman">Aman</option>
@@ -336,7 +336,7 @@ export function BarangClient({ isAdmin }: BarangClientProps) {
             setPage(1);
           }}
           aria-label="Filter arsip"
-          className="rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
+          className="rounded-lg border border-[#2C2C2E] px-3 py-2 text-sm text-white focus:border-[#00E5FF] focus:outline-none"
         >
           <option value="false">Barang Aktif</option>
           <option value="true">Barang Diarsipkan</option>
@@ -345,17 +345,17 @@ export function BarangClient({ isAdmin }: BarangClientProps) {
       </div>
 
       {/* Table */}
-      <div className="overflow-hidden rounded-xl border border-[#1f1b16]/10 bg-[#fdfbf7]">
+      <div className="overflow-hidden rounded-2xl border border-[#2C2C2E] bg-[#1E1E1E]">
         {loading ? (
-          <div className="p-8 text-center text-sm text-[#7b7266]">Memuat data barang</div>
+          <div className="p-8 text-center text-sm text-[#98989D]">Memuat data barang</div>
         ) : items.length === 0 ? (
-          <div className="p-8 text-center text-sm text-[#7b7266]">
+          <div className="p-8 text-center text-sm text-[#98989D]">
             Tidak ada barang yang sesuai dengan filter saat ini.
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="min-w-full divide-y divide-[#1f1b16]/10 text-sm">
-              <thead className="bg-[#f2eee6]/70 text-left text-xs font-medium text-[#5e554a]">
+            <table className="min-w-full divide-y divide-[#2C2C2E] text-sm">
+              <thead className="bg-[#121212] text-left text-xs font-medium text-[#98989D]">
                 <tr>
                   <th className="px-4 py-3">Kode SKU</th>
                   <th className="px-4 py-3">Nama Barang</th>
@@ -366,34 +366,34 @@ export function BarangClient({ isAdmin }: BarangClientProps) {
                   {isAdmin && <th className="px-4 py-3 text-right">Aksi</th>}
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#1f1b16]/8">
+              <tbody className="divide-y divide-[#2C2C2E]">
                 {items.map((item) => {
                   const badge = getStockBadge(item);
                   const dotColor =
                     badge.label === "Habis"
-                      ? "bg-[#dc2626]"
+                      ? "bg-[#FF453A]"
                       : badge.label === "Stok Menipis"
-                        ? "bg-[#d97706]"
+                        ? "bg-[#FF9F0A]"
                         : badge.label === "Diarsipkan"
                           ? "bg-[#7b7266]"
-                          : "bg-[#16a34a]";
+                          : "bg-[#32D74B]";
                   return (
-                    <tr key={item.id} className="transition-colors duration-150 hover:bg-[#efe9df]/45">
-                      <td className="whitespace-nowrap px-4 py-3 font-mono text-xs text-[#5e554a]">
+                    <tr key={item.id} className="transition-colors duration-150 hover:bg-[#252525]">
+                      <td className="whitespace-nowrap px-4 py-3 font-mono text-xs text-[#98989D]">
                         {item.kodeSku}
                       </td>
-                      <td className="px-4 py-3 font-medium text-[#1f1b16]">{item.namaBarang}</td>
-                      <td className="px-4 py-3 text-[#5e554a]">
-                        {item.kategoriName ?? <span className="text-[#7b7266]">-</span>}
+                      <td className="px-4 py-3 font-medium text-white">{item.namaBarang}</td>
+                      <td className="px-4 py-3 text-[#98989D]">
+                        {item.kategoriName ?? <span className="text-[#98989D]">-</span>}
                       </td>
-                      <td className="whitespace-nowrap px-4 py-3 text-right font-mono font-medium tabular-nums text-[#1f1b16]">
+                      <td className="whitespace-nowrap px-4 py-3 text-right font-mono font-medium tabular-nums text-white">
                         {item.sisaStok} {item.satuanName}
                       </td>
-                      <td className="whitespace-nowrap px-4 py-3 text-right font-mono tabular-nums text-[#5e554a]">
+                      <td className="whitespace-nowrap px-4 py-3 text-right font-mono tabular-nums text-[#98989D]">
                         {item.stokMinimum} {item.satuanName}
                       </td>
                       <td className="whitespace-nowrap px-4 py-3">
-                        <span className="inline-flex items-center gap-2 text-xs font-medium text-[#5e554a]">
+                        <span className="inline-flex items-center gap-2 text-xs font-medium text-[#98989D]">
                           <span className={`h-2 w-2 rounded-full ${dotColor}`} aria-hidden="true" />
                           <span>{badge.label}</span>
                         </span>
@@ -404,7 +404,7 @@ export function BarangClient({ isAdmin }: BarangClientProps) {
                             <button
                               type="button"
                               onClick={() => openEditModal(item)}
-                              className="rounded border border-slate-300 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                              className="rounded border border-[#2C2C2E] px-2.5 py-1 text-xs font-medium text-white hover:bg-[#121212]"
                             >
                               Ubah
                             </button>
@@ -412,7 +412,7 @@ export function BarangClient({ isAdmin }: BarangClientProps) {
                               type="button"
                               disabled={submitting}
                               onClick={() => handleToggleArchive(item)}
-                              className="rounded border border-slate-300 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                              className="rounded border border-[#2C2C2E] px-2.5 py-1 text-xs font-medium text-white hover:bg-[#121212] disabled:opacity-50"
                             >
                               {item.isArchived ? "Aktifkan" : "Arsipkan"}
                             </button>
@@ -420,7 +420,7 @@ export function BarangClient({ isAdmin }: BarangClientProps) {
                               type="button"
                               disabled={submitting}
                               onClick={() => handleDelete(item)}
-                              className="rounded border border-rose-200 px-2.5 py-1 text-xs font-medium text-rose-700 hover:bg-rose-50 disabled:opacity-50"
+                              className="rounded border border-[#FF453A]/40 px-2.5 py-1 text-xs font-medium text-[#FF453A] hover:bg-[#3A1C1C] disabled:opacity-50"
                             >
                               Hapus
                             </button>
@@ -436,7 +436,7 @@ export function BarangClient({ isAdmin }: BarangClientProps) {
         )}
 
         {/* Pagination */}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 bg-slate-50 px-4 py-3 text-xs text-slate-600">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#2C2C2E] bg-[#121212] px-4 py-3 text-xs text-[#98989D]">
           <span>
             Total {total} barang — Halaman {page} dari {totalPages}
           </span>
@@ -445,7 +445,7 @@ export function BarangClient({ isAdmin }: BarangClientProps) {
               type="button"
               disabled={page <= 1}
               onClick={() => setPage((p) => Math.max(1, p - 1))}
-              className="rounded border border-slate-300 bg-white px-3 py-1 font-medium text-slate-700 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-50"
+              className="rounded border border-[#2C2C2E] bg-[#1E1E1E] px-3 py-1 font-medium text-white hover:bg-[#252525] disabled:cursor-not-allowed disabled:opacity-50"
             >
               Sebelumnya
             </button>
@@ -453,7 +453,7 @@ export function BarangClient({ isAdmin }: BarangClientProps) {
               type="button"
               disabled={page >= totalPages}
               onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-              className="rounded border border-slate-300 bg-white px-3 py-1 font-medium text-slate-700 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-50"
+              className="rounded border border-[#2C2C2E] bg-[#1E1E1E] px-3 py-1 font-medium text-white hover:bg-[#252525] disabled:cursor-not-allowed disabled:opacity-50"
             >
               Berikutnya
             </button>
@@ -463,19 +463,19 @@ export function BarangClient({ isAdmin }: BarangClientProps) {
 
       {/* Create / Edit Modal */}
       {modalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
-          <div className="w-full max-w-lg rounded-xl border border-slate-200 bg-white p-6 shadow-xl">
-            <h2 className="text-lg font-semibold text-slate-900">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#00E5FF]/50 p-4">
+          <div className="w-full max-w-lg rounded-2xl border border-[#2C2C2E] bg-[#1E1E1E] p-6 shadow-xl">
+            <h2 className="text-lg font-semibold text-white">
               {editingItem ? "Ubah Metadata Barang" : "Tambah Barang Baru"}
             </h2>
-            <p className="mt-1 text-xs text-slate-500">
+            <p className="mt-1 text-xs text-[#98989D]">
               Sisa Stok tidak dapat diubah langsung di sini dan hanya berubah melalui Mutasi Stok.
             </p>
 
             {formError && (
               <div
                 role="alert"
-                className="mt-4 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800"
+                className="mt-4 rounded-lg border border-[#FF453A]/40 bg-[#3A1C1C] px-3 py-2 text-xs text-rose-800"
               >
                 {formError}
               </div>
@@ -483,34 +483,34 @@ export function BarangClient({ isAdmin }: BarangClientProps) {
 
             <form onSubmit={handleSave} className="mt-4 space-y-4">
               <div>
-                <label className="block text-xs font-medium text-slate-700">Kode SKU *</label>
+                <label className="block text-xs font-medium text-white">Kode SKU *</label>
                 <input
                   type="text"
                   value={kodeSku}
                   onChange={(e) => setKodeSku(e.target.value)}
                   required
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
+                  className="mt-1 w-full rounded-lg border border-[#2C2C2E] px-3 py-2 text-sm text-white focus:border-[#00E5FF] focus:outline-none"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-slate-700">Nama Barang *</label>
+                <label className="block text-xs font-medium text-white">Nama Barang *</label>
                 <input
                   type="text"
                   value={namaBarang}
                   onChange={(e) => setNamaBarang(e.target.value)}
                   required
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
+                  className="mt-1 w-full rounded-lg border border-[#2C2C2E] px-3 py-2 text-sm text-white focus:border-[#00E5FF] focus:outline-none"
                 />
               </div>
 
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div>
-                  <label className="block text-xs font-medium text-slate-700">Kategori</label>
+                  <label className="block text-xs font-medium text-white">Kategori</label>
                   <select
                     value={kategoriId}
                     onChange={(e) => setKategoriId(e.target.value)}
-                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
+                    className="mt-1 w-full rounded-lg border border-[#2C2C2E] px-3 py-2 text-sm text-white focus:border-[#00E5FF] focus:outline-none"
                   >
                     <option value="">Tanpa Kategori</option>
                     {kategoriList.map((k) => (
@@ -522,12 +522,12 @@ export function BarangClient({ isAdmin }: BarangClientProps) {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium text-slate-700">Satuan *</label>
+                  <label className="block text-xs font-medium text-white">Satuan *</label>
                   <select
                     value={satuanId}
                     onChange={(e) => setSatuanId(e.target.value)}
                     required
-                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
+                    className="mt-1 w-full rounded-lg border border-[#2C2C2E] px-3 py-2 text-sm text-white focus:border-[#00E5FF] focus:outline-none"
                   >
                     <option value="" disabled>
                       Pilih satuan
@@ -543,25 +543,25 @@ export function BarangClient({ isAdmin }: BarangClientProps) {
 
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div>
-                  <label className="block text-xs font-medium text-slate-700">Stok Minimum</label>
+                  <label className="block text-xs font-medium text-white">Stok Minimum</label>
                   <input
                     type="number"
                     min="0"
                     step="0.01"
                     value={stokMinimum}
                     onChange={(e) => setStokMinimum(e.target.value)}
-                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
+                    className="mt-1 w-full rounded-lg border border-[#2C2C2E] px-3 py-2 text-sm text-white focus:border-[#00E5FF] focus:outline-none"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium text-slate-700">Sisa Stok</label>
+                  <label className="block text-xs font-medium text-white">Sisa Stok</label>
                   <input
                     type="text"
                     value={editingItem ? editingItem.sisaStok : "0.00"}
                     disabled
                     readOnly
-                    className="mt-1 w-full rounded-lg border border-slate-200 bg-slate-100 px-3 py-2 text-sm text-slate-500"
+                    className="mt-1 w-full rounded-lg border border-[#2C2C2E] bg-[#252525] px-3 py-2 text-sm text-[#98989D]"
                   />
                 </div>
               </div>
@@ -570,14 +570,14 @@ export function BarangClient({ isAdmin }: BarangClientProps) {
                 <button
                   type="button"
                   onClick={() => setModalOpen(false)}
-                  className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+                  className="rounded-lg border border-[#2C2C2E] px-4 py-2 text-sm font-medium text-white hover:bg-[#121212]"
                 >
                   Batal
                 </button>
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-60"
+                  className="rounded-lg bg-[#00E5FF] px-4 py-2 text-sm font-medium text-[#121212] hover:bg-[#33ECFF] disabled:opacity-60"
                 >
                   {submitting ? "Menyimpan..." : "Simpan"}
                 </button>

@@ -306,13 +306,13 @@ export function MutasiClient({
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-xl font-semibold text-slate-900">Mutasi Stok</h1>
-        <p className="mt-1 text-sm text-slate-600">
+        <h1 className="text-xl font-semibold text-white">Mutasi Stok</h1>
+        <p className="mt-1 text-sm text-[#98989D]">
           Catat setiap pergerakan barang masuk, barang keluar, stok opname, dan pantau riwayat mutasi.
         </p>
       </div>
 
-      <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+      <section className="rounded-2xl border border-[#2C2C2E] bg-[#1E1E1E] p-5  sm:p-6">
         <div
           className={`grid gap-3 ${isAdmin ? "grid-cols-3" : "grid-cols-2"}`}
           role="tablist"
@@ -329,8 +329,8 @@ export function MutasiClient({
             }}
             className={`min-h-[48px] rounded-lg px-4 py-3 text-sm font-semibold transition-colors ${
               type === "MASUK"
-                ? "bg-emerald-600 text-white shadow-sm"
-                : "border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100"
+                ? "bg-[#00E5FF] text-[#121212] "
+                : "border border-[#2C2C2E] bg-[#121212] text-white hover:bg-[#252525]"
             }`}
           >
             + Barang Masuk
@@ -346,8 +346,8 @@ export function MutasiClient({
             }}
             className={`min-h-[48px] rounded-lg px-4 py-3 text-sm font-semibold transition-colors ${
               type === "KELUAR"
-                ? "bg-rose-600 text-white shadow-sm"
-                : "border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100"
+                ? "bg-rose-600 text-white "
+                : "border border-[#2C2C2E] bg-[#121212] text-white hover:bg-[#252525]"
             }`}
           >
             - Barang Keluar
@@ -364,8 +364,8 @@ export function MutasiClient({
               }}
               className={`min-h-[48px] rounded-lg px-4 py-3 text-sm font-semibold transition-colors ${
                 type === "OPNAME"
-                  ? "bg-amber-600 text-white shadow-sm"
-                  : "border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100"
+                  ? "bg-amber-600 text-white "
+                  : "border border-[#2C2C2E] bg-[#121212] text-white hover:bg-[#252525]"
               }`}
             >
               Stok Opname
@@ -377,7 +377,7 @@ export function MutasiClient({
           {error && (
             <div
               role="alert"
-              className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800"
+              className="rounded-lg border border-[#FF453A]/40 bg-[#3A1C1C] px-4 py-3 text-sm text-rose-800"
             >
               {error}
             </div>
@@ -386,14 +386,14 @@ export function MutasiClient({
           {successMessage && (
             <div
               role="status"
-              className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800"
+              className="rounded-lg border border-[#32D74B]/40 bg-[#121212] px-4 py-3 text-sm text-[#32D74B]"
             >
               {successMessage}
             </div>
           )}
 
           <div>
-            <label htmlFor="mutasi-sku" className="block text-sm font-medium text-slate-700">
+            <label htmlFor="mutasi-sku" className="block text-sm font-medium text-white">
               Scan / Input Kode SKU
             </label>
             <div className="mt-1.5 flex flex-col gap-2 sm:flex-row">
@@ -409,20 +409,20 @@ export function MutasiClient({
                   }
                 }}
                 placeholder="Scan barcode (USB/Bluetooth) atau ketik kode SKU + Enter"
-                className="min-h-[44px] flex-1 rounded-lg border border-slate-300 px-3 py-2 text-base text-slate-900 focus:border-slate-500 focus:outline-none sm:text-sm"
+                className="min-h-[44px] flex-1 rounded-lg border border-[#2C2C2E] px-3 py-2 text-base text-white focus:border-slate-500 focus:outline-none sm:text-sm"
               />
               <div className="grid grid-cols-2 gap-2 sm:flex">
                 <button
                   type="button"
                   onClick={() => void resolveSku(skuInput)}
-                  className="min-h-[44px] rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+                  className="min-h-[44px] rounded-lg border border-[#2C2C2E] bg-[#1E1E1E] px-4 py-2 text-sm font-medium text-white hover:bg-[#121212]"
                 >
                   Cari SKU
                 </button>
                 <button
                   type="button"
                   onClick={() => setScannerOpen(true)}
-                  className="min-h-[44px] rounded-lg border border-slate-900 bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800"
+                  className="min-h-[44px] rounded-lg border border-slate-900 bg-[#00E5FF] px-4 py-2 text-sm font-medium text-[#121212] hover:bg-[#33ECFF]"
                 >
                   Scan Kamera
                 </button>
@@ -431,7 +431,7 @@ export function MutasiClient({
           </div>
 
           <div>
-            <label htmlFor="mutasi-barang" className="block text-sm font-medium text-slate-700">
+            <label htmlFor="mutasi-barang" className="block text-sm font-medium text-white">
               Barang
             </label>
             <select
@@ -439,7 +439,7 @@ export function MutasiClient({
               value={barangId}
               onChange={(e) => setBarangId(e.target.value)}
               disabled={loading || barangList.length === 0}
-              className="mt-1.5 min-h-[44px] w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-slate-500 focus:outline-none"
+              className="mt-1.5 min-h-[44px] w-full rounded-lg border border-[#2C2C2E] bg-[#1E1E1E] px-3 py-2 text-sm text-white focus:border-slate-500 focus:outline-none"
             >
               {barangList.length === 0 ? (
                 <option value="">Belum ada barang aktif</option>
@@ -454,7 +454,7 @@ export function MutasiClient({
           </div>
 
           <div>
-            <label htmlFor="mutasi-jumlah" className="block text-sm font-medium text-slate-700">
+            <label htmlFor="mutasi-jumlah" className="block text-sm font-medium text-white">
               {type === "OPNAME" ? "Stok Fisik Aktual" : "Jumlah"}{" "}
               {selectedBarang ? `(${selectedBarang.satuanName})` : ""}
             </label>
@@ -471,12 +471,12 @@ export function MutasiClient({
                   : "Contoh: 10 atau 2.50"
               }
               required
-              className="mt-1.5 min-h-[44px] w-full rounded-lg border border-slate-300 px-3 py-2 text-base text-slate-900 focus:border-slate-500 focus:outline-none"
+              className="mt-1.5 min-h-[44px] w-full rounded-lg border border-[#2C2C2E] px-3 py-2 text-base text-white focus:border-slate-500 focus:outline-none"
             />
             {selectedBarang && (
-              <p className="mt-1 text-xs text-slate-500">
+              <p className="mt-1 text-xs text-[#98989D]">
                 Sisa stok saat ini:{" "}
-                <span className="font-medium text-slate-700">
+                <span className="font-medium text-white">
                   {selectedBarang.sisaStok} {selectedBarang.satuanName}
                 </span>
                 {opnamePreviewDelta !== null && (
@@ -492,7 +492,7 @@ export function MutasiClient({
           </div>
 
           <div>
-            <label htmlFor="mutasi-catatan" className="block text-sm font-medium text-slate-700">
+            <label htmlFor="mutasi-catatan" className="block text-sm font-medium text-white">
               {type === "OPNAME" ? "Catatan Stok Opname (Wajib)" : "Catatan (Opsional)"}
             </label>
             <input
@@ -509,7 +509,7 @@ export function MutasiClient({
                     ? "Contoh: Pengiriman pesanan pelanggan"
                     : "Contoh: Hasil hitung fisik gudang bulanan"
               }
-              className="mt-1.5 min-h-[44px] w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-slate-500 focus:outline-none"
+              className="mt-1.5 min-h-[44px] w-full rounded-lg border border-[#2C2C2E] px-3 py-2 text-sm text-white focus:border-slate-500 focus:outline-none"
             />
           </div>
 
@@ -518,7 +518,7 @@ export function MutasiClient({
             disabled={submitting || barangList.length === 0}
             className={`min-h-[48px] w-full rounded-lg px-4 py-3 text-sm font-semibold text-white transition-colors disabled:opacity-50 ${
               type === "MASUK"
-                ? "bg-emerald-600 hover:bg-emerald-700"
+                ? "bg-[#00E5FF] hover:bg-[#33ECFF]"
                 : type === "KELUAR"
                   ? "bg-rose-600 hover:bg-rose-700"
                   : "bg-amber-600 hover:bg-amber-700"
@@ -538,12 +538,12 @@ export function MutasiClient({
       {voidTarget && (
         <section
           aria-label="Konfirmasi VOID Mutasi"
-          className="rounded-xl border border-amber-300 bg-amber-50 p-5 shadow-sm sm:p-6"
+          className="rounded-2xl border border-amber-300 bg-amber-50 p-5  sm:p-6"
         >
-          <h2 className="text-base font-semibold text-slate-900">
+          <h2 className="text-base font-semibold text-white">
             VOID Mutasi #{voidTarget.id} — {voidTarget.namaBarang}
           </h2>
-          <p className="mt-1 text-sm text-slate-700">
+          <p className="mt-1 text-sm text-white">
             Jenis: <span className="font-semibold">{voidTarget.type}</span> · Perubahan:{" "}
             <span className="font-mono font-semibold">
               {voidTarget.quantityDelta} {voidTarget.satuanName}
@@ -553,13 +553,13 @@ export function MutasiClient({
             {voidError && (
               <div
                 role="alert"
-                className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-2 text-sm text-rose-800"
+                className="rounded-lg border border-[#FF453A]/40 bg-[#3A1C1C] px-4 py-2 text-sm text-rose-800"
               >
                 {voidError}
               </div>
             )}
             <div>
-              <label htmlFor="void-catatan" className="block text-sm font-medium text-slate-700">
+              <label htmlFor="void-catatan" className="block text-sm font-medium text-white">
                 Catatan VOID (Wajib)
               </label>
               <input
@@ -570,7 +570,7 @@ export function MutasiClient({
                 value={voidNote}
                 onChange={(e) => setVoidNote(e.target.value)}
                 placeholder="Alasan pembatalan mutasi ini"
-                className="mt-1 min-h-[44px] w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-slate-500 focus:outline-none"
+                className="mt-1 min-h-[44px] w-full rounded-lg border border-[#2C2C2E] bg-[#1E1E1E] px-3 py-2 text-sm text-white focus:border-slate-500 focus:outline-none"
               />
             </div>
             <div className="flex flex-wrap gap-2">
@@ -588,7 +588,7 @@ export function MutasiClient({
                   setVoidNote("");
                   setVoidError(null);
                 }}
-                className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+                className="rounded-lg border border-[#2C2C2E] bg-[#1E1E1E] px-4 py-2 text-sm font-medium text-white hover:bg-[#121212]"
               >
                 Batal
               </button>
@@ -606,10 +606,10 @@ export function MutasiClient({
         onClose={() => setScannerOpen(false)}
       />
 
-      <section className="rounded-xl border border-slate-200 bg-white shadow-sm">
-        <div className="border-b border-slate-200 px-5 py-4 sm:px-6">
+      <section className="rounded-2xl border border-[#2C2C2E] bg-[#1E1E1E] ">
+        <div className="border-b border-[#2C2C2E] px-5 py-4 sm:px-6">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <h2 className="text-base font-semibold text-slate-900">
+            <h2 className="text-base font-semibold text-white">
               Riwayat Mutasi Stok
             </h2>
             <div className="flex flex-wrap items-center gap-2">
@@ -626,7 +626,7 @@ export function MutasiClient({
                       key={fmt}
                       href={`/api/reports/mutasi-stok?${params.toString()}`}
                       download
-                      className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                      className="rounded-lg border border-[#2C2C2E] bg-[#1E1E1E] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#121212]"
                     >
                       Ekspor {fmt.toUpperCase()}
                     </a>
@@ -635,7 +635,7 @@ export function MutasiClient({
               <button
                 type="button"
                 onClick={resetFilters}
-                className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                className="rounded-lg border border-[#2C2C2E] bg-[#1E1E1E] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#121212]"
               >
                 Reset Filter
               </button>
@@ -644,7 +644,7 @@ export function MutasiClient({
 
           <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
             <div>
-              <label htmlFor="filter-barang" className="block text-xs font-medium text-slate-600">
+              <label htmlFor="filter-barang" className="block text-xs font-medium text-[#98989D]">
                 Filter Barang
               </label>
               <select
@@ -654,7 +654,7 @@ export function MutasiClient({
                   setFilterBarangId(e.target.value);
                   setPage(1);
                 }}
-                className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-sm text-slate-900"
+                className="mt-1 w-full rounded-lg border border-[#2C2C2E] bg-[#1E1E1E] px-2.5 py-2 text-sm text-white"
               >
                 <option value="">Semua Barang</option>
                 {barangList.map((item) => (
@@ -666,7 +666,7 @@ export function MutasiClient({
             </div>
 
             <div>
-              <label htmlFor="filter-type" className="block text-xs font-medium text-slate-600">
+              <label htmlFor="filter-type" className="block text-xs font-medium text-[#98989D]">
                 Filter Jenis
               </label>
               <select
@@ -676,7 +676,7 @@ export function MutasiClient({
                   setFilterType(e.target.value);
                   setPage(1);
                 }}
-                className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-sm text-slate-900"
+                className="mt-1 w-full rounded-lg border border-[#2C2C2E] bg-[#1E1E1E] px-2.5 py-2 text-sm text-white"
               >
                 <option value="">Semua Jenis</option>
                 <option value="MASUK">MASUK</option>
@@ -687,7 +687,7 @@ export function MutasiClient({
             </div>
 
             <div>
-              <label htmlFor="filter-start-date" className="block text-xs font-medium text-slate-600">
+              <label htmlFor="filter-start-date" className="block text-xs font-medium text-[#98989D]">
                 Dari Tanggal
               </label>
               <input
@@ -698,12 +698,12 @@ export function MutasiClient({
                   setFilterStartDate(e.target.value);
                   setPage(1);
                 }}
-                className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-sm text-slate-900"
+                className="mt-1 w-full rounded-lg border border-[#2C2C2E] bg-[#1E1E1E] px-2.5 py-2 text-sm text-white"
               />
             </div>
 
             <div>
-              <label htmlFor="filter-end-date" className="block text-xs font-medium text-slate-600">
+              <label htmlFor="filter-end-date" className="block text-xs font-medium text-[#98989D]">
                 Sampai Tanggal
               </label>
               <input
@@ -714,12 +714,12 @@ export function MutasiClient({
                   setFilterEndDate(e.target.value);
                   setPage(1);
                 }}
-                className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-sm text-slate-900"
+                className="mt-1 w-full rounded-lg border border-[#2C2C2E] bg-[#1E1E1E] px-2.5 py-2 text-sm text-white"
               />
             </div>
 
             <div>
-              <label htmlFor="filter-dibuat-oleh" className="block text-xs font-medium text-slate-600">
+              <label htmlFor="filter-dibuat-oleh" className="block text-xs font-medium text-[#98989D]">
                 Dibuat Oleh
               </label>
               <select
@@ -729,7 +729,7 @@ export function MutasiClient({
                   setFilterDibuatOleh(e.target.value);
                   setPage(1);
                 }}
-                className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-sm text-slate-900"
+                className="mt-1 w-full rounded-lg border border-[#2C2C2E] bg-[#1E1E1E] px-2.5 py-2 text-sm text-white"
               >
                 <option value="">Semua Pengguna</option>
                 {usersList.map((u) => (
@@ -743,16 +743,16 @@ export function MutasiClient({
         </div>
 
         {loading || historyLoading ? (
-          <div className="p-6 text-center text-sm text-slate-500">Memuat riwayat mutasi...</div>
+          <div className="p-6 text-center text-sm text-[#98989D]">Memuat riwayat mutasi...</div>
         ) : history.length === 0 ? (
-          <div className="p-6 text-center text-sm text-slate-500">
+          <div className="p-6 text-center text-sm text-[#98989D]">
             Belum ada mutasi stok yang sesuai filter.
           </div>
         ) : (
           <>
             <div className="overflow-x-auto">
-              <table className="min-w-full divide-y divide-[#1f1b16]/10 text-left text-sm">
-                <thead className="bg-[#f2eee6]/70 text-xs font-medium text-[#5e554a]">
+              <table className="min-w-full divide-y divide-[#2C2C2E] text-left text-sm">
+                <thead className="bg-[#121212] text-xs font-medium text-[#98989D]">
                   <tr>
                     <th className="px-4 py-3">Waktu</th>
                     <th className="px-4 py-3">Barang</th>
@@ -764,39 +764,39 @@ export function MutasiClient({
                     {isAdmin && <th className="px-4 py-3 text-right">Aksi</th>}
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#1f1b16]/8 bg-[#fdfbf7]">
+                <tbody className="divide-y divide-[#2C2C2E] bg-[#1E1E1E]">
                   {history.map((row) => {
                     const dotColor =
                       row.type === "MASUK"
-                        ? "bg-[#16a34a]"
+                        ? "bg-[#32D74B]"
                         : row.type === "KELUAR"
-                          ? "bg-[#dc2626]"
+                          ? "bg-[#FF453A]"
                           : row.type === "OPNAME"
-                            ? "bg-[#d97706]"
+                            ? "bg-[#FF9F0A]"
                             : "bg-[#7b7266]";
                     return (
-                    <tr key={row.id} className="transition-colors duration-150 hover:bg-[#efe9df]/45">
-                      <td className="whitespace-nowrap px-4 py-3 font-mono text-xs tabular-nums text-[#5e554a]">
+                    <tr key={row.id} className="transition-colors duration-150 hover:bg-[#252525]">
+                      <td className="whitespace-nowrap px-4 py-3 font-mono text-xs tabular-nums text-[#98989D]">
                         <div>{new Date(row.createdAt).toLocaleString("id-ID")}</div>
-                        <div className="text-[11px] text-[#7b7266]">#{row.id}</div>
+                        <div className="text-[11px] text-[#98989D]">#{row.id}</div>
                       </td>
                       <td className="px-4 py-3">
-                        <div className="font-medium text-[#1f1b16]">{row.namaBarang}</div>
-                        <div className="font-mono text-xs text-[#7b7266]">{row.kodeSku}</div>
+                        <div className="font-medium text-white">{row.namaBarang}</div>
+                        <div className="font-mono text-xs text-[#98989D]">{row.kodeSku}</div>
                       </td>
                       <td className="whitespace-nowrap px-4 py-3">
                         <div className="flex flex-wrap items-center gap-2">
-                          <span className="inline-flex items-center gap-1.5 font-mono text-xs font-medium text-[#1f1b16]">
+                          <span className="inline-flex items-center gap-1.5 font-mono text-xs font-medium text-white">
                             <span className={`h-2 w-2 rounded-full ${dotColor}`} aria-hidden="true" />
                             <span>{row.type}</span>
                           </span>
                           {row.isVoided && (
-                            <span className="font-mono text-[11px] text-[#7b7266]">
+                            <span className="font-mono text-[11px] text-[#98989D]">
                               (Sudah di-VOID)
                             </span>
                           )}
                           {row.type === "VOID" && row.referenceMutasiId && (
-                            <span className="font-mono text-[11px] text-[#7b7266]">
+                            <span className="font-mono text-[11px] text-[#98989D]">
                               Ref #{row.referenceMutasiId}
                             </span>
                           )}
@@ -805,10 +805,10 @@ export function MutasiClient({
                       <td
                         className={`whitespace-nowrap px-4 py-3 text-right font-mono text-xs font-medium tabular-nums ${
                           Number(row.quantityDelta) > 0
-                            ? "text-[#166534]"
+                            ? "text-[#32D74B]"
                             : Number(row.quantityDelta) < 0
-                              ? "text-[#b91c1c]"
-                              : "text-[#1f1b16]"
+                              ? "text-[#FF453A]"
+                              : "text-white"
                         }`}
                       >
                         {Number(row.quantityDelta) > 0
@@ -816,13 +816,13 @@ export function MutasiClient({
                           : row.quantityDelta}{" "}
                         {row.satuanName}
                       </td>
-                      <td className="whitespace-nowrap px-4 py-3 text-right font-mono text-xs tabular-nums text-[#5e554a]">
+                      <td className="whitespace-nowrap px-4 py-3 text-right font-mono text-xs tabular-nums text-[#98989D]">
                         {row.resultingBalance} {row.satuanName}
                       </td>
-                      <td className="px-4 py-3 text-xs text-[#5e554a]">
-                        {row.note ?? <span className="text-[#7b7266]">-</span>}
+                      <td className="px-4 py-3 text-xs text-[#98989D]">
+                        {row.note ?? <span className="text-[#98989D]">-</span>}
                       </td>
-                      <td className="whitespace-nowrap px-4 py-3 text-xs text-[#5e554a]">
+                      <td className="whitespace-nowrap px-4 py-3 text-xs text-[#98989D]">
                         {row.dibuatOlehUsername}
                       </td>
                       {isAdmin && (
@@ -835,12 +835,12 @@ export function MutasiClient({
                                 setVoidNote("");
                                 setVoidError(null);
                               }}
-                              className="rounded border border-rose-300 bg-rose-50 px-2.5 py-1 text-xs font-semibold text-rose-700 hover:bg-rose-100"
+                              className="rounded border border-[#FF453A]/40 bg-[#3A1C1C] px-2.5 py-1 text-xs font-semibold text-[#FF453A] hover:bg-[#4d2424]"
                             >
                               VOID
                             </button>
                           ) : (
-                            <span className="text-xs text-slate-400">-</span>
+                            <span className="text-xs text-[#98989D]">-</span>
                           )}
                         </td>
                       )}
@@ -851,17 +851,17 @@ export function MutasiClient({
               </table>
             </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 px-5 py-3 text-xs text-slate-600 sm:px-6">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#2C2C2E] px-5 py-3 text-xs text-[#98989D] sm:px-6">
               <div>
-                Halaman <span className="font-semibold text-slate-900">{page}</span> dari{" "}
-                <span className="font-semibold text-slate-900">{totalPages}</span> ({total} mutasi)
+                Halaman <span className="font-semibold text-white">{page}</span> dari{" "}
+                <span className="font-semibold text-white">{totalPages}</span> ({total} mutasi)
               </div>
               <div className="flex items-center gap-2">
                 <button
                   type="button"
                   disabled={page <= 1}
                   onClick={() => setPage((p) => Math.max(1, p - 1))}
-                  className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                  className="rounded-lg border border-[#2C2C2E] bg-[#1E1E1E] px-3 py-1.5 font-medium text-white hover:bg-[#121212] disabled:opacity-50"
                 >
                   Sebelumnya
                 </button>
@@ -869,7 +869,7 @@ export function MutasiClient({
                   type="button"
                   disabled={page >= totalPages}
                   onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                  className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                  className="rounded-lg border border-[#2C2C2E] bg-[#1E1E1E] px-3 py-1.5 font-medium text-white hover:bg-[#121212] disabled:opacity-50"
                 >
                   Berikutnya
                 </button>

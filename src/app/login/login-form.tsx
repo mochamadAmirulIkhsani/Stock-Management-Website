@@ -49,14 +49,14 @@ export function LoginForm() {
       {error && (
         <div
           role="alert"
-          className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
+          className="rounded-lg border-l-4 border-[#FF453A] bg-[#3A1C1C] px-4 py-3 text-sm text-[#FF453A]"
         >
           {error}
         </div>
       )}
 
       <div>
-        <label htmlFor="identifier" className="block text-sm font-medium text-[#5e554a]">
+        <label htmlFor="identifier" className="block text-sm font-medium text-[#98989D]">
           Username atau Email
         </label>
         <input
@@ -66,12 +66,12 @@ export function LoginForm() {
           autoComplete="username"
           required
           placeholder="Username atau email"
-          className="mt-1 block w-full rounded-lg border border-[#1f1b16]/15 bg-white px-3 py-2 text-sm text-[#1f1b16] transition-colors duration-150 focus:border-[#166534] focus:outline-none"
+          className="mt-1 block w-full rounded-lg border border-[#2C2C2E] bg-[#121212] px-3 py-2 text-sm text-white placeholder-[#98989D]/60 focus:border-[#00E5FF] focus:outline-none"
         />
       </div>
 
       <div>
-        <label htmlFor="password" className="block text-sm font-medium text-[#5e554a]">
+        <label htmlFor="password" className="block text-sm font-medium text-[#98989D]">
           Kata Sandi
         </label>
         <input
@@ -81,14 +81,14 @@ export function LoginForm() {
           autoComplete="current-password"
           required
           placeholder="Kata sandi"
-          className="mt-1 block w-full rounded-lg border border-[#1f1b16]/15 bg-white px-3 py-2 text-sm text-[#1f1b16] transition-colors duration-150 focus:border-[#166534] focus:outline-none"
+          className="mt-1 block w-full rounded-lg border border-[#2C2C2E] bg-[#121212] px-3 py-2 text-sm text-white placeholder-[#98989D]/60 focus:border-[#00E5FF] focus:outline-none"
         />
       </div>
 
       <button
         type="submit"
         disabled={submitting}
-        className="w-full rounded-lg bg-[#1f1b16] px-4 py-2.5 text-sm font-medium text-[#fdfbf7] transition-colors duration-150 hover:bg-[#332d25] disabled:cursor-not-allowed disabled:opacity-60"
+        className="w-full rounded-lg bg-[#00E5FF] px-4 py-2.5 text-sm font-semibold text-[#121212] transition-colors duration-150 hover:bg-[#33ECFF] disabled:cursor-not-allowed disabled:opacity-60"
       >
         {submitting ? "Memproses" : "Masuk"}
       </button>

@@ -131,14 +131,14 @@ export function SimpleMasterClient({
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-semibold text-slate-900">{title}</h1>
-        <p className="mt-1 text-sm text-slate-600">{description}</p>
+        <h1 className="text-2xl font-semibold text-white">{title}</h1>
+        <p className="mt-1 text-sm text-[#98989D]">{description}</p>
       </div>
 
       {error && (
         <div
           role="alert"
-          className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800"
+          className="rounded-lg border border-[#FF453A]/40 bg-[#3A1C1C] px-4 py-3 text-sm text-rose-800"
         >
           {error}
         </div>
@@ -147,7 +147,7 @@ export function SimpleMasterClient({
       {isAdmin && (
         <form
           onSubmit={handleCreate}
-          className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:flex-row"
+          className="flex flex-col gap-3 rounded-2xl border border-[#2C2C2E] bg-[#1E1E1E] p-4  sm:flex-row"
         >
           <input
             type="text"
@@ -155,26 +155,26 @@ export function SimpleMasterClient({
             onChange={(e) => setNewName(e.target.value)}
             placeholder={placeholder}
             aria-label={`Nama ${singularLabel} baru`}
-            className="flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
+            className="flex-1 rounded-lg border border-[#2C2C2E] px-3 py-2 text-sm text-white focus:border-[#00E5FF] focus:outline-none"
             required
           />
           <button
             type="submit"
             disabled={submitting || !newName.trim()}
-            className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-60"
+            className="rounded-lg bg-[#00E5FF] px-4 py-2 text-sm font-medium text-[#121212] hover:bg-[#33ECFF] disabled:cursor-not-allowed disabled:opacity-60"
           >
             + Tambah {singularLabel}
           </button>
         </form>
       )}
 
-      <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+      <div className="overflow-hidden rounded-2xl border border-[#2C2C2E] bg-[#1E1E1E] ">
         {loading ? (
-          <div className="p-6 text-center text-sm text-slate-500">Memuat data...</div>
+          <div className="p-6 text-center text-sm text-[#98989D]">Memuat data...</div>
         ) : items.length === 0 ? (
-          <div className="p-6 text-center text-sm text-slate-500">{emptyMessage}</div>
+          <div className="p-6 text-center text-sm text-[#98989D]">{emptyMessage}</div>
         ) : (
-          <ul className="divide-y divide-slate-200">
+          <ul className="divide-y divide-[#2C2C2E]">
             {items.map((item) => (
               <li
                 key={item.id}
@@ -186,14 +186,14 @@ export function SimpleMasterClient({
                       type="text"
                       value={editingName}
                       onChange={(e) => setEditingName(e.target.value)}
-                      className="flex-1 rounded-lg border border-slate-300 px-3 py-1.5 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
+                      className="flex-1 rounded-lg border border-[#2C2C2E] px-3 py-1.5 text-sm text-white focus:border-[#00E5FF] focus:outline-none"
                       aria-label={`Edit nama ${singularLabel}`}
                     />
                     <button
                       type="button"
                       disabled={submitting || !editingName.trim()}
                       onClick={() => handleSaveEdit(item.id)}
-                      className="rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-800 disabled:opacity-60"
+                      className="rounded-lg bg-[#00E5FF] px-3 py-1.5 text-xs font-medium text-[#121212] hover:bg-[#33ECFF] disabled:opacity-60"
                     >
                       Simpan
                     </button>
@@ -203,7 +203,7 @@ export function SimpleMasterClient({
                         setEditingId(null);
                         setEditingName("");
                       }}
-                      className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                      className="rounded-lg border border-[#2C2C2E] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#121212]"
                     >
                       Batal
                     </button>
@@ -211,8 +211,8 @@ export function SimpleMasterClient({
                 ) : (
                   <>
                     <div>
-                      <p className="text-sm font-medium text-slate-900">{item.name}</p>
-                      <p className="text-xs text-slate-500">
+                      <p className="text-sm font-medium text-white">{item.name}</p>
+                      <p className="text-xs text-[#98989D]">
                         Digunakan oleh {item.barangCount} barang
                       </p>
                     </div>
@@ -224,7 +224,7 @@ export function SimpleMasterClient({
                             setEditingId(item.id);
                             setEditingName(item.name);
                           }}
-                          className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                          className="rounded-lg border border-[#2C2C2E] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#121212]"
                         >
                           Ubah
                         </button>
@@ -237,7 +237,7 @@ export function SimpleMasterClient({
                               : `Hapus ${singularLabel.toLowerCase()}`
                           }
                           onClick={() => handleDelete(item)}
-                          className="rounded-lg border border-rose-200 px-3 py-1.5 text-xs font-medium text-rose-700 hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-40"
+                          className="rounded-lg border border-[#FF453A]/40 px-3 py-1.5 text-xs font-medium text-[#FF453A] hover:bg-[#3A1C1C] disabled:cursor-not-allowed disabled:opacity-40"
                         >
                           Hapus
                         </button>

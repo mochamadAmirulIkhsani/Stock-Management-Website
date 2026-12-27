@@ -50,23 +50,23 @@ export function AuditLogClient({ initialLogs }: { initialLogs: AuditLogRow[] }) 
 
   return (
     <div className="mx-auto max-w-5xl px-4 py-8 space-y-6">
-      <header className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 pb-4">
+      <header className="flex flex-wrap items-center justify-between gap-4 border-b border-[#2C2C2E] pb-4">
         <div>
-          <h1 className="text-2xl font-semibold text-slate-900">Audit Log</h1>
-          <p className="text-sm text-slate-600">
+          <h1 className="text-2xl font-semibold text-white">Audit Log</h1>
+          <p className="text-sm text-[#98989D]">
             Catatan aktivitas administratif sensitif dan pemulihan kata sandi.
           </p>
         </div>
         <div className="flex items-center gap-3">
           <Link
             href="/"
-            className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
+            className="rounded-lg border border-[#2C2C2E] bg-[#1E1E1E] px-3 py-1.5 text-sm font-medium text-white hover:bg-[#121212]"
           >
             Beranda
           </Link>
           <Link
             href="/admin/users"
-            className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
+            className="rounded-lg border border-[#2C2C2E] bg-[#1E1E1E] px-3 py-1.5 text-sm font-medium text-white hover:bg-[#121212]"
           >
             Manajemen Pengguna
           </Link>
@@ -76,14 +76,14 @@ export function AuditLogClient({ initialLogs }: { initialLogs: AuditLogRow[] }) 
 
       <div className="flex items-center justify-between gap-4">
         <div className="flex items-center gap-2">
-          <label htmlFor="action-filter" className="text-sm font-medium text-slate-700">
+          <label htmlFor="action-filter" className="text-sm font-medium text-white">
             Filter Aksi:
           </label>
           <select
             id="action-filter"
             value={actionFilter}
             onChange={(e) => handleFilterChange(e.target.value)}
-            className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm focus:border-slate-900 focus:outline-none"
+            className="rounded-lg border border-[#2C2C2E] bg-[#1E1E1E] px-3 py-1.5 text-sm focus:border-[#00E5FF] focus:outline-none"
           >
             <option value="">Semua Aksi</option>
             <option value="USER_CREATE">USER_CREATE</option>
@@ -96,13 +96,13 @@ export function AuditLogClient({ initialLogs }: { initialLogs: AuditLogRow[] }) 
             <option value="SETTINGS_UPDATE">SETTINGS_UPDATE</option>
           </select>
         </div>
-        {loading && <span className="text-xs text-slate-500">Memuat...</span>}
+        {loading && <span className="text-xs text-[#98989D]">Memuat...</span>}
       </div>
 
-      <section className="overflow-hidden rounded-xl border border-[#1f1b16]/10 bg-[#fdfbf7]">
+      <section className="overflow-hidden rounded-2xl border border-[#2C2C2E] bg-[#1E1E1E]">
         <div className="overflow-x-auto">
-          <table className="min-w-full divide-y divide-[#1f1b16]/10 text-sm">
-            <thead className="bg-[#f2eee6]/70 text-left text-xs font-medium text-[#5e554a]">
+          <table className="min-w-full divide-y divide-[#2C2C2E] text-sm">
+            <thead className="bg-[#121212] text-left text-xs font-medium text-[#98989D]">
               <tr>
                 <th className="px-4 py-3">Waktu</th>
                 <th className="px-4 py-3">Aksi</th>
@@ -111,31 +111,31 @@ export function AuditLogClient({ initialLogs }: { initialLogs: AuditLogRow[] }) 
                 <th className="px-4 py-3">Detail</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-[#2C2C2E]">
               {logs.length === 0 ? (
                 <tr>
-                  <td colSpan={5} className="px-4 py-8 text-center text-slate-500">
+                  <td colSpan={5} className="px-4 py-8 text-center text-[#98989D]">
                     Belum ada catatan audit log.
                   </td>
                 </tr>
               ) : (
                 logs.map((log) => (
                   <tr key={log.id}>
-                    <td className="px-4 py-3 whitespace-nowrap text-xs text-slate-600">
+                    <td className="px-4 py-3 whitespace-nowrap text-xs text-[#98989D]">
                       {new Date(log.createdAt).toLocaleString("id-ID")}
                     </td>
                     <td className="px-4 py-3 whitespace-nowrap">
-                      <span className="inline-flex rounded bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-800">
+                      <span className="inline-flex rounded bg-[#252525] px-2 py-0.5 text-xs font-medium text-white">
                         {ACTION_LABELS[log.action] ?? log.action}
                       </span>
                     </td>
-                    <td className="px-4 py-3 font-medium text-slate-900">
+                    <td className="px-4 py-3 font-medium text-white">
                       {log.actorUsername}
                     </td>
-                    <td className="px-4 py-3 text-slate-700">
+                    <td className="px-4 py-3 text-white">
                       {log.targetUsername ?? "-"}
                     </td>
-                    <td className="px-4 py-3 text-slate-600">{log.details ?? "-"}</td>
+                    <td className="px-4 py-3 text-[#98989D]">{log.details ?? "-"}</td>
                   </tr>
                 ))
               )}

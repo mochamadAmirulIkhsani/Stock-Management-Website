@@ -151,27 +151,27 @@ export function BarcodeScannerModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#00E5FF]/60 p-4"
       role="dialog"
       aria-modal="true"
       aria-label="Pemindai Barcode Kamera"
     >
-      <div className="w-full max-w-md rounded-xl border border-slate-200 bg-white p-5 shadow-xl">
-        <div className="flex items-center justify-between border-b border-slate-200 pb-3">
-          <h2 className="text-base font-semibold text-slate-900">
+      <div className="w-full max-w-md rounded-2xl border border-[#2C2C2E] bg-[#1E1E1E] p-5 shadow-xl">
+        <div className="flex items-center justify-between border-b border-[#2C2C2E] pb-3">
+          <h2 className="text-base font-semibold text-white">
             Scan Barcode SKU
           </h2>
           <button
             type="button"
             onClick={onClose}
-            className="min-h-[40px] rounded-lg border border-slate-200 px-3 text-sm font-medium text-slate-700 hover:bg-slate-100"
+            className="min-h-[40px] rounded-lg border border-[#2C2C2E] px-3 text-sm font-medium text-white hover:bg-[#252525]"
           >
             Tutup
           </button>
         </div>
 
         <div className="mt-4 space-y-4">
-          <div className="relative overflow-hidden rounded-lg bg-slate-900 aspect-video flex items-center justify-center">
+          <div className="relative overflow-hidden rounded-lg bg-[#00E5FF] aspect-video flex items-center justify-center">
             <video
               ref={videoRef}
               playsInline
@@ -195,7 +195,7 @@ export function BarcodeScannerModal({
           <form onSubmit={handleManualSubmit} className="space-y-2 border-t border-slate-100 pt-3">
             <label
               htmlFor="manual-barcode-input"
-              className="block text-xs font-medium text-slate-700"
+              className="block text-xs font-medium text-white"
             >
               Atau masukkan / scan kode SKU manual:
             </label>
@@ -206,11 +206,11 @@ export function BarcodeScannerModal({
                 value={manualCode}
                 onChange={(e) => setManualCode(e.target.value)}
                 placeholder="Kode SKU..."
-                className="min-h-[44px] flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-slate-500 focus:outline-none"
+                className="min-h-[44px] flex-1 rounded-lg border border-[#2C2C2E] px-3 py-2 text-sm text-white focus:border-slate-500 focus:outline-none"
               />
               <button
                 type="submit"
-                className="min-h-[44px] rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800"
+                className="min-h-[44px] rounded-lg bg-[#00E5FF] px-4 py-2 text-sm font-semibold text-[#121212] hover:bg-[#33ECFF]"
               >
                 Gunakan
               </button>
