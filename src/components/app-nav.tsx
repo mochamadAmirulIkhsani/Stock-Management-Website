@@ -12,7 +12,8 @@ export type NavPath =
   | "/kategori"
   | "/satuan"
   | "/admin/users"
-  | "/admin/audit-log";
+  | "/admin/audit-log"
+  | "/admin/settings";
 
 interface AppNavProps {
   businessName: string;
@@ -31,6 +32,7 @@ const PRIMARY_NAV_ITEMS: Array<{ href: NavPath; label: string }> = [
 const ADMIN_NAV_ITEMS: Array<{ href: NavPath; label: string }> = [
   { href: "/admin/users", label: "Pengguna" },
   { href: "/admin/audit-log", label: "Audit Log" },
+  { href: "/admin/settings", label: "Pengaturan Toko" },
 ];
 
 export function AppNav({ businessName, user, activePath }: AppNavProps) {
