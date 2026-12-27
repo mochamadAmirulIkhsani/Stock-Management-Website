@@ -1,0 +1,3 @@
+ALTER TABLE "mutasi_stok" ADD COLUMN "reference_mutasi_id" integer;--> statement-breakpoint
+ALTER TABLE "mutasi_stok" ADD CONSTRAINT "mutasi_stok_reference_mutasi_id_mutasi_stok_id_fk" FOREIGN KEY ("reference_mutasi_id") REFERENCES "public"."mutasi_stok"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "mutasi_stok" ADD CONSTRAINT "mutasi_stok_reference_mutasi_id_unique" UNIQUE("reference_mutasi_id");

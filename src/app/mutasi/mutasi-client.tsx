@@ -10,6 +10,11 @@ interface BarangOption {
   sisaStok: string;
 }
 
+interface UserOption {
+  id: number;
+  username: string;
+}
+
 interface MutasiItem {
   id: number;
   barangId: number;
@@ -20,65 +25,120 @@ interface MutasiItem {
   quantityDelta: string;
   resultingBalance: string;
   note: string | null;
+  referenceMutasiId: number | null;
+  isVoided: boolean;
+  dibuatOleh: number;
   dibuatOlehUsername: string;
   createdAt: string;
 }
 
 interface MutasiClientProps {
-  initialType: "MASUK" | "KELUAR";
+  initialType: "MASUK" | "KELUAR" | "OPNAME";
   initialBarangId: string;
+  userRole: "ADMIN" | "STAF";
+  usersList: UserOption[];
 }
 
 export function MutasiClient({
   initialType,
   initialBarangId,
+  userRole,
+  usersList,
 }: MutasiClientProps) {
-  const [type, setType] = useState<"MASUK" | "KELUAR">(initialType);
+  const isAdmin = userRole === "ADMIN";
+  const [type, setType] = useState<"MASUK" | "KELUAR" | "OPNAME">(initialType);
   const [barangList, setBarangList] = useState<BarangOption[]>([]);
   const [barangId, setBarangId] = useState<string>(initialBarangId);
   const [quantity, setQuantity] = useState("");
   const [note, setNote] = useState("");
 
+  // History filters & pagination
+  const [filterBarangId, setFilterBarangId] = useState("");
+  const [filterType, setFilterType] = useState("");
+  const [filterStartDate, setFilterStartDate] = useState("");
+  const [filterEndDate, setFilterEndDate] = useState("");
+  const [filterDibuatOleh, setFilterDibuatOleh] = useState("");
+  const [page, setPage] = useState(1);
+  const [total, setTotal] = useState(0);
+  const [totalPages, setTotalPages] = useState(1);
+
   const [history, setHistory] = useState<MutasiItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [historyLoading, setHistoryLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
-  const loadData = useCallback(async () => {
-    setLoading(true);
-    try {
-      const [barangRes, mutasiRes] = await Promise.all([
-        fetch("/api/barang?archived=false&pageSize=100", { cache: "no-store" }),
-        fetch("/api/mutasi-stok?pageSize=20", { cache: "no-store" }),
-      ]);
+  // VOID modal/inline state
+  const [voidTarget, setVoidTarget] = useState<MutasiItem | null>(null);
+  const [voidNote, setVoidNote] = useState("");
+  const [voidSubmitting, setVoidSubmitting] = useState(false);
+  const [voidError, setVoidError] = useState<string | null>(null);
 
-      if (barangRes.ok) {
-        const bData = await barangRes.json();
-        const items: BarangOption[] = bData.items ?? [];
-        setBarangList(items);
-        setBarangId((prev) => {
-          if (prev && items.some((b) => String(b.id) === prev)) return prev;
-          return items[0] ? String(items[0].id) : "";
-        });
-      }
-
-      if (mutasiRes.ok) {
-        const mData = await mutasiRes.json();
-        setHistory(mData.items ?? []);
-      }
-    } catch {
-      setError("Gagal memuat data mutasi stok.");
-    } finally {
-      setLoading(false);
+  const loadBarang = useCallback(async () => {
+    const barangRes = await fetch("/api/barang?archived=false&pageSize=100", {
+      cache: "no-store",
+    });
+    if (barangRes.ok) {
+      const bData = await barangRes.json();
+      const items: BarangOption[] = bData.items ?? [];
+      setBarangList(items);
+      setBarangId((prev) => {
+        if (prev && items.some((b) => String(b.id) === prev)) return prev;
+        return items[0] ? String(items[0].id) : "";
+      });
     }
   }, []);
 
+  const loadHistory = useCallback(async () => {
+    setHistoryLoading(true);
+    try {
+      const params = new URLSearchParams({
+        page: String(page),
+        pageSize: "20",
+      });
+      if (filterBarangId) params.set("barangId", filterBarangId);
+      if (filterType) params.set("type", filterType);
+      if (filterStartDate) params.set("startDate", filterStartDate);
+      if (filterEndDate) params.set("endDate", filterEndDate);
+      if (filterDibuatOleh) params.set("dibuatOleh", filterDibuatOleh);
+
+      const mutasiRes = await fetch(`/api/mutasi-stok?${params.toString()}`, {
+        cache: "no-store",
+      });
+      if (mutasiRes.ok) {
+        const mData = await mutasiRes.json();
+        setHistory(mData.items ?? []);
+        setTotal(mData.total ?? 0);
+        setTotalPages(mData.totalPages ?? 1);
+      }
+    } catch {
+      setError("Gagal memuat riwayat mutasi stok.");
+    } finally {
+      setHistoryLoading(false);
+      setLoading(false);
+    }
+  }, [page, filterBarangId, filterType, filterStartDate, filterEndDate, filterDibuatOleh]);
+
   useEffect(() => {
-    void loadData();
-  }, [loadData]);
+    void loadBarang();
+  }, [loadBarang]);
+
+  useEffect(() => {
+    void loadHistory();
+  }, [loadHistory]);
 
   const selectedBarang = barangList.find((b) => String(b.id) === barangId) ?? null;
+
+  const opnamePreviewDelta = (() => {
+    if (type !== "OPNAME" || !selectedBarang) return null;
+    const trimmed = quantity.trim();
+    if (!/^\d+(\.\d{1,2})?$/.test(trimmed)) return null;
+    const actual = Number(trimmed);
+    const current = Number(selectedBarang.sisaStok);
+    const diff = actual - current;
+    return `${diff >= 0 ? "+" : ""}${diff.toFixed(2)}`;
+  })();
 
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -93,15 +153,26 @@ export function MutasiClient({
 
     setSubmitting(true);
     try {
-      const res = await fetch("/api/mutasi-stok", {
+      const endpoint =
+        type === "OPNAME" ? "/api/mutasi-stok/opname" : "/api/mutasi-stok";
+      const payload =
+        type === "OPNAME"
+          ? {
+              barangId: parsedBarangId,
+              actualQuantity: quantity.trim(),
+              note: note.trim(),
+            }
+          : {
+              barangId: parsedBarangId,
+              type,
+              quantity: quantity.trim(),
+              note: note.trim() || null,
+            };
+
+      const res = await fetch(endpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          barangId: parsedBarangId,
-          type,
-          quantity: quantity.trim(),
-          note: note.trim() || null,
-        }),
+        body: JSON.stringify(payload),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -109,13 +180,18 @@ export function MutasiClient({
         return;
       }
 
-      const label = type === "MASUK" ? "Barang Masuk" : "Barang Keluar";
+      const label =
+        type === "MASUK"
+          ? "Barang Masuk"
+          : type === "KELUAR"
+            ? "Barang Keluar"
+            : "Stok Opname";
       setSuccessMessage(
         `${label} berhasil dicatat. Sisa stok terbaru: ${data.barang.sisaStok} ${selectedBarang?.satuanName ?? ""}`.trim()
       );
       setQuantity("");
       setNote("");
-      await loadData();
+      await Promise.all([loadBarang(), loadHistory()]);
     } catch {
       setError("Terjadi kesalahan jaringan saat menyimpan mutasi stok.");
     } finally {
@@ -123,17 +199,63 @@ export function MutasiClient({
     }
   }
 
+  async function handleVoidSubmit(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (!voidTarget) return;
+    setVoidError(null);
+    setError(null);
+    setSuccessMessage(null);
+    setVoidSubmitting(true);
+
+    try {
+      const res = await fetch(`/api/mutasi-stok/${voidTarget.id}/void`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ note: voidNote.trim() }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setVoidError(data.error ?? "Gagal melakukan VOID mutasi.");
+        return;
+      }
+
+      setSuccessMessage(
+        `Mutasi #${voidTarget.id} berhasil di-VOID. Sisa stok terbaru: ${data.barang.sisaStok} ${voidTarget.satuanName}.`
+      );
+      setVoidTarget(null);
+      setVoidNote("");
+      await Promise.all([loadBarang(), loadHistory()]);
+    } catch {
+      setVoidError("Terjadi kesalahan jaringan saat memproses VOID.");
+    } finally {
+      setVoidSubmitting(false);
+    }
+  }
+
+  function resetFilters() {
+    setFilterBarangId("");
+    setFilterType("");
+    setFilterStartDate("");
+    setFilterEndDate("");
+    setFilterDibuatOleh("");
+    setPage(1);
+  }
+
   return (
     <div className="space-y-6">
       <div>
         <h1 className="text-xl font-semibold text-slate-900">Mutasi Stok</h1>
         <p className="mt-1 text-sm text-slate-600">
-          Catat setiap pergerakan barang masuk dan barang keluar secara atomik.
+          Catat setiap pergerakan barang masuk, barang keluar, stok opname, dan pantau riwayat mutasi.
         </p>
       </div>
 
       <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
-        <div className="grid grid-cols-2 gap-3" role="tablist" aria-label="Jenis mutasi stok">
+        <div
+          className={`grid gap-3 ${isAdmin ? "grid-cols-3" : "grid-cols-2"}`}
+          role="tablist"
+          aria-label="Jenis mutasi stok"
+        >
           <button
             type="button"
             role="tab"
@@ -168,6 +290,25 @@ export function MutasiClient({
           >
             - Barang Keluar
           </button>
+          {isAdmin && (
+            <button
+              type="button"
+              role="tab"
+              aria-selected={type === "OPNAME"}
+              onClick={() => {
+                setType("OPNAME");
+                setError(null);
+                setSuccessMessage(null);
+              }}
+              className={`min-h-[48px] rounded-lg px-4 py-3 text-sm font-semibold transition-colors ${
+                type === "OPNAME"
+                  ? "bg-amber-600 text-white shadow-sm"
+                  : "border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100"
+              }`}
+            >
+              Stok Opname
+            </button>
+          )}
         </div>
 
         <form onSubmit={handleSubmit} className="mt-6 space-y-4">
@@ -214,7 +355,8 @@ export function MutasiClient({
 
           <div>
             <label htmlFor="mutasi-jumlah" className="block text-sm font-medium text-slate-700">
-              Jumlah {selectedBarang ? `(${selectedBarang.satuanName})` : ""}
+              {type === "OPNAME" ? "Stok Fisik Aktual" : "Jumlah"}{" "}
+              {selectedBarang ? `(${selectedBarang.satuanName})` : ""}
             </label>
             <input
               id="mutasi-jumlah"
@@ -222,7 +364,11 @@ export function MutasiClient({
               inputMode="decimal"
               value={quantity}
               onChange={(e) => setQuantity(e.target.value)}
-              placeholder="Contoh: 10 atau 2.50"
+              placeholder={
+                type === "OPNAME"
+                  ? "Masukkan jumlah fisik aktual (contoh: 8 atau 0)"
+                  : "Contoh: 10 atau 2.50"
+              }
               required
               className="mt-1.5 min-h-[44px] w-full rounded-lg border border-slate-300 px-3 py-2 text-base text-slate-900 focus:border-slate-500 focus:outline-none"
             />
@@ -232,24 +378,35 @@ export function MutasiClient({
                 <span className="font-medium text-slate-700">
                   {selectedBarang.sisaStok} {selectedBarang.satuanName}
                 </span>
+                {opnamePreviewDelta !== null && (
+                  <>
+                    {" · "}Selisih opname:{" "}
+                    <span className="font-semibold text-amber-700">
+                      {opnamePreviewDelta} {selectedBarang.satuanName}
+                    </span>
+                  </>
+                )}
               </p>
             )}
           </div>
 
           <div>
             <label htmlFor="mutasi-catatan" className="block text-sm font-medium text-slate-700">
-              Catatan (Opsional)
+              {type === "OPNAME" ? "Catatan Stok Opname (Wajib)" : "Catatan (Opsional)"}
             </label>
             <input
               id="mutasi-catatan"
               type="text"
               maxLength={500}
+              required={type === "OPNAME"}
               value={note}
               onChange={(e) => setNote(e.target.value)}
               placeholder={
                 type === "MASUK"
                   ? "Contoh: Restok dari supplier"
-                  : "Contoh: Pengiriman pesanan pelanggan"
+                  : type === "KELUAR"
+                    ? "Contoh: Pengiriman pesanan pelanggan"
+                    : "Contoh: Hasil hitung fisik gudang bulanan"
               }
               className="mt-1.5 min-h-[44px] w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-slate-500 focus:outline-none"
             />
@@ -261,86 +418,324 @@ export function MutasiClient({
             className={`min-h-[48px] w-full rounded-lg px-4 py-3 text-sm font-semibold text-white transition-colors disabled:opacity-50 ${
               type === "MASUK"
                 ? "bg-emerald-600 hover:bg-emerald-700"
-                : "bg-rose-600 hover:bg-rose-700"
+                : type === "KELUAR"
+                  ? "bg-rose-600 hover:bg-rose-700"
+                  : "bg-amber-600 hover:bg-amber-700"
             }`}
           >
             {submitting
               ? "Menyimpan..."
               : type === "MASUK"
                 ? "Simpan Barang Masuk"
-                : "Simpan Barang Keluar"}
+                : type === "KELUAR"
+                  ? "Simpan Barang Keluar"
+                  : "Simpan Stok Opname"}
           </button>
         </form>
       </section>
 
+      {voidTarget && (
+        <section
+          aria-label="Konfirmasi VOID Mutasi"
+          className="rounded-xl border border-amber-300 bg-amber-50 p-5 shadow-sm sm:p-6"
+        >
+          <h2 className="text-base font-semibold text-slate-900">
+            VOID Mutasi #{voidTarget.id} — {voidTarget.namaBarang}
+          </h2>
+          <p className="mt-1 text-sm text-slate-700">
+            Jenis: <span className="font-semibold">{voidTarget.type}</span> · Perubahan:{" "}
+            <span className="font-mono font-semibold">
+              {voidTarget.quantityDelta} {voidTarget.satuanName}
+            </span>
+          </p>
+          <form onSubmit={handleVoidSubmit} className="mt-4 space-y-3">
+            {voidError && (
+              <div
+                role="alert"
+                className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-2 text-sm text-rose-800"
+              >
+                {voidError}
+              </div>
+            )}
+            <div>
+              <label htmlFor="void-catatan" className="block text-sm font-medium text-slate-700">
+                Catatan VOID (Wajib)
+              </label>
+              <input
+                id="void-catatan"
+                type="text"
+                required
+                maxLength={500}
+                value={voidNote}
+                onChange={(e) => setVoidNote(e.target.value)}
+                placeholder="Alasan pembatalan mutasi ini"
+                className="mt-1 min-h-[44px] w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-slate-500 focus:outline-none"
+              />
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="submit"
+                disabled={voidSubmitting}
+                className="rounded-lg bg-rose-600 px-4 py-2 text-sm font-semibold text-white hover:bg-rose-700 disabled:opacity-50"
+              >
+                {voidSubmitting ? "Memproses..." : "Konfirmasi VOID"}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setVoidTarget(null);
+                  setVoidNote("");
+                  setVoidError(null);
+                }}
+                className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+              >
+                Batal
+              </button>
+            </div>
+          </form>
+        </section>
+      )}
+
       <section className="rounded-xl border border-slate-200 bg-white shadow-sm">
         <div className="border-b border-slate-200 px-5 py-4 sm:px-6">
-          <h2 className="text-base font-semibold text-slate-900">
-            Riwayat Mutasi Stok Terbaru
-          </h2>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 className="text-base font-semibold text-slate-900">
+              Riwayat Mutasi Stok
+            </h2>
+            <button
+              type="button"
+              onClick={resetFilters}
+              className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+            >
+              Reset Filter
+            </button>
+          </div>
+
+          <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+            <div>
+              <label htmlFor="filter-barang" className="block text-xs font-medium text-slate-600">
+                Filter Barang
+              </label>
+              <select
+                id="filter-barang"
+                value={filterBarangId}
+                onChange={(e) => {
+                  setFilterBarangId(e.target.value);
+                  setPage(1);
+                }}
+                className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-sm text-slate-900"
+              >
+                <option value="">Semua Barang</option>
+                {barangList.map((item) => (
+                  <option key={item.id} value={item.id}>
+                    [{item.kodeSku}] {item.namaBarang}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label htmlFor="filter-type" className="block text-xs font-medium text-slate-600">
+                Filter Jenis
+              </label>
+              <select
+                id="filter-type"
+                value={filterType}
+                onChange={(e) => {
+                  setFilterType(e.target.value);
+                  setPage(1);
+                }}
+                className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-sm text-slate-900"
+              >
+                <option value="">Semua Jenis</option>
+                <option value="MASUK">MASUK</option>
+                <option value="KELUAR">KELUAR</option>
+                <option value="OPNAME">OPNAME</option>
+                <option value="VOID">VOID</option>
+              </select>
+            </div>
+
+            <div>
+              <label htmlFor="filter-start-date" className="block text-xs font-medium text-slate-600">
+                Dari Tanggal
+              </label>
+              <input
+                id="filter-start-date"
+                type="date"
+                value={filterStartDate}
+                onChange={(e) => {
+                  setFilterStartDate(e.target.value);
+                  setPage(1);
+                }}
+                className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-sm text-slate-900"
+              />
+            </div>
+
+            <div>
+              <label htmlFor="filter-end-date" className="block text-xs font-medium text-slate-600">
+                Sampai Tanggal
+              </label>
+              <input
+                id="filter-end-date"
+                type="date"
+                value={filterEndDate}
+                onChange={(e) => {
+                  setFilterEndDate(e.target.value);
+                  setPage(1);
+                }}
+                className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-sm text-slate-900"
+              />
+            </div>
+
+            <div>
+              <label htmlFor="filter-dibuat-oleh" className="block text-xs font-medium text-slate-600">
+                Dibuat Oleh
+              </label>
+              <select
+                id="filter-dibuat-oleh"
+                value={filterDibuatOleh}
+                onChange={(e) => {
+                  setFilterDibuatOleh(e.target.value);
+                  setPage(1);
+                }}
+                className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-sm text-slate-900"
+              >
+                <option value="">Semua Pengguna</option>
+                {usersList.map((u) => (
+                  <option key={u.id} value={u.id}>
+                    {u.username}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
         </div>
 
-        {loading ? (
+        {loading || historyLoading ? (
           <div className="p-6 text-center text-sm text-slate-500">Memuat riwayat mutasi...</div>
         ) : history.length === 0 ? (
           <div className="p-6 text-center text-sm text-slate-500">
-            Belum ada mutasi stok yang tercatat.
+            Belum ada mutasi stok yang sesuai filter.
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="min-w-full divide-y divide-slate-200 text-left text-sm">
-              <thead className="bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-600">
-                <tr>
-                  <th className="px-4 py-3">Waktu</th>
-                  <th className="px-4 py-3">Barang</th>
-                  <th className="px-4 py-3">Jenis</th>
-                  <th className="px-4 py-3 text-right">Perubahan</th>
-                  <th className="px-4 py-3 text-right">Sisa Stok</th>
-                  <th className="px-4 py-3">Catatan</th>
-                  <th className="px-4 py-3">Oleh</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 bg-white">
-                {history.map((row) => (
-                  <tr key={row.id}>
-                    <td className="whitespace-nowrap px-4 py-3 text-xs text-slate-600">
-                      {new Date(row.createdAt).toLocaleString("id-ID")}
-                    </td>
-                    <td className="px-4 py-3">
-                      <div className="font-medium text-slate-900">{row.namaBarang}</div>
-                      <div className="text-xs text-slate-500">{row.kodeSku}</div>
-                    </td>
-                    <td className="whitespace-nowrap px-4 py-3">
-                      <span
-                        className={`rounded px-2 py-0.5 text-xs font-semibold ${
-                          row.type === "MASUK"
-                            ? "bg-emerald-100 text-emerald-800"
-                            : row.type === "KELUAR"
-                              ? "bg-rose-100 text-rose-800"
-                              : "bg-slate-100 text-slate-700"
-                        }`}
-                      >
-                        {row.type}
-                      </span>
-                    </td>
-                    <td className="whitespace-nowrap px-4 py-3 text-right font-mono text-xs font-semibold text-slate-900">
-                      {Number(row.quantityDelta) > 0 ? `+${row.quantityDelta}` : row.quantityDelta}{" "}
-                      {row.satuanName}
-                    </td>
-                    <td className="whitespace-nowrap px-4 py-3 text-right font-mono text-xs text-slate-700">
-                      {row.resultingBalance} {row.satuanName}
-                    </td>
-                    <td className="px-4 py-3 text-xs text-slate-600">
-                      {row.note ?? <span className="text-slate-400">-</span>}
-                    </td>
-                    <td className="whitespace-nowrap px-4 py-3 text-xs text-slate-700">
-                      {row.dibuatOlehUsername}
-                    </td>
+          <>
+            <div className="overflow-x-auto">
+              <table className="min-w-full divide-y divide-slate-200 text-left text-sm">
+                <thead className="bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-600">
+                  <tr>
+                    <th className="px-4 py-3">Waktu</th>
+                    <th className="px-4 py-3">Barang</th>
+                    <th className="px-4 py-3">Jenis</th>
+                    <th className="px-4 py-3 text-right">Perubahan</th>
+                    <th className="px-4 py-3 text-right">Sisa Stok</th>
+                    <th className="px-4 py-3">Catatan</th>
+                    <th className="px-4 py-3">Oleh</th>
+                    {isAdmin && <th className="px-4 py-3 text-right">Aksi</th>}
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody className="divide-y divide-slate-100 bg-white">
+                  {history.map((row) => (
+                    <tr key={row.id}>
+                      <td className="whitespace-nowrap px-4 py-3 text-xs text-slate-600">
+                        <div>{new Date(row.createdAt).toLocaleString("id-ID")}</div>
+                        <div className="text-[11px] text-slate-400">#{row.id}</div>
+                      </td>
+                      <td className="px-4 py-3">
+                        <div className="font-medium text-slate-900">{row.namaBarang}</div>
+                        <div className="text-xs text-slate-500">{row.kodeSku}</div>
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-3">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span
+                            className={`rounded px-2 py-0.5 text-xs font-semibold ${
+                              row.type === "MASUK"
+                                ? "bg-emerald-100 text-emerald-800"
+                                : row.type === "KELUAR"
+                                  ? "bg-rose-100 text-rose-800"
+                                  : row.type === "OPNAME"
+                                    ? "bg-amber-100 text-amber-800"
+                                    : "bg-slate-200 text-slate-800"
+                            }`}
+                          >
+                            {row.type}
+                          </span>
+                          {row.isVoided && (
+                            <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[11px] font-medium text-slate-600">
+                              Sudah di-VOID
+                            </span>
+                          )}
+                          {row.type === "VOID" && row.referenceMutasiId && (
+                            <span className="text-[11px] text-slate-500">
+                              Ref #{row.referenceMutasiId}
+                            </span>
+                          )}
+                        </div>
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-3 text-right font-mono text-xs font-semibold text-slate-900">
+                        {Number(row.quantityDelta) > 0
+                          ? `+${row.quantityDelta}`
+                          : row.quantityDelta}{" "}
+                        {row.satuanName}
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-3 text-right font-mono text-xs text-slate-700">
+                        {row.resultingBalance} {row.satuanName}
+                      </td>
+                      <td className="px-4 py-3 text-xs text-slate-600">
+                        {row.note ?? <span className="text-slate-400">-</span>}
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-3 text-xs text-slate-700">
+                        {row.dibuatOlehUsername}
+                      </td>
+                      {isAdmin && (
+                        <td className="whitespace-nowrap px-4 py-3 text-right">
+                          {row.type !== "VOID" && !row.isVoided ? (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setVoidTarget(row);
+                                setVoidNote("");
+                                setVoidError(null);
+                              }}
+                              className="rounded border border-rose-300 bg-rose-50 px-2.5 py-1 text-xs font-semibold text-rose-700 hover:bg-rose-100"
+                            >
+                              VOID
+                            </button>
+                          ) : (
+                            <span className="text-xs text-slate-400">-</span>
+                          )}
+                        </td>
+                      )}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 px-5 py-3 text-xs text-slate-600 sm:px-6">
+              <div>
+                Halaman <span className="font-semibold text-slate-900">{page}</span> dari{" "}
+                <span className="font-semibold text-slate-900">{totalPages}</span> ({total} mutasi)
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={page <= 1}
+                  onClick={() => setPage((p) => Math.max(1, p - 1))}
+                  className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                >
+                  Sebelumnya
+                </button>
+                <button
+                  type="button"
+                  disabled={page >= totalPages}
+                  onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                  className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                >
+                  Berikutnya
+                </button>
+              </div>
+            </div>
+          </>
         )}
       </section>
     </div>
