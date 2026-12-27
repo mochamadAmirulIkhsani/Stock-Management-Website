@@ -72,6 +72,23 @@ export default async function HomePage() {
           </Link>
         </div>
 
+        {session.role === "ADMIN" && (
+          <div className="mt-4 flex flex-wrap justify-center gap-3">
+            <Link
+              href="/admin/users"
+              className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+            >
+              Manajemen Pengguna
+            </Link>
+            <Link
+              href="/admin/audit-log"
+              className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+            >
+              Audit Log
+            </Link>
+          </div>
+        )}
+
         <div className="mt-6 flex items-center justify-between border-t border-slate-100 pt-4 text-left">
           <div className="text-sm text-slate-600">
             Masuk sebagai{" "}
