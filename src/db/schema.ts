@@ -1,0 +1,38 @@
+import {
+  boolean,
+  pgEnum,
+  pgTable,
+  serial,
+  text,
+  timestamp,
+} from "drizzle-orm/pg-core";
+
+export const userRoleEnum = pgEnum("user_role", ["ADMIN", "STAF"]);
+
+export const storeSettings = pgTable("store_settings", {
+  id: serial("id").primaryKey(),
+  businessName: text("business_name").notNull(),
+  logoPath: text("logo_path"),
+  addressContact: text("address_contact"),
+  setupCompletedAt: timestamp("setup_completed_at", { withTimezone: true }),
+});
+
+export const users = pgTable("users", {
+  id: serial("id").primaryKey(),
+  username: text("username").notNull().unique(),
+  email: text("email").notNull().unique(),
+  passwordHash: text("password_hash").notNull(),
+  role: userRoleEnum("role").notNull().default("STAF"),
+  isActive: boolean("is_active").notNull().default(true),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const satuan = pgTable("satuan", {
+  id: serial("id").primaryKey(),
+  name: text("name").notNull().unique(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export type StoreSettings = typeof storeSettings.$inferSelect;
+export type User = typeof users.$inferSelect;
+export type Satuan = typeof satuan.$inferSelect;
