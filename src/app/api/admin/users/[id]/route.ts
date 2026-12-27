@@ -177,6 +177,8 @@ export async function PATCH(
         }
       }
 
+      const isDeactivating = targetRow.isActive && !nextIsActive;
+
       const [saved] = await tx
         .update(users)
         .set({
@@ -185,6 +187,9 @@ export async function PATCH(
           namaLengkap: nextNamaLengkap,
           roleId: nextRole.id,
           isActive: nextIsActive,
+          ...(isDeactivating
+            ? { sessionVersion: sql`${users.sessionVersion} + 1` }
+            : {}),
         })
         .where(eq(users.id, targetRow.id))
         .returning({

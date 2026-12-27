@@ -7,6 +7,7 @@ export type AuditAction =
   | "USER_DEACTIVATE"
   | "USER_REACTIVATE"
   | "PASSWORD_RESET"
+  | "PASSWORD_CHANGE"
   | "STOK_OPNAME"
   | "MUTASI_VOID"
   | "SETTINGS_UPDATE"
