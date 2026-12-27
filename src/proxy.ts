@@ -1,9 +1,10 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getSession } from "@/lib/auth";
+import { canAccessRoute, resolveLegacyRedirect } from "@/lib/navigation";
 import { isSetupComplete } from "@/lib/setup";
 
 export async function proxy(request: NextRequest) {
-  const { pathname } = request.nextUrl;
+  const { pathname, search } = request.nextUrl;
 
   if (
     pathname.startsWith("/_next") ||
@@ -19,10 +20,26 @@ export async function proxy(request: NextRequest) {
     return NextResponse.redirect(new URL("/setup", request.url));
   }
 
-  if (setupCompleted && pathname !== "/login" && pathname !== "/setup") {
-    const user = await getSession(request);
-    if (!user) {
-      return NextResponse.redirect(new URL("/login", request.url));
+  if (setupCompleted) {
+    const legacy = resolveLegacyRedirect(pathname, search);
+    if (legacy) {
+      return NextResponse.redirect(
+        new URL(legacy.destination, request.url),
+        legacy.status
+      );
+    }
+
+    if (pathname !== "/login" && pathname !== "/setup" && pathname !== "/forbidden") {
+      const user = await getSession(request);
+      if (!user) {
+        return NextResponse.redirect(new URL("/login", request.url));
+      }
+
+      if (!canAccessRoute(user, pathname)) {
+        return NextResponse.rewrite(new URL("/forbidden", request.url), {
+          status: 403,
+        });
+      }
     }
   }
 
