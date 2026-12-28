@@ -118,9 +118,9 @@ export const NAV_SECTIONS: readonly NavSectionDefinition[] = [
 ];
 
 /**
- * Progressive Disclosure Active-Feature Registry (#33 / Spec #34).
- * Only Milestone 1 shipped modules and submenus are active.
- * Milestone 2-5 modules remain registered in NAV_MENUS but hidden until shipped.
+ * Progressive Disclosure Active-Feature Registry (#33 / Spec #34 / Spec #43).
+ * Milestone 1 and Milestone 2 shipped modules and submenus are active.
+ * Milestone 3-5 modules remain registered in NAV_MENUS but hidden until shipped.
  */
 export const ACTIVE_FEATURE_IDS: ReadonlySet<string> = new Set([
   // Seksi 1 — Menu Utama (M1 + M2.2 + M2.3 + M2.4)
@@ -668,7 +668,7 @@ export const QUICK_CREATE_ACTIONS: readonly QuickCreateAction[] = [
     href: "/peran/buat",
     requiredPermissions: ["peran:manage"],
   },
-  // Milestone 2-5 (hidden via progressive disclosure until shipped)
+  // Milestone 2 — Active operational & master data actions
   {
     id: "transfer-stok",
     featureId: "inventaris.transfer",

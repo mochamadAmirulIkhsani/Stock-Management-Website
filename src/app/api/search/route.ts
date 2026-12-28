@@ -1,13 +1,30 @@
 import { asc, desc, eq, ilike, or, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import { NextResponse } from "next/server";
 import { getDb } from "@/db";
-import { barang, kategori, mutasiStok, roles, satuan, users } from "@/db/schema";
+import {
+  adjustmentReasons,
+  barang,
+  gudang,
+  kategori,
+  merek,
+  mutasiStok,
+  pelanggan,
+  pemasok,
+  penyesuaianStok,
+  roles,
+  satuan,
+  stokOpname,
+  transferStok,
+  users,
+} from "@/db/schema";
 import {
   authErrorResponse,
   hasAnyPermission,
   hasPermission,
   requireAuth,
 } from "@/lib/auth";
+import { TIPE_PELANGGAN_LABELS, type TipePelanggan } from "@/lib/counterparties-constants";
 import { getVisibleNavigation } from "@/lib/navigation";
 import { escapeIlike } from "@/lib/sql-utils";
 
@@ -22,7 +39,19 @@ export interface GlobalSearchItem {
 }
 
 export interface GlobalSearchGroup {
-  id: "barang" | "mutasi_stok" | "pengguna" | "peran" | "menu";
+  id:
+    | "barang"
+    | "merek"
+    | "pemasok"
+    | "pelanggan"
+    | "gudang"
+    | "penyesuaian_stok"
+    | "transfer_stok"
+    | "stok_opname"
+    | "mutasi_stok"
+    | "pengguna"
+    | "peran"
+    | "menu";
   label: string;
   seeAllHref?: string;
   items: GlobalSearchItem[];
@@ -38,21 +67,24 @@ export async function GET(req: Request) {
     const db = getDb();
     const groups: GlobalSearchGroup[] = [];
 
-    // 1. Barang (requires barang:view)
+    // 1. Barang (requires barang:view; matches kodeSku, namaBarang, barcode)
     if (hasPermission(session, "barang:view")) {
       const barangRows = await db
         .select({
           id: barang.id,
           kodeSku: barang.kodeSku,
+          barcode: barang.barcode,
           namaBarang: barang.namaBarang,
           sisaStok: barang.sisaStok,
           isArchived: barang.isArchived,
           satuanName: satuan.name,
           kategoriName: kategori.name,
+          merekName: merek.name,
         })
         .from(barang)
         .innerJoin(satuan, eq(barang.satuanId, satuan.id))
         .leftJoin(kategori, eq(barang.kategoriId, kategori.id))
+        .leftJoin(merek, eq(barang.merekId, merek.id))
         .where(
           pattern
             ? or(
@@ -78,6 +110,8 @@ export async function GET(req: Request) {
             code: row.kodeSku,
             meta: [
               `Sisa Stok: ${Number(row.sisaStok)} ${row.satuanName}`,
+              row.barcode ? `Barcode: ${row.barcode}` : null,
+              row.merekName,
               row.kategoriName,
               row.isArchived ? "Diarsipkan" : null,
             ]
@@ -89,7 +123,342 @@ export async function GET(req: Request) {
       }
     }
 
-    // 2. Mutasi Stok (requires mutasi_stok:view | barang_masuk:view | barang_keluar:view)
+    // 2. Merek (requires merek:manage)
+    if (hasPermission(session, "merek:manage")) {
+      const merekRows = await db
+        .select({
+          id: merek.id,
+          name: merek.name,
+        })
+        .from(merek)
+        .where(pattern ? ilike(merek.name, pattern) : undefined)
+        .orderBy(asc(merek.name), asc(merek.id))
+        .limit(MAX_ITEMS_PER_GROUP);
+
+      if (merekRows.length > 0) {
+        groups.push({
+          id: "merek",
+          label: "Merek",
+          seeAllHref: "/barang/merek",
+          items: merekRows.map((row) => ({
+            id: `merek-${row.id}`,
+            title: row.name,
+            code: `MRK-${row.id}`,
+            meta: "Master Merek",
+            href: "/barang/merek",
+          })),
+        });
+      }
+    }
+
+    // 3. Pemasok (requires pemasok:view)
+    if (hasPermission(session, "pemasok:view")) {
+      const pemasokRows = await db
+        .select({
+          id: pemasok.id,
+          kodePemasok: pemasok.kodePemasok,
+          namaPemasok: pemasok.namaPemasok,
+          contactPerson: pemasok.contactPerson,
+          phone: pemasok.phone,
+          isArchived: pemasok.isArchived,
+        })
+        .from(pemasok)
+        .where(
+          pattern
+            ? or(
+                ilike(pemasok.kodePemasok, pattern),
+                ilike(pemasok.namaPemasok, pattern),
+                ilike(pemasok.contactPerson, pattern),
+                ilike(pemasok.phone, pattern),
+                ilike(pemasok.email, pattern)
+              )
+            : undefined
+        )
+        .orderBy(asc(pemasok.isArchived), asc(pemasok.namaPemasok), asc(pemasok.id))
+        .limit(MAX_ITEMS_PER_GROUP);
+
+      if (pemasokRows.length > 0) {
+        groups.push({
+          id: "pemasok",
+          label: "Pemasok",
+          seeAllHref: rawQuery
+            ? `/pemasok?q=${encodeURIComponent(rawQuery)}`
+            : "/pemasok",
+          items: pemasokRows.map((row) => ({
+            id: `pemasok-${row.id}`,
+            title: row.namaPemasok,
+            code: row.kodePemasok,
+            meta: [
+              row.contactPerson,
+              row.phone,
+              row.isArchived ? "Diarsipkan" : null,
+            ]
+              .filter(Boolean)
+              .join(" · ") || "Pemasok Aktif",
+            href: `/pemasok?q=${encodeURIComponent(row.kodePemasok)}`,
+          })),
+        });
+      }
+    }
+
+    // 4. Pelanggan (requires pelanggan:view)
+    if (hasPermission(session, "pelanggan:view")) {
+      const pelangganRows = await db
+        .select({
+          id: pelanggan.id,
+          kodePelanggan: pelanggan.kodePelanggan,
+          namaPelanggan: pelanggan.namaPelanggan,
+          tipePelanggan: pelanggan.tipePelanggan,
+          contactPerson: pelanggan.contactPerson,
+          phone: pelanggan.phone,
+          isArchived: pelanggan.isArchived,
+        })
+        .from(pelanggan)
+        .where(
+          pattern
+            ? or(
+                ilike(pelanggan.kodePelanggan, pattern),
+                ilike(pelanggan.namaPelanggan, pattern),
+                ilike(pelanggan.contactPerson, pattern),
+                ilike(pelanggan.phone, pattern),
+                ilike(pelanggan.email, pattern)
+              )
+            : undefined
+        )
+        .orderBy(
+          asc(pelanggan.isArchived),
+          asc(pelanggan.namaPelanggan),
+          asc(pelanggan.id)
+        )
+        .limit(MAX_ITEMS_PER_GROUP);
+
+      if (pelangganRows.length > 0) {
+        groups.push({
+          id: "pelanggan",
+          label: "Pelanggan",
+          seeAllHref: rawQuery
+            ? `/pelanggan?q=${encodeURIComponent(rawQuery)}`
+            : "/pelanggan",
+          items: pelangganRows.map((row) => {
+            const tipeLabel =
+              row.tipePelanggan && row.tipePelanggan in TIPE_PELANGGAN_LABELS
+                ? TIPE_PELANGGAN_LABELS[row.tipePelanggan as TipePelanggan]
+                : row.tipePelanggan;
+            return {
+              id: `pelanggan-${row.id}`,
+              title: row.namaPelanggan,
+              code: row.kodePelanggan,
+              meta:
+                [
+                  tipeLabel,
+                  row.contactPerson,
+                  row.phone,
+                  row.isArchived ? "Diarsipkan" : null,
+                ]
+                  .filter(Boolean)
+                  .join(" · ") || "Pelanggan Aktif",
+              href: `/pelanggan?q=${encodeURIComponent(row.kodePelanggan)}`,
+            };
+          }),
+        });
+      }
+    }
+
+    // 5. Gudang (requires gudang:view)
+    if (hasPermission(session, "gudang:view")) {
+      const gudangRows = await db
+        .select({
+          id: gudang.id,
+          kodeGudang: gudang.kodeGudang,
+          namaGudang: gudang.namaGudang,
+          alamat: gudang.alamat,
+          isDefault: gudang.isDefault,
+          isArchived: gudang.isArchived,
+        })
+        .from(gudang)
+        .where(
+          pattern
+            ? or(
+                ilike(gudang.kodeGudang, pattern),
+                ilike(gudang.namaGudang, pattern),
+                ilike(gudang.alamat, pattern)
+              )
+            : undefined
+        )
+        .orderBy(
+          asc(gudang.isArchived),
+          desc(gudang.isDefault),
+          asc(gudang.namaGudang),
+          asc(gudang.id)
+        )
+        .limit(MAX_ITEMS_PER_GROUP);
+
+      if (gudangRows.length > 0) {
+        groups.push({
+          id: "gudang",
+          label: "Gudang",
+          seeAllHref: "/gudang",
+          items: gudangRows.map((row) => ({
+            id: `gudang-${row.id}`,
+            title: row.namaGudang,
+            code: row.kodeGudang,
+            meta:
+              [
+                row.isDefault ? "Gudang Utama" : null,
+                row.alamat,
+                row.isArchived ? "Diarsipkan" : null,
+              ]
+                .filter(Boolean)
+                .join(" · ") || "Gudang Aktif",
+            href: "/gudang",
+          })),
+        });
+      }
+    }
+
+    // 6. Penyesuaian Stok — ADJ (requires penyesuaian_stok:view)
+    if (hasPermission(session, "penyesuaian_stok:view")) {
+      const adjRows = await db
+        .select({
+          id: penyesuaianStok.id,
+          documentNumber: penyesuaianStok.documentNumber,
+          status: penyesuaianStok.status,
+          note: penyesuaianStok.note,
+          namaGudang: gudang.namaGudang,
+          reasonName: adjustmentReasons.name,
+        })
+        .from(penyesuaianStok)
+        .innerJoin(gudang, eq(penyesuaianStok.gudangId, gudang.id))
+        .innerJoin(
+          adjustmentReasons,
+          eq(penyesuaianStok.reasonId, adjustmentReasons.id)
+        )
+        .where(
+          pattern
+            ? or(
+                ilike(penyesuaianStok.documentNumber, pattern),
+                ilike(penyesuaianStok.note, pattern),
+                ilike(gudang.namaGudang, pattern),
+                ilike(gudang.kodeGudang, pattern),
+                ilike(adjustmentReasons.name, pattern)
+              )
+            : undefined
+        )
+        .orderBy(desc(penyesuaianStok.createdAt), desc(penyesuaianStok.id))
+        .limit(MAX_ITEMS_PER_GROUP);
+
+      if (adjRows.length > 0) {
+        groups.push({
+          id: "penyesuaian_stok",
+          label: "Penyesuaian Stok (ADJ)",
+          seeAllHref: "/inventaris/penyesuaian",
+          items: adjRows.map((row) => ({
+            id: `adj-${row.id}`,
+            title: `${row.documentNumber} · ${row.reasonName}`,
+            code: row.status,
+            meta: [row.namaGudang, row.note].filter(Boolean).join(" · "),
+            href: `/inventaris/penyesuaian/${row.id}`,
+          })),
+        });
+      }
+    }
+
+    // 7. Transfer Stok — TRF (requires transfer_stok:view)
+    if (hasPermission(session, "transfer_stok:view")) {
+      const srcGudang = alias(gudang, "src_gudang");
+      const dstGudang = alias(gudang, "dst_gudang");
+
+      const trfRows = await db
+        .select({
+          id: transferStok.id,
+          documentNumber: transferStok.documentNumber,
+          status: transferStok.status,
+          mode: transferStok.mode,
+          notes: transferStok.notes,
+          sourceGudangName: srcGudang.namaGudang,
+          destGudangName: dstGudang.namaGudang,
+        })
+        .from(transferStok)
+        .innerJoin(srcGudang, eq(transferStok.sourceGudangId, srcGudang.id))
+        .innerJoin(dstGudang, eq(transferStok.destGudangId, dstGudang.id))
+        .where(
+          pattern
+            ? or(
+                ilike(transferStok.documentNumber, pattern),
+                ilike(transferStok.notes, pattern),
+                ilike(srcGudang.namaGudang, pattern),
+                ilike(srcGudang.kodeGudang, pattern),
+                ilike(dstGudang.namaGudang, pattern),
+                ilike(dstGudang.kodeGudang, pattern)
+              )
+            : undefined
+        )
+        .orderBy(desc(transferStok.createdAt), desc(transferStok.id))
+        .limit(MAX_ITEMS_PER_GROUP);
+
+      if (trfRows.length > 0) {
+        groups.push({
+          id: "transfer_stok",
+          label: "Transfer Stok (TRF)",
+          seeAllHref: "/inventaris/transfer",
+          items: trfRows.map((row) => ({
+            id: `trf-${row.id}`,
+            title: `${row.documentNumber} · ${row.sourceGudangName} → ${row.destGudangName}`,
+            code: row.status,
+            meta: [
+              row.mode === "TERIMA_LANGSUNG" ? "Terima Langsung" : "Dua Tahap",
+              row.notes?.trim() || null,
+            ]
+              .filter(Boolean)
+              .join(" · "),
+            href: `/inventaris/transfer/${row.id}`,
+          })),
+        });
+      }
+    }
+
+    // 8. Stok Opname — OPN (requires stok_opname:view)
+    if (hasPermission(session, "stok_opname:view")) {
+      const opnRows = await db
+        .select({
+          id: stokOpname.id,
+          documentNumber: stokOpname.documentNumber,
+          status: stokOpname.status,
+          notes: stokOpname.notes,
+          namaGudang: gudang.namaGudang,
+        })
+        .from(stokOpname)
+        .innerJoin(gudang, eq(stokOpname.gudangId, gudang.id))
+        .where(
+          pattern
+            ? or(
+                ilike(stokOpname.documentNumber, pattern),
+                ilike(stokOpname.notes, pattern),
+                ilike(gudang.namaGudang, pattern),
+                ilike(gudang.kodeGudang, pattern)
+              )
+            : undefined
+        )
+        .orderBy(desc(stokOpname.createdAt), desc(stokOpname.id))
+        .limit(MAX_ITEMS_PER_GROUP);
+
+      if (opnRows.length > 0) {
+        groups.push({
+          id: "stok_opname",
+          label: "Stok Opname (OPN)",
+          seeAllHref: "/inventaris/opname",
+          items: opnRows.map((row) => ({
+            id: `opn-${row.id}`,
+            title: `${row.documentNumber} · ${row.namaGudang}`,
+            code: row.status,
+            meta: row.notes?.trim() || "Sesi Stok Opname",
+            href: `/inventaris/opname/${row.id}`,
+          })),
+        });
+      }
+    }
+
+    // 9. Mutasi Stok (requires mutasi_stok:view | barang_masuk:view | barang_keluar:view)
     if (
       hasAnyPermission(session, [
         "mutasi_stok:view",
@@ -104,6 +473,7 @@ export async function GET(req: Request) {
           type: mutasiStok.type,
           quantityDelta: mutasiStok.quantityDelta,
           note: mutasiStok.note,
+          documentNumber: mutasiStok.documentNumber,
           kodeSku: barang.kodeSku,
           namaBarang: barang.namaBarang,
           satuanName: satuan.name,
@@ -117,6 +487,7 @@ export async function GET(req: Request) {
                 ilike(barang.kodeSku, pattern),
                 ilike(barang.namaBarang, pattern),
                 ilike(mutasiStok.note, pattern),
+                ilike(mutasiStok.documentNumber, pattern),
                 sql`CAST(${mutasiStok.type} AS TEXT) ILIKE ${pattern}`
               )
             : undefined
@@ -135,7 +506,7 @@ export async function GET(req: Request) {
             return {
               id: `mutasi-${row.id}`,
               title: `${row.type} · ${row.namaBarang}`,
-              code: row.kodeSku,
+              code: row.documentNumber || row.kodeSku,
               meta: [
                 `${deltaText} ${row.satuanName}`,
                 row.note?.trim() || null,
@@ -149,7 +520,7 @@ export async function GET(req: Request) {
       }
     }
 
-    // 3. Pengguna (requires pengguna:view)
+    // 10. Pengguna (requires pengguna:view)
     if (hasPermission(session, "pengguna:view")) {
       const userRows = await db
         .select({
@@ -196,7 +567,7 @@ export async function GET(req: Request) {
       }
     }
 
-    // 4. Peran (requires peran:view)
+    // 11. Peran (requires peran:view)
     if (hasPermission(session, "peran:view")) {
       const roleRows = await db
         .select({
@@ -235,7 +606,7 @@ export async function GET(req: Request) {
       }
     }
 
-    // 5. Authorized Menu Shortcuts (RBAC + Progressive Disclosure)
+    // 12. Authorized Menu Shortcuts (RBAC + Progressive Disclosure)
     const lowerQ = rawQuery.toLowerCase();
     const visibleSections = getVisibleNavigation(session);
     const menuItems: GlobalSearchItem[] = [];
