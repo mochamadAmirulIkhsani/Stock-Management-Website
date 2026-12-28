@@ -2,11 +2,11 @@ import { desc, eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { getDb } from "@/db";
 import { auditLog } from "@/db/schema";
-import { authErrorResponse, requireRole } from "@/lib/auth";
+import { authErrorResponse, requirePermission } from "@/lib/auth";
 
 export async function GET(req: Request) {
   try {
-    await requireRole(["ADMIN"], req);
+    await requirePermission("log_aktivitas:view", req);
   } catch (err) {
     const res = authErrorResponse(err);
     if (res) return res;

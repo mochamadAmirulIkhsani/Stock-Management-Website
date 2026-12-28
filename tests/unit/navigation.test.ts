@@ -1,0 +1,366 @@
+import { describe, expect, it } from "vitest";
+import {
+  ACTIVE_FEATURE_IDS,
+  canAccessRoute,
+  getVisibleMobileBottomBarItems,
+  getVisibleNavigation,
+  getVisibleQuickCreateActions,
+  resolveBreadcrumbs,
+  resolveLegacyRedirect,
+} from "@/lib/navigation";
+import {
+  ALL_PERMISSION_CODES,
+  DEFAULT_ROLE_PERMISSIONS,
+  SYSTEM_ROLE_SLUGS,
+  type PermissionCode,
+} from "@/lib/rbac";
+
+function makeUser(
+  roleSlug: string,
+  permissions: readonly PermissionCode[],
+  isSuperAdmin = false
+) {
+  return {
+    roleSlug,
+    isSuperAdmin,
+    permissions: [...permissions],
+  };
+}
+
+describe("Navigation RBAC & Progressive Disclosure", () => {
+  it("hides all Milestone 2-5 modules via active-feature registry even for Super Admin", () => {
+    const superAdmin = makeUser(
+      SYSTEM_ROLE_SLUGS.SUPER_ADMIN,
+      ALL_PERMISSION_CODES,
+      true
+    );
+    const nav = getVisibleNavigation(superAdmin);
+
+    const allMenuIds = nav.flatMap((s) => s.menus.map((m) => m.id));
+    const allSubmenuIds = nav.flatMap((s) =>
+      s.menus.flatMap((m) => m.submenus.map((sub) => sub.id))
+    );
+
+    // M1 shipped modules are visible
+    expect(allMenuIds).toEqual([
+      "beranda",
+      "barang",
+      "inventaris",
+      "manajemen-pengguna",
+      "peran-hak-akses",
+      "log-aktivitas",
+      "pengaturan",
+    ]);
+
+    // M2-M5 modules are hidden (zero placeholder pages)
+    expect(allMenuIds).not.toContain("barang-masuk");
+    expect(allMenuIds).not.toContain("barang-keluar");
+    expect(allMenuIds).not.toContain("pembelian");
+    expect(allMenuIds).not.toContain("pemasok");
+    expect(allMenuIds).not.toContain("pelanggan");
+    expect(allMenuIds).not.toContain("gudang");
+    expect(allMenuIds).not.toContain("persetujuan");
+    expect(allMenuIds).not.toContain("laporan");
+    expect(allMenuIds).not.toContain("notifikasi");
+
+    // Empty "Manajemen" section is auto-hidden in M1
+    expect(nav.map((s) => s.id)).toEqual(["menu-utama", "administrasi-sistem"]);
+
+    // M2-M5 submenus inside active M1 parents are also hidden
+    expect(allSubmenuIds).not.toContain("merek");
+    expect(allSubmenuIds).not.toContain("transfer-stok");
+    expect(allSubmenuIds).not.toContain("valuasi-stok");
+    expect(allSubmenuIds).not.toContain("cadangan-pemulihan");
+
+    // M1 submenus are present
+    expect(allSubmenuIds).toContain("semua-barang");
+    expect(allSubmenuIds).toContain("kategori");
+    expect(allSubmenuIds).toContain("satuan");
+    expect(allSubmenuIds).toContain("mutasi-stok");
+    expect(allSubmenuIds).toContain("semua-pengguna");
+    expect(allSubmenuIds).toContain("semua-peran");
+    expect(allSubmenuIds).toContain("log-pengguna");
+    expect(allSubmenuIds).toContain("pengaturan-umum");
+    expect(allSubmenuIds).toContain("profil-usaha");
+    expect(allSubmenuIds).toContain("pengaturan-keamanan");
+    expect(ACTIVE_FEATURE_IDS.size).toBeGreaterThan(0);
+  });
+
+  it("hides Administrasi Sistem completely for Admin and shows only permitted operational submenus", () => {
+    const admin = makeUser(
+      SYSTEM_ROLE_SLUGS.ADMIN,
+      DEFAULT_ROLE_PERMISSIONS.admin
+    );
+    const nav = getVisibleNavigation(admin);
+
+    expect(nav.map((s) => s.id)).toEqual(["menu-utama"]);
+    const menuIds = nav[0].menus.map((m) => m.id);
+    expect(menuIds).toEqual(["beranda", "barang", "inventaris"]);
+
+    const barang = nav[0].menus.find((m) => m.id === "barang");
+    expect(barang?.submenus.map((s) => s.id)).toEqual([
+      "semua-barang",
+      "kategori",
+      "satuan",
+    ]);
+  });
+
+  it("hides empty parent groups and unpermitted submenus for Staf Gudang and Pemantau", () => {
+    const staff = makeUser(
+      SYSTEM_ROLE_SLUGS.WAREHOUSE_STAFF,
+      DEFAULT_ROLE_PERMISSIONS.warehouse_staff
+    );
+    const staffNav = getVisibleNavigation(staff);
+    expect(staffNav.map((s) => s.id)).toEqual(["menu-utama"]);
+    const staffBarang = staffNav[0].menus.find((m) => m.id === "barang");
+    expect(staffBarang?.submenus.map((s) => s.id)).toEqual(["semua-barang"]);
+    expect(staffNav[0].menus.map((m) => m.id)).toEqual([
+      "beranda",
+      "barang",
+      "inventaris",
+    ]);
+
+    const viewer = makeUser(
+      SYSTEM_ROLE_SLUGS.VIEWER,
+      DEFAULT_ROLE_PERMISSIONS.viewer
+    );
+    const viewerNav = getVisibleNavigation(viewer);
+    expect(viewerNav.map((s) => s.id)).toEqual(["menu-utama"]);
+    // Viewer has no mutasi/masuk/keluar view permissions, so Inventaris parent is hidden
+    expect(viewerNav[0].menus.map((m) => m.id)).toEqual(["beranda", "barang"]);
+  });
+
+  it("filters mobile bottom bar items strictly by RBAC permissions", () => {
+    const staff = makeUser(
+      SYSTEM_ROLE_SLUGS.WAREHOUSE_STAFF,
+      DEFAULT_ROLE_PERMISSIONS.warehouse_staff
+    );
+    expect(getVisibleMobileBottomBarItems(staff).map((i) => i.id)).toEqual([
+      "beranda",
+      "masuk",
+      "keluar",
+      "barang",
+    ]);
+
+    const viewer = makeUser(
+      SYSTEM_ROLE_SLUGS.VIEWER,
+      DEFAULT_ROLE_PERMISSIONS.viewer
+    );
+    expect(getVisibleMobileBottomBarItems(viewer).map((i) => i.id)).toEqual([
+      "beranda",
+      "barang",
+    ]);
+
+    const purchasing = makeUser(
+      SYSTEM_ROLE_SLUGS.PURCHASING_STAFF,
+      DEFAULT_ROLE_PERMISSIONS.purchasing_staff
+    );
+    expect(getVisibleMobileBottomBarItems(purchasing).map((i) => i.id)).toEqual([
+      "beranda",
+      "masuk",
+      "barang",
+    ]);
+  });
+});
+
+describe("Breadcrumbs resolution", () => {
+  it("hides breadcrumbs on root /", () => {
+    expect(resolveBreadcrumbs("/")).toEqual([]);
+  });
+
+  it("formats 2-level Indonesian breadcrumbs with meaningful entity identifiers", () => {
+    expect(resolveBreadcrumbs("/barang/kategori")).toEqual([
+      { label: "Beranda", href: "/" },
+      { label: "Barang", href: "/barang" },
+      { label: "Kategori" },
+    ]);
+
+    expect(resolveBreadcrumbs("/inventaris/mutasi")).toEqual([
+      { label: "Beranda", href: "/" },
+      { label: "Inventaris", href: "/inventaris/mutasi" },
+      { label: "Mutasi Stok" },
+    ]);
+
+    expect(resolveBreadcrumbs("/barang", "SKU-001")).toEqual([
+      { label: "Beranda", href: "/" },
+      { label: "Barang", href: "/barang" },
+      { label: "Semua Barang", href: "/barang" },
+      { label: "SKU-001" },
+    ]);
+
+    expect(resolveBreadcrumbs("/log-aktivitas/pengguna")).toEqual([
+      { label: "Beranda", href: "/" },
+      { label: "Log Aktivitas", href: "/log-aktivitas/pengguna" },
+      { label: "Aktivitas Pengguna" },
+    ]);
+
+    expect(resolveBreadcrumbs("/akun/profil")).toEqual([
+      { label: "Beranda", href: "/" },
+      { label: "Akun" },
+      { label: "Profil Saya" },
+    ]);
+
+    expect(resolveBreadcrumbs("/akun/pengaturan")).toEqual([
+      { label: "Beranda", href: "/" },
+      { label: "Akun" },
+      { label: "Pengaturan Akun" },
+    ]);
+  });
+});
+
+describe("Legacy v1 HTTP 308 redirects", () => {
+  it("maps all 6 v1 URLs to canonical Indonesian routes with status 308 and preserves query strings", () => {
+    expect(resolveLegacyRedirect("/kategori")).toEqual({
+      destination: "/barang/kategori",
+      status: 308,
+    });
+    expect(resolveLegacyRedirect("/satuan")).toEqual({
+      destination: "/barang/satuan",
+      status: 308,
+    });
+    expect(resolveLegacyRedirect("/mutasi", "?type=MASUK&barangId=7")).toEqual({
+      destination: "/inventaris/mutasi?type=MASUK&barangId=7",
+      status: 308,
+    });
+    expect(resolveLegacyRedirect("/admin/users")).toEqual({
+      destination: "/pengguna",
+      status: 308,
+    });
+    expect(resolveLegacyRedirect("/admin/audit-log")).toEqual({
+      destination: "/log-aktivitas/pengguna",
+      status: 308,
+    });
+    expect(resolveLegacyRedirect("/admin/settings")).toEqual({
+      destination: "/pengaturan/profil-usaha",
+      status: 308,
+    });
+    expect(resolveLegacyRedirect("/barang")).toBeNull();
+  });
+});
+
+describe("Route RBAC authorization guards", () => {
+  it("allows Super Admin on all routes and blocks unauthorized roles on direct URLs", () => {
+    const superAdmin = makeUser(
+      SYSTEM_ROLE_SLUGS.SUPER_ADMIN,
+      ALL_PERMISSION_CODES,
+      true
+    );
+    const staff = makeUser(
+      SYSTEM_ROLE_SLUGS.WAREHOUSE_STAFF,
+      DEFAULT_ROLE_PERMISSIONS.warehouse_staff
+    );
+    const viewer = makeUser(
+      SYSTEM_ROLE_SLUGS.VIEWER,
+      DEFAULT_ROLE_PERMISSIONS.viewer
+    );
+
+    expect(canAccessRoute(superAdmin, "/peran")).toBe(true);
+    expect(canAccessRoute(superAdmin, "/pengaturan/keamanan")).toBe(true);
+    expect(canAccessRoute(superAdmin, "/log-aktivitas/pengguna")).toBe(true);
+
+    // Staff cannot access admin or master-manage-only pages
+    expect(canAccessRoute(staff, "/")).toBe(true);
+    expect(canAccessRoute(staff, "/barang")).toBe(true);
+    expect(canAccessRoute(staff, "/inventaris/mutasi")).toBe(true);
+    expect(canAccessRoute(staff, "/akun/profil")).toBe(true);
+    expect(canAccessRoute(staff, "/barang/kategori")).toBe(false);
+    expect(canAccessRoute(staff, "/barang/satuan")).toBe(false);
+    expect(canAccessRoute(staff, "/pengguna")).toBe(false);
+    expect(canAccessRoute(staff, "/peran")).toBe(false);
+    expect(canAccessRoute(staff, "/log-aktivitas/pengguna")).toBe(false);
+    expect(canAccessRoute(staff, "/pengaturan/umum")).toBe(false);
+
+    // Viewer cannot access mutasi or admin pages
+    expect(canAccessRoute(viewer, "/barang")).toBe(true);
+    expect(canAccessRoute(viewer, "/inventaris/mutasi")).toBe(false);
+    expect(canAccessRoute(viewer, "/pengguna")).toBe(false);
+  });
+
+  it("aligns /peran and /peran/hak-akses for both peran:view-only and peran:manage-only users", () => {
+    const peranViewOnly = makeUser("custom_role_viewer", ["peran:view"]);
+    const peranManageOnly = makeUser("custom_role_manager", ["peran:manage"]);
+
+    // peran:view-only can open /peran and /peran/hak-akses (read-only), but not /peran/buat
+    expect(canAccessRoute(peranViewOnly, "/peran")).toBe(true);
+    expect(canAccessRoute(peranViewOnly, "/peran/hak-akses")).toBe(true);
+    expect(canAccessRoute(peranViewOnly, "/peran/buat")).toBe(false);
+
+    const viewNav = getVisibleNavigation(peranViewOnly);
+    const viewPeranSubmenus =
+      viewNav
+        .flatMap((s) => s.menus)
+        .find((m) => m.id === "peran-hak-akses")
+        ?.submenus.map((sub) => sub.href) ?? [];
+    expect(viewPeranSubmenus).toEqual(["/peran", "/peran/hak-akses"]);
+
+    // peran:manage-only can open /peran, /peran/buat, and /peran/hak-akses
+    expect(canAccessRoute(peranManageOnly, "/peran")).toBe(true);
+    expect(canAccessRoute(peranManageOnly, "/peran/buat")).toBe(true);
+    expect(canAccessRoute(peranManageOnly, "/peran/hak-akses")).toBe(true);
+
+    const manageNav = getVisibleNavigation(peranManageOnly);
+    const managePeranSubmenus =
+      manageNav
+        .flatMap((s) => s.menus)
+        .find((m) => m.id === "peran-hak-akses")
+        ?.submenus.map((sub) => sub.href) ?? [];
+    expect(managePeranSubmenus).toEqual([
+      "/peran",
+      "/peran/buat",
+      "/peran/hak-akses",
+    ]);
+  });
+});
+
+describe("Hybrid Quick Create RBAC & Progressive Disclosure", () => {
+  it("hides Quick Create completely for Pemantau (zero create permissions)", () => {
+    const viewer = makeUser(
+      SYSTEM_ROLE_SLUGS.VIEWER,
+      DEFAULT_ROLE_PERMISSIONS.viewer
+    );
+    expect(getVisibleQuickCreateActions(viewer)).toEqual([]);
+  });
+
+  it("shows only permitted Milestone 1 operational actions for Staf Gudang (navigate mode)", () => {
+    const staff = makeUser(
+      SYSTEM_ROLE_SLUGS.WAREHOUSE_STAFF,
+      DEFAULT_ROLE_PERMISSIONS.warehouse_staff
+    );
+    const actions = getVisibleQuickCreateActions(staff);
+    expect(actions.map((a) => ({ id: a.id, mode: a.mode, href: a.href }))).toEqual([
+      { id: "barang-masuk", mode: "navigate", href: "/inventaris/mutasi?type=MASUK" },
+      { id: "barang-keluar", mode: "navigate", href: "/inventaris/mutasi?type=KELUAR" },
+    ]);
+  });
+
+  it("shows hybrid inline modal for Tambah Barang and navigate actions for Admin & Super Admin", () => {
+    const admin = makeUser(
+      SYSTEM_ROLE_SLUGS.ADMIN,
+      DEFAULT_ROLE_PERMISSIONS.admin
+    );
+    const adminActions = getVisibleQuickCreateActions(admin);
+    expect(adminActions.map((a) => ({ id: a.id, mode: a.mode }))).toEqual([
+      { id: "barang-masuk", mode: "navigate" },
+      { id: "barang-keluar", mode: "navigate" },
+      { id: "tambah-barang", mode: "modal" },
+    ]);
+
+    const superAdmin = makeUser(
+      SYSTEM_ROLE_SLUGS.SUPER_ADMIN,
+      ALL_PERMISSION_CODES,
+      true
+    );
+    const superActions = getVisibleQuickCreateActions(superAdmin);
+    expect(superActions.map((a) => a.id)).toEqual([
+      "barang-masuk",
+      "barang-keluar",
+      "tambah-barang",
+      "tambah-pengguna",
+      "buat-peran",
+    ]);
+    // Milestone 2-5 create actions must remain hidden
+    expect(superActions.map((a) => a.id)).not.toContain("tambah-pemasok");
+    expect(superActions.map((a) => a.id)).not.toContain("tambah-pelanggan");
+    expect(superActions.map((a) => a.id)).not.toContain("transfer-stok");
+  });
+});

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getDb } from "@/db";
-import { authErrorResponse, requireRole } from "@/lib/auth";
+import { authErrorResponse, requirePermission } from "@/lib/auth";
 import { parsePositiveIntId } from "@/lib/master-data";
 import {
   MutasiStokError,
@@ -13,7 +13,7 @@ export async function POST(
   context: { params: Promise<{ id: string }> }
 ) {
   try {
-    const user = await requireRole(["ADMIN"], req);
+    const user = await requirePermission("mutasi_stok:void", req);
     const { id } = await context.params;
     const mutasiId = parsePositiveIntId(id);
     if (!mutasiId) {

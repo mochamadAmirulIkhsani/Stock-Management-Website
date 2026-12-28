@@ -1,6 +1,7 @@
 import zlib from "node:zlib";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { startTestDatabase, type TestDatabase } from "../helpers/pg-test-harness";
+import { getSystemRoleIds } from "../helpers/rbac-test-helper";
 import { runMigrations } from "@/db/migrate";
 import { closePool } from "@/db";
 import { createSessionToken, SESSION_COOKIE_NAME } from "@/lib/auth";
@@ -27,25 +28,26 @@ describe("Admin Backup Snapshot (#19)", () => {
       "TRUNCATE TABLE audit_log, mutasi_stok, barang, kategori, satuan, store_settings, users RESTART IDENTITY CASCADE"
     );
 
+    const roleIds = await getSystemRoleIds();
     const pwHash = hashPassword("SandiKuat123!");
     const adminRes = await testDb.pool.query<{ id: number }>(
-      `INSERT INTO users (username, email, password_hash, role, is_active)
-       VALUES ('admin19', 'admin19@example.id', $1, 'ADMIN', true)
+      `INSERT INTO users (username, email, password_hash, role_id, is_active)
+       VALUES ('admin19', 'admin19@example.id', $1, $2, true)
        RETURNING id`,
-      [pwHash]
+      [pwHash, roleIds.super_admin]
     );
     adminId = adminRes.rows[0].id;
 
     const stafRes = await testDb.pool.query<{ id: number }>(
-      `INSERT INTO users (username, email, password_hash, role, is_active)
-       VALUES ('staf19', 'staf19@example.id', $1, 'STAF', true)
+      `INSERT INTO users (username, email, password_hash, role_id, is_active)
+       VALUES ('staf19', 'staf19@example.id', $1, $2, true)
        RETURNING id`,
-      [pwHash]
+      [pwHash, roleIds.warehouse_staff]
     );
     stafId = stafRes.rows[0].id;
 
-    adminCookie = `${SESSION_COOKIE_NAME}=${createSessionToken(adminId, "ADMIN")}`;
-    stafCookie = `${SESSION_COOKIE_NAME}=${createSessionToken(stafId, "STAF")}`;
+    adminCookie = `${SESSION_COOKIE_NAME}=${createSessionToken(adminId, 1)}`;
+    stafCookie = `${SESSION_COOKIE_NAME}=${createSessionToken(stafId, 1)}`;
 
     await testDb.pool.query(
       `INSERT INTO store_settings (business_name, address_contact, logo_path, setup_completed_at)

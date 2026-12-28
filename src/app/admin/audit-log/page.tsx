@@ -3,7 +3,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getDb } from "@/db";
 import { auditLog } from "@/db/schema";
-import { getSession } from "@/lib/auth";
+import { getSession, hasPermission } from "@/lib/auth";
 import { isSetupComplete } from "@/lib/setup";
 import { AuditLogClient } from "./audit-log-client";
 
@@ -19,13 +19,13 @@ export default async function AdminAuditLogPage() {
     redirect("/login");
   }
 
-  if (session.role !== "ADMIN") {
+  if (!hasPermission(session, "log_aktivitas:view")) {
     return (
       <main className="mx-auto flex min-h-screen max-w-lg flex-col items-center justify-center px-4 py-12 text-center">
         <div className="w-full rounded-xl border border-red-200 bg-white p-8 shadow-sm">
           <h1 className="text-xl font-semibold text-slate-900">Akses Ditolak</h1>
           <p className="mt-2 text-sm text-slate-600">
-            Halaman Audit Log hanya dapat diakses oleh Admin.
+            Anda tidak memiliki hak akses untuk membuka halaman ini.
           </p>
           <Link
             href="/"

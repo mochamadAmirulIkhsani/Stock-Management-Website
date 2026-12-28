@@ -6,6 +6,7 @@ import {
   isSetupComplete,
   SetupAlreadyCompletedError,
 } from "@/lib/setup";
+import { validatePasswordWithCurrentPolicy } from "@/lib/system-settings";
 import {
   InvalidLogoError,
   removeUploadedFile,
@@ -73,6 +74,13 @@ export async function POST(req: Request) {
     );
   }
 
+  const policyCheck = await validatePasswordWithCurrentPolicy(
+    parsed.data.password
+  );
+  if (!policyCheck.valid) {
+    return NextResponse.json({ error: policyCheck.message }, { status: 400 });
+  }
+
   let logoPath: string | null = null;
   const logoEntry = formData.get("logo");
   if (logoEntry instanceof File && logoEntry.size > 0) {
@@ -87,6 +95,7 @@ export async function POST(req: Request) {
   }
 
   let adminUserId: number;
+  let sessionVersion: number;
   try {
     const result = await completeInitialSetup({
       businessName: parsed.data.businessName,
@@ -97,6 +106,7 @@ export async function POST(req: Request) {
       password: parsed.data.password,
     });
     adminUserId = result.adminUserId;
+    sessionVersion = result.sessionVersion;
   } catch (err) {
     await removeUploadedFile(logoPath);
     if (err instanceof SetupAlreadyCompletedError) {
@@ -112,6 +122,6 @@ export async function POST(req: Request) {
     { ok: true, businessName: parsed.data.businessName },
     { status: 201 }
   );
-  setSessionCookie(res, adminUserId, "ADMIN", req);
+  setSessionCookie(res, adminUserId, sessionVersion, req);
   return res;
 }

@@ -79,14 +79,18 @@ describe("Setup API (/api/setup)", () => {
       username: string;
       email: string;
       password_hash: string;
-      role: string;
+      role_slug: string;
       is_active: boolean;
-    }>("SELECT username, email, password_hash, role, is_active FROM users");
+    }>(`
+      SELECT u.username, u.email, u.password_hash, r.slug AS role_slug, u.is_active
+      FROM users u
+      INNER JOIN roles r ON r.id = u.role_id
+    `);
     expect(userRows.rows).toHaveLength(1);
     expect(userRows.rows[0]).toMatchObject({
       username: "admin",
       email: "admin@berkahjaya.id",
-      role: "ADMIN",
+      role_slug: "super_admin",
       is_active: true,
     });
     expect(userRows.rows[0].password_hash).not.toBe("SandiRahasia123!");
@@ -126,6 +130,23 @@ describe("Setup API (/api/setup)", () => {
 
     const statusRes = await getSetupStatus();
     expect(await statusRes.json()).toEqual({ setupCompleted: false });
+  });
+
+  it("rejects initial Super Admin password that violates default alphanumeric policy with 400", async () => {
+    const formData = new FormData();
+    formData.set("businessName", "Toko Policy");
+    formData.set("username", "admin_policy");
+    formData.set("email", "admin@policy.id");
+    formData.set("password", "sanditanpaangka");
+
+    const res = await postSetup(
+      new Request("http://localhost/api/setup", {
+        method: "POST",
+        body: formData,
+      })
+    );
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toContain("huruf dan angka");
   });
 
   it("permanently locks POST /api/setup (returns 404) once setup is complete", async () => {

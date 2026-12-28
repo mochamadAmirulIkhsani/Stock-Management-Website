@@ -6,6 +6,7 @@ import { runMigrations } from "@/db/migrate";
 import { auditLog, storeSettings, users } from "@/db/schema";
 import { hashPassword } from "@/lib/password";
 import { startTestDatabase, type TestDatabase } from "../helpers/pg-test-harness";
+import { getSystemRoleIds } from "../helpers/rbac-test-helper";
 import { POST as postLogin } from "@/app/api/auth/login/route";
 
 describe("CLI Admin Password Recovery (admin:reset-password)", () => {
@@ -25,6 +26,7 @@ describe("CLI Admin Password Recovery (admin:reset-password)", () => {
       "TRUNCATE TABLE audit_log, store_settings, users RESTART IDENTITY CASCADE"
     );
     const db = getDb();
+    const roleIds = await getSystemRoleIds();
     await db.insert(storeSettings).values({
       businessName: "Toko Uji CLI",
       setupCompletedAt: new Date(),
@@ -34,14 +36,14 @@ describe("CLI Admin Password Recovery (admin:reset-password)", () => {
         username: "admin_utama",
         email: "admin@toko.id",
         passwordHash: hashPassword("AdminLama123!"),
-        role: "ADMIN",
+        roleId: roleIds.super_admin,
         isActive: true,
       },
       {
         username: "staf_satu",
         email: "staf@toko.id",
         passwordHash: hashPassword("StafSandi123!"),
-        role: "STAF",
+        roleId: roleIds.warehouse_staff,
         isActive: true,
       },
     ]);
@@ -122,5 +124,64 @@ describe("CLI Admin Password Recovery (admin:reset-password)", () => {
         }
       )
     ).toThrow();
+  });
+
+  it("enforces current password policy and clears lockout fields on locked-out Super Admin", async () => {
+    // Rejects non-alphanumeric password under default policy
+    expect(() =>
+      execFileSync(
+        process.execPath,
+        [tsxCli, cliScript, "--identifier", "admin_utama", "--password", "sanditanpaangka"],
+        {
+          env: { ...process.env, DATABASE_URL: testDb.connectionString },
+          stdio: "pipe",
+        }
+      )
+    ).toThrow();
+
+    // Lock out admin_utama
+    await testDb.pool.query(
+      `UPDATE users
+       SET failed_login_count = 5,
+           first_failed_login_at = NOW(),
+           locked_until = NOW() + INTERVAL '30 minutes'
+       WHERE username = 'admin_utama'`
+    );
+
+    // Locked-out login returns 423
+    const lockedRes = await postLogin(
+      new Request("http://localhost/api/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          identifier: "admin_utama",
+          password: "AdminLama123!",
+        }),
+      })
+    );
+    expect(lockedRes.status).toBe(423);
+
+    // CLI reset unlocks the account and sets valid new password
+    execFileSync(
+      process.execPath,
+      [tsxCli, cliScript, "--identifier", "admin_utama", "--password", "SandiBukaKunci123!"],
+      {
+        env: { ...process.env, DATABASE_URL: testDb.connectionString },
+        encoding: "utf8",
+      }
+    );
+
+    // Immediately able to log in with new password
+    const unlockedLoginRes = await postLogin(
+      new Request("http://localhost/api/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          identifier: "admin_utama",
+          password: "SandiBukaKunci123!",
+        }),
+      })
+    );
+    expect(unlockedLoginRes.status).toBe(200);
   });
 });

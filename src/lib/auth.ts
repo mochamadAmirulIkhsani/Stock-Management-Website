@@ -3,16 +3,20 @@ import { eq, or, sql } from "drizzle-orm";
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { getDb } from "@/db";
-import { users, type User } from "@/db/schema";
+import { permissions, rolePermissions, roles, users } from "@/db/schema";
+import {
+  ALL_PERMISSION_CODES,
+  SYSTEM_ROLE_SLUGS,
+  type PermissionCode,
+} from "@/lib/rbac";
+import { getKeamananSettings } from "@/lib/system-settings";
 
 export const SESSION_COOKIE_NAME = "stock_session";
 const SESSION_TTL_SECONDS = 60 * 60 * 24 * 7; // 7 days
 
-export type UserRole = User["role"];
-
 export interface SessionPayload {
   userId: number;
-  role: UserRole;
+  sessionVersion: number;
   exp: number;
 }
 
@@ -20,7 +24,13 @@ export interface SessionUser {
   id: number;
   username: string;
   email: string;
-  role: UserRole;
+  namaLengkap: string | null;
+  roleId: number;
+  roleSlug: string;
+  roleName: string;
+  isSuperAdmin: boolean;
+  permissions: PermissionCode[];
+  sessionVersion: number;
 }
 
 export class UnauthorizedError extends Error {
@@ -31,7 +41,9 @@ export class UnauthorizedError extends Error {
 }
 
 export class ForbiddenError extends Error {
-  constructor(message = "Akses ditolak. Anda tidak memiliki izin untuk tindakan ini.") {
+  constructor(
+    message = "Akses ditolak. Anda tidak memiliki izin untuk tindakan ini."
+  ) {
     super(message);
     this.name = "ForbiddenError";
   }
@@ -48,7 +60,9 @@ function getAuthSecret(): string {
   }
   if (!globalThis.__fallbackAuthSecret) {
     if (process.env.NODE_ENV === "production") {
-      console.warn("AUTH_SECRET tidak disetel; menggunakan secret sementara untuk proses ini.");
+      console.warn(
+        "AUTH_SECRET tidak disetel; menggunakan secret sementara untuk proses ini."
+      );
     }
     globalThis.__fallbackAuthSecret = randomBytes(32).toString("hex");
   }
@@ -78,18 +92,26 @@ function signPayload(encodedPayload: string): string {
     .digest("base64url");
 }
 
-export function createSessionToken(userId: number, role: UserRole): string {
+export function createSessionToken(
+  userId: number,
+  sessionVersion: number,
+  ttlSeconds: number = SESSION_TTL_SECONDS
+): string {
   const payload: SessionPayload = {
     userId,
-    role,
-    exp: Math.floor(Date.now() / 1000) + SESSION_TTL_SECONDS,
+    sessionVersion,
+    exp: Math.floor(Date.now() / 1000) + ttlSeconds,
   };
-  const encodedPayload = Buffer.from(JSON.stringify(payload), "utf8").toString("base64url");
+  const encodedPayload = Buffer.from(JSON.stringify(payload), "utf8").toString(
+    "base64url"
+  );
   const signature = signPayload(encodedPayload);
   return `${encodedPayload}.${signature}`;
 }
 
-export function verifySessionToken(token: string | undefined | null): SessionPayload | null {
+export function verifySessionToken(
+  token: string | undefined | null
+): SessionPayload | null {
   if (!token) return null;
   const parts = token.split(".");
   if (parts.length !== 2) return null;
@@ -101,7 +123,10 @@ export function verifySessionToken(token: string | undefined | null): SessionPay
   const sigBuf = Buffer.from(signature, "utf8");
   const expectedBuf = Buffer.from(expectedSig, "utf8");
 
-  if (sigBuf.length !== expectedBuf.length || !timingSafeEqual(sigBuf, expectedBuf)) {
+  if (
+    sigBuf.length !== expectedBuf.length ||
+    !timingSafeEqual(sigBuf, expectedBuf)
+  ) {
     return null;
   }
 
@@ -113,7 +138,9 @@ export function verifySessionToken(token: string | undefined | null): SessionPay
     if (
       typeof parsed.userId !== "number" ||
       !Number.isInteger(parsed.userId) ||
-      (parsed.role !== "ADMIN" && parsed.role !== "STAF") ||
+      typeof parsed.sessionVersion !== "number" ||
+      !Number.isInteger(parsed.sessionVersion) ||
+      parsed.sessionVersion < 1 ||
       typeof parsed.exp !== "number" ||
       parsed.exp <= Math.floor(Date.now() / 1000)
     ) {
@@ -122,7 +149,7 @@ export function verifySessionToken(token: string | undefined | null): SessionPay
 
     return {
       userId: parsed.userId,
-      role: parsed.role,
+      sessionVersion: parsed.sessionVersion,
       exp: parsed.exp,
     };
   } catch {
@@ -133,10 +160,11 @@ export function verifySessionToken(token: string | undefined | null): SessionPay
 export function setSessionCookie(
   res: NextResponse,
   userId: number,
-  role: UserRole,
-  req?: Request
+  sessionVersion: number,
+  req?: Request,
+  ttlSeconds: number = SESSION_TTL_SECONDS
 ): void {
-  const token = createSessionToken(userId, role);
+  const token = createSessionToken(userId, sessionVersion, ttlSeconds);
   res.cookies.set({
     name: SESSION_COOKIE_NAME,
     value: token,
@@ -144,7 +172,7 @@ export function setSessionCookie(
     sameSite: "lax",
     secure: shouldUseSecureCookie(req),
     path: "/",
-    maxAge: SESSION_TTL_SECONDS,
+    maxAge: ttlSeconds,
   });
 }
 
@@ -161,7 +189,10 @@ export function clearSessionCookie(res: NextResponse, req?: Request): void {
   });
 }
 
-function parseCookieHeader(cookieHeader: string | null, name: string): string | undefined {
+function parseCookieHeader(
+  cookieHeader: string | null,
+  name: string
+): string | undefined {
   if (!cookieHeader) return undefined;
   const pairs = cookieHeader.split(";");
   for (const pair of pairs) {
@@ -175,7 +206,9 @@ function parseCookieHeader(cookieHeader: string | null, name: string): string | 
   return undefined;
 }
 
-export async function getSessionTokenFromRequest(req?: Request): Promise<string | undefined> {
+export async function getSessionTokenFromRequest(
+  req?: Request
+): Promise<string | undefined> {
   if (req) {
     return parseCookieHeader(req.headers.get("cookie"), SESSION_COOKIE_NAME);
   }
@@ -183,34 +216,129 @@ export async function getSessionTokenFromRequest(req?: Request): Promise<string 
   return cookieStore.get(SESSION_COOKIE_NAME)?.value;
 }
 
+export async function loadSessionUserById(
+  userId: number
+): Promise<
+  (SessionUser & { isActive: boolean; lastActivityAt: Date | null }) | null
+> {
+  const db = getDb();
+  const [row] = await db
+    .select({
+      id: users.id,
+      username: users.username,
+      email: users.email,
+      namaLengkap: users.namaLengkap,
+      roleId: users.roleId,
+      roleSlug: roles.slug,
+      roleName: roles.name,
+      isActive: users.isActive,
+      lastActivityAt: users.lastActivityAt,
+      sessionVersion: users.sessionVersion,
+    })
+    .from(users)
+    .innerJoin(roles, eq(users.roleId, roles.id))
+    .where(eq(users.id, userId))
+    .limit(1);
+
+  if (!row) {
+    return null;
+  }
+
+  const isSuperAdmin = row.roleSlug === SYSTEM_ROLE_SLUGS.SUPER_ADMIN;
+  let userPermissions: PermissionCode[];
+
+  if (isSuperAdmin) {
+    userPermissions = [...ALL_PERMISSION_CODES];
+  } else {
+    const permRows = await db
+      .select({ code: permissions.code })
+      .from(rolePermissions)
+      .innerJoin(permissions, eq(rolePermissions.permissionId, permissions.id))
+      .where(eq(rolePermissions.roleId, row.roleId));
+    userPermissions = permRows.map((p) => p.code as PermissionCode);
+  }
+
+  return {
+    id: row.id,
+    username: row.username,
+    email: row.email,
+    namaLengkap: row.namaLengkap,
+    roleId: row.roleId,
+    roleSlug: row.roleSlug,
+    roleName: row.roleName,
+    isSuperAdmin,
+    permissions: userPermissions,
+    sessionVersion: row.sessionVersion,
+    isActive: row.isActive,
+    lastActivityAt: row.lastActivityAt,
+  };
+}
+
 export async function getSession(req?: Request): Promise<SessionUser | null> {
   const token = await getSessionTokenFromRequest(req);
   const payload = verifySessionToken(token);
   if (!payload) return null;
 
-  const db = getDb();
-  const [user] = await db
-    .select({
-      id: users.id,
-      username: users.username,
-      email: users.email,
-      role: users.role,
-      isActive: users.isActive,
-    })
-    .from(users)
-    .where(eq(users.id, payload.userId))
-    .limit(1);
-
-  if (!user || !user.isActive) {
+  const user = await loadSessionUserById(payload.userId);
+  if (!user || !user.isActive || user.sessionVersion !== payload.sessionVersion) {
     return null;
   }
 
-  return {
-    id: user.id,
-    username: user.username,
-    email: user.email,
-    role: user.role,
-  };
+  const now = new Date();
+  const keamanan = await getKeamananSettings();
+  const idleTimeoutMs = keamanan.idleTimeoutMinutes * 60_000;
+
+  if (
+    user.lastActivityAt !== null &&
+    now.getTime() - user.lastActivityAt.getTime() > idleTimeoutMs
+  ) {
+    return null;
+  }
+
+  const db = getDb();
+  await db
+    .update(users)
+    .set({ lastActivityAt: now })
+    .where(eq(users.id, user.id));
+
+  const {
+    isActive: _isActive,
+    lastActivityAt: _lastActivityAt,
+    ...sessionUser
+  } = user;
+  void _isActive;
+  void _lastActivityAt;
+  return sessionUser;
+}
+
+export function hasPermission(
+  user: Pick<SessionUser, "roleSlug" | "isSuperAdmin" | "permissions">,
+  permission: PermissionCode
+): boolean {
+  if (user.isSuperAdmin || user.roleSlug === SYSTEM_ROLE_SLUGS.SUPER_ADMIN) {
+    return true;
+  }
+  return user.permissions.includes(permission);
+}
+
+export function hasAnyPermission(
+  user: Pick<SessionUser, "roleSlug" | "isSuperAdmin" | "permissions">,
+  required: readonly PermissionCode[]
+): boolean {
+  if (user.isSuperAdmin || user.roleSlug === SYSTEM_ROLE_SLUGS.SUPER_ADMIN) {
+    return true;
+  }
+  return required.some((perm) => user.permissions.includes(perm));
+}
+
+export function hasAllPermissions(
+  user: Pick<SessionUser, "roleSlug" | "isSuperAdmin" | "permissions">,
+  required: readonly PermissionCode[]
+): boolean {
+  if (user.isSuperAdmin || user.roleSlug === SYSTEM_ROLE_SLUGS.SUPER_ADMIN) {
+    return true;
+  }
+  return required.every((perm) => user.permissions.includes(perm));
 }
 
 export async function requireAuth(req?: Request): Promise<SessionUser> {
@@ -221,17 +349,35 @@ export async function requireAuth(req?: Request): Promise<SessionUser> {
   return user;
 }
 
-export async function requireRole(
-  allowedRoles: readonly UserRole[],
+export async function requirePermission(
+  permission: PermissionCode,
   req?: Request
 ): Promise<SessionUser> {
   const user = await requireAuth(req);
-  if (!allowedRoles.includes(user.role)) {
-    throw new ForbiddenError(
-      allowedRoles.length === 1 && allowedRoles[0] === "ADMIN"
-        ? "Akses ditolak. Hanya Admin yang diizinkan."
-        : "Akses ditolak. Anda tidak memiliki izin untuk tindakan ini."
-    );
+  if (!hasPermission(user, permission)) {
+    throw new ForbiddenError();
+  }
+  return user;
+}
+
+export async function requireAnyPermission(
+  required: readonly PermissionCode[],
+  req?: Request
+): Promise<SessionUser> {
+  const user = await requireAuth(req);
+  if (!hasAnyPermission(user, required)) {
+    throw new ForbiddenError();
+  }
+  return user;
+}
+
+export async function requireAllPermissions(
+  required: readonly PermissionCode[],
+  req?: Request
+): Promise<SessionUser> {
+  const user = await requireAuth(req);
+  if (!hasAllPermissions(user, required)) {
+    throw new ForbiddenError();
   }
   return user;
 }
@@ -250,8 +396,26 @@ export async function findUserByIdentifier(identifier: string) {
   const normalized = identifier.trim();
   const db = getDb();
   const [user] = await db
-    .select()
+    .select({
+      id: users.id,
+      username: users.username,
+      email: users.email,
+      namaLengkap: users.namaLengkap,
+      passwordHash: users.passwordHash,
+      roleId: users.roleId,
+      roleSlug: roles.slug,
+      roleName: roles.name,
+      isActive: users.isActive,
+      lastLoginAt: users.lastLoginAt,
+      lastActivityAt: users.lastActivityAt,
+      failedLoginCount: users.failedLoginCount,
+      firstFailedLoginAt: users.firstFailedLoginAt,
+      lockedUntil: users.lockedUntil,
+      sessionVersion: users.sessionVersion,
+      createdAt: users.createdAt,
+    })
     .from(users)
+    .innerJoin(roles, eq(users.roleId, roles.id))
     .where(
       or(
         eq(users.username, normalized),

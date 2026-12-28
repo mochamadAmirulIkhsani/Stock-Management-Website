@@ -5,7 +5,7 @@ import path from "node:path";
 import { expect, test } from "@playwright/test";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { runMigrations } from "../../src/db/migrate";
-import { barang, mutasiStok, satuan, storeSettings, users } from "../../src/db/schema";
+import { barang, mutasiStok, roles, satuan, storeSettings, users } from "../../src/db/schema";
 import { hashPassword } from "../../src/lib/password";
 import { startTestDatabase, type TestDatabase } from "../helpers/pg-test-harness";
 
@@ -37,6 +37,8 @@ test.describe("Dashboard, Mobile Nav & Barcode SKU E2E", () => {
     uploadsDir = fs.mkdtempSync(path.join(os.tmpdir(), "stock-e2e-dash-uploads-"));
 
     const db = drizzle(testDb.pool);
+    const allRoles = await db.select({ id: roles.id, slug: roles.slug }).from(roles);
+    const roleMap = Object.fromEntries(allRoles.map((r) => [r.slug, r.id]));
     await db.insert(storeSettings).values({
       businessName: "Toko Dashboard E2E",
       setupCompletedAt: new Date(),
@@ -48,14 +50,14 @@ test.describe("Dashboard, Mobile Nav & Barcode SKU E2E", () => {
           username: "admin_dash_e2e",
           email: "admin-dash@e2e.id",
           passwordHash: hashPassword("AdminSandi123!"),
-          role: "ADMIN",
+          roleId: roleMap.super_admin,
           isActive: true,
         },
         {
           username: "staf_dash_e2e",
           email: "staf-dash@e2e.id",
           passwordHash: hashPassword("StafSandi123!"),
-          role: "STAF",
+          roleId: roleMap.warehouse_staff,
           isActive: true,
         },
       ])
@@ -182,13 +184,14 @@ test.describe("Dashboard, Mobile Nav & Barcode SKU E2E", () => {
     await page.getByRole("button", { name: "Buka menu navigasi" }).click();
     const drawer = page.getByRole("dialog", { name: "Menu navigasi mobile" });
     await expect(drawer).toBeVisible();
-    await expect(drawer.getByRole("link", { name: "Kategori" })).toBeVisible();
+    await expect(drawer.getByRole("button", { name: "Barang" })).toBeVisible();
+    await expect(drawer.getByRole("link", { name: "Kategori" })).toHaveCount(0);
     await drawer.getByRole("button", { name: "Tutup menu navigasi" }).click();
     await expect(drawer).toBeHidden();
 
     // 3. Navigate to + Masuk via mobile bottom nav & test keyboard-wedge barcode SKU entry
     await bottomNav.getByRole("link", { name: "+ Masuk" }).click();
-    await expect(page).toHaveURL(`${BASE_URL}/mutasi?type=MASUK`);
+    await expect(page).toHaveURL(`${BASE_URL}/inventaris/mutasi?type=MASUK`);
 
     const skuInput = page.getByLabel("Scan / Input Kode SKU");
     await skuInput.fill("8991002003003");

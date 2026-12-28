@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { AppNav } from "@/components/app-nav";
 import { getDb } from "@/db";
 import { storeSettings } from "@/db/schema";
-import { getSession } from "@/lib/auth";
+import { getSession, hasPermission } from "@/lib/auth";
 import { isSetupComplete } from "@/lib/setup";
 import { StoreSettingsClient } from "./store-settings-client";
 
@@ -20,13 +20,13 @@ export default async function AdminStoreSettingsPage() {
     redirect("/login");
   }
 
-  if (session.role !== "ADMIN") {
+  if (!hasPermission(session, "pengaturan:view")) {
     return (
       <main className="mx-auto flex min-h-screen max-w-lg flex-col items-center justify-center px-4 py-12 text-center">
         <div className="w-full rounded-xl border border-red-200 bg-white p-8 shadow-sm">
           <h1 className="text-xl font-semibold text-slate-900">Akses Ditolak</h1>
           <p className="mt-2 text-sm text-slate-600">
-            Halaman Pengaturan Toko hanya dapat diakses oleh Admin.
+            Anda tidak memiliki hak akses untuk membuka halaman ini.
           </p>
           <Link
             href="/"

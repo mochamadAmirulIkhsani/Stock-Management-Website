@@ -6,11 +6,13 @@ import {
   barang,
   kategori,
   mutasiStok,
+  roles,
   satuan,
   storeSettings,
   users,
 } from "@/db/schema";
 import { hashPassword } from "./password";
+import { SYSTEM_ROLE_SLUGS } from "./rbac";
 import { DEFAULT_INDONESIAN_SATUAN } from "./setup";
 
 export interface DemoSeedResult {
@@ -117,14 +119,28 @@ export async function seedDemoData(connectionString?: string): Promise<DemoSeedR
         .limit(1);
 
       if (!actor) {
+        const [superAdminRole] = await tx
+          .select({ id: roles.id })
+          .from(roles)
+          .where(eq(roles.slug, SYSTEM_ROLE_SLUGS.SUPER_ADMIN))
+          .limit(1);
+
+        if (!superAdminRole) {
+          throw new Error(
+            "Peran sistem 'Super Admin' belum tersedia. Jalankan migrasi database terlebih dahulu."
+          );
+        }
+
         const [createdAdmin] = await tx
           .insert(users)
           .values({
             username: "demo_admin",
             email: "demo-admin@example.id",
+            namaLengkap: "Super Admin Demo",
             passwordHash: hashPassword("DemoAdmin123!"),
-            role: "ADMIN",
+            roleId: superAdminRole.id,
             isActive: true,
+            sessionVersion: 1,
           })
           .returning({ id: users.id });
         actor = createdAdmin;

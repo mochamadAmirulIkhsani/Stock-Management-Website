@@ -5,7 +5,7 @@ import path from "node:path";
 import { expect, test } from "@playwright/test";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { runMigrations } from "../../src/db/migrate";
-import { storeSettings, users } from "../../src/db/schema";
+import { roles, storeSettings, users } from "../../src/db/schema";
 import { hashPassword } from "../../src/lib/password";
 import { startTestDatabase, type TestDatabase } from "../helpers/pg-test-harness";
 
@@ -37,6 +37,8 @@ test.describe("Authentication & Sign-In/Out E2E", () => {
     uploadsDir = fs.mkdtempSync(path.join(os.tmpdir(), "stock-e2e-auth-uploads-"));
 
     const db = drizzle(testDb.pool);
+    const allRoles = await db.select({ id: roles.id, slug: roles.slug }).from(roles);
+    const roleMap = Object.fromEntries(allRoles.map((r) => [r.slug, r.id]));
     await db.insert(storeSettings).values({
       businessName: "Toko Auth E2E",
       setupCompletedAt: new Date(),
@@ -46,21 +48,21 @@ test.describe("Authentication & Sign-In/Out E2E", () => {
         username: "admin_e2e",
         email: "admin@e2e.id",
         passwordHash: hashPassword("AdminSandi123!"),
-        role: "ADMIN",
+        roleId: roleMap.super_admin,
         isActive: true,
       },
       {
         username: "staf_e2e",
         email: "staf@e2e.id",
         passwordHash: hashPassword("StafSandi123!"),
-        role: "STAF",
+        roleId: roleMap.warehouse_staff,
         isActive: true,
       },
       {
         username: "staf_nonaktif",
         email: "nonaktif@e2e.id",
         passwordHash: hashPassword("Nonaktif123!"),
-        role: "STAF",
+        roleId: roleMap.warehouse_staff,
         isActive: false,
       },
     ]);
@@ -119,8 +121,10 @@ test.describe("Authentication & Sign-In/Out E2E", () => {
     await page.getByRole("button", { name: "Masuk" }).click();
 
     await expect(page).toHaveURL(`${BASE_URL}/`);
-    await expect(page.getByText("staf_e2e")).toBeVisible();
-    await expect(page.getByText("Staf", { exact: true })).toBeVisible();
+    await expect(page.getByTestId("desktop-sidebar").getByText("staf_e2e")).toBeVisible();
+    await expect(
+      page.getByTestId("desktop-sidebar").getByText("Staf Gudang", { exact: true })
+    ).toBeVisible();
 
     // 5. Sign out from UI
     await page.getByRole("button", { name: "Keluar" }).click();

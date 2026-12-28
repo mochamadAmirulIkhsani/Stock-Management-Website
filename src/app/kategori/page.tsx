@@ -4,7 +4,7 @@ import { AppNav } from "@/components/app-nav";
 import { SimpleMasterClient } from "@/components/simple-master-client";
 import { getDb } from "@/db";
 import { storeSettings } from "@/db/schema";
-import { getSession } from "@/lib/auth";
+import { getSession, hasPermission } from "@/lib/auth";
 import { isSetupComplete } from "@/lib/setup";
 
 export const dynamic = "force-dynamic";
@@ -41,7 +41,7 @@ export default async function KategoriPage() {
           endpoint="/api/kategori"
           placeholder="Contoh: Minuman, Sembako, Elektronik"
           emptyMessage="Belum ada kategori. Tambahkan kategori pertama di atas."
-          isAdmin={session.role === "ADMIN"}
+          isAdmin={hasPermission(session, "kategori:manage")}
         />
       </main>
     </div>

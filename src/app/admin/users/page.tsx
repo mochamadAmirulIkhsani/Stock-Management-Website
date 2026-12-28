@@ -1,9 +1,9 @@
-import { asc } from "drizzle-orm";
+import { asc, eq } from "drizzle-orm";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getDb } from "@/db";
-import { users } from "@/db/schema";
-import { getSession } from "@/lib/auth";
+import { roles, users } from "@/db/schema";
+import { getSession, hasPermission } from "@/lib/auth";
 import { isSetupComplete } from "@/lib/setup";
 import { UserManagementClient } from "./user-management-client";
 
@@ -19,13 +19,13 @@ export default async function AdminUsersPage() {
     redirect("/login");
   }
 
-  if (session.role !== "ADMIN") {
+  if (!hasPermission(session, "pengguna:view")) {
     return (
       <main className="mx-auto flex min-h-screen max-w-lg flex-col items-center justify-center px-4 py-12 text-center">
         <div className="w-full rounded-xl border border-red-200 bg-white p-8 shadow-sm">
           <h1 className="text-xl font-semibold text-slate-900">Akses Ditolak</h1>
           <p className="mt-2 text-sm text-slate-600">
-            Halaman Manajemen Pengguna hanya dapat diakses oleh Admin.
+            Anda tidak memiliki hak akses untuk membuka halaman ini.
           </p>
           <Link
             href="/"
@@ -39,22 +39,42 @@ export default async function AdminUsersPage() {
   }
 
   const db = getDb();
-  const rows = await db
-    .select({
-      id: users.id,
-      username: users.username,
-      email: users.email,
-      role: users.role,
-      isActive: users.isActive,
-      createdAt: users.createdAt,
-    })
-    .from(users)
-    .orderBy(asc(users.id));
+  const [rows, allRoles] = await Promise.all([
+    db
+      .select({
+        id: users.id,
+        username: users.username,
+        email: users.email,
+        namaLengkap: users.namaLengkap,
+        roleId: users.roleId,
+        roleSlug: roles.slug,
+        roleName: roles.name,
+        isActive: users.isActive,
+        createdAt: users.createdAt,
+      })
+      .from(users)
+      .innerJoin(roles, eq(users.roleId, roles.id))
+      .orderBy(asc(users.id)),
+    db
+      .select({
+        id: roles.id,
+        slug: roles.slug,
+        name: roles.name,
+      })
+      .from(roles)
+      .orderBy(asc(roles.id)),
+  ]);
 
   const serialized = rows.map((r) => ({
     ...r,
     createdAt: r.createdAt.toISOString(),
   }));
 
-  return <UserManagementClient initialUsers={serialized} currentUserId={session.id} />;
+  return (
+    <UserManagementClient
+      initialUsers={serialized}
+      roles={allRoles}
+      currentUserId={session.id}
+    />
+  );
 }
