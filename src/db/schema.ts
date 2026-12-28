@@ -302,6 +302,48 @@ export const mutasiStok = pgTable("mutasi_stok", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
+export const penyesuaianStok = pgTable("penyesuaian_stok", {
+  id: serial("id").primaryKey(),
+  documentNumber: text("document_number").notNull().unique(),
+  gudangId: integer("gudang_id")
+    .notNull()
+    .references(() => gudang.id, { onDelete: "restrict" }),
+  reasonId: integer("reason_id")
+    .notNull()
+    .references(() => adjustmentReasons.id, { onDelete: "restrict" }),
+  note: text("note").notNull(),
+  status: text("status").notNull().default("DRAFT"),
+  postedAt: timestamp("posted_at", { withTimezone: true }),
+  postedBy: integer("posted_by").references(() => users.id, {
+    onDelete: "restrict",
+  }),
+  voidNote: text("void_note"),
+  voidedAt: timestamp("voided_at", { withTimezone: true }),
+  voidedBy: integer("voided_by").references(() => users.id, {
+    onDelete: "restrict",
+  }),
+  createdBy: integer("created_by")
+    .notNull()
+    .references(() => users.id, { onDelete: "restrict" }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const penyesuaianStokItems = pgTable("penyesuaian_stok_items", {
+  id: serial("id").primaryKey(),
+  penyesuaianId: integer("penyesuaian_id")
+    .notNull()
+    .references(() => penyesuaianStok.id, { onDelete: "cascade" }),
+  barangId: integer("barang_id")
+    .notNull()
+    .references(() => barang.id, { onDelete: "restrict" }),
+  quantityDelta: numeric("quantity_delta", { precision: 12, scale: 2 }).notNull(),
+  note: text("note"),
+  mutasiId: integer("mutasi_id").references(() => mutasiStok.id, {
+    onDelete: "restrict",
+  }),
+});
+
 export const transferStok = pgTable("transfer_stok", {
   id: serial("id").primaryKey(),
   documentNumber: text("document_number").notNull().unique(),
@@ -378,6 +420,8 @@ export type AdjustmentReason = typeof adjustmentReasons.$inferSelect;
 export type Pemasok = typeof pemasok.$inferSelect;
 export type Pelanggan = typeof pelanggan.$inferSelect;
 export type MutasiStok = typeof mutasiStok.$inferSelect;
+export type PenyesuaianStok = typeof penyesuaianStok.$inferSelect;
+export type PenyesuaianStokItem = typeof penyesuaianStokItems.$inferSelect;
 export type TransferStok = typeof transferStok.$inferSelect;
 export type TransferStokItem = typeof transferStokItems.$inferSelect;
 export type AuditLog = typeof auditLog.$inferSelect;

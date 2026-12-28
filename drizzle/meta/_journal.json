@@ -75,6 +75,13 @@
     {
       "idx": 10,
       "version": "7",
+      "when": 1798800000000,
+      "tag": "0010_m2_penyesuaian_stok",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
       "when": 1798900000000,
       "tag": "0011_m2_transfer_stok",
       "breakpoints": true
