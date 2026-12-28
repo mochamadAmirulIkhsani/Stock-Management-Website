@@ -78,6 +78,13 @@
       "when": 1798800000000,
       "tag": "0010_m2_penyesuaian_stok",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1799000000000,
+      "tag": "0012_m2_stok_opname",
+      "breakpoints": true
     }
   ]
 }
