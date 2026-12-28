@@ -78,6 +78,7 @@ describe("Navigation RBAC & Progressive Disclosure", () => {
     expect(allSubmenuIds).toContain("satuan");
     expect(allSubmenuIds).toContain("sisa-stok");
     expect(allSubmenuIds).toContain("mutasi-stok");
+    expect(allSubmenuIds).toContain("penyesuaian-stok");
     expect(allSubmenuIds).toContain("stok-opname");
     expect(allSubmenuIds).toContain("daftar-gudang");
     expect(allSubmenuIds).toContain("zona-lokasi");
@@ -284,6 +285,8 @@ describe("Route RBAC authorization guards", () => {
     expect(canAccessRoute(staff, "/")).toBe(true);
     expect(canAccessRoute(staff, "/barang")).toBe(true);
     expect(canAccessRoute(staff, "/inventaris/mutasi")).toBe(true);
+    expect(canAccessRoute(staff, "/inventaris/penyesuaian")).toBe(false);
+    expect(canAccessRoute(staff, "/inventaris/penyesuaian/1")).toBe(false);
     expect(canAccessRoute(staff, "/inventaris/opname")).toBe(true);
     expect(canAccessRoute(staff, "/inventaris/opname/123")).toBe(true);
     expect(canAccessRoute(staff, "/akun/profil")).toBe(true);
