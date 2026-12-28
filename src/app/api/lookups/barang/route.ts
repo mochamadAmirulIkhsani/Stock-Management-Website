@@ -16,6 +16,8 @@ const BARANG_LOOKUP_PERMISSIONS: readonly PermissionCode[] = [
   "barang_masuk:create",
   "barang_keluar:view",
   "barang_keluar:create",
+  "penyesuaian_stok:view",
+  "penyesuaian_stok:create",
   "stok_opname:view",
   "stok_opname:create",
   "laporan_inventaris:view",
