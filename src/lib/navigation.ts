@@ -123,7 +123,7 @@ export const NAV_SECTIONS: readonly NavSectionDefinition[] = [
  * Milestone 2-5 modules remain registered in NAV_MENUS but hidden until shipped.
  */
 export const ACTIVE_FEATURE_IDS: ReadonlySet<string> = new Set([
-  // Seksi 1 — Menu Utama (M1)
+  // Seksi 1 — Menu Utama (M1 + M2.3 Pemasok & Pelanggan)
   "beranda",
   "barang",
   "barang.semua",
@@ -131,6 +131,10 @@ export const ACTIVE_FEATURE_IDS: ReadonlySet<string> = new Set([
   "barang.satuan",
   "inventaris",
   "inventaris.mutasi",
+  "pemasok",
+  "pemasok.semua",
+  "pelanggan",
+  "pelanggan.semua",
 
   // Seksi 3 — Administrasi Sistem (M1)
   "manajemen-pengguna",
@@ -937,6 +941,8 @@ const ROUTE_PERMISSION_RULES: readonly RoutePermissionRule[] = [
       "barang_keluar:view",
     ],
   },
+  { pattern: /^\/pemasok$/, requiredPermissions: ["pemasok:view"] },
+  { pattern: /^\/pelanggan$/, requiredPermissions: ["pelanggan:view"] },
   { pattern: /^\/pengguna$/, requiredPermissions: ["pengguna:view"] },
   { pattern: /^\/pengguna\/tambah$/, requiredPermissions: ["pengguna:create"] },
   {

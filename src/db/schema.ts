@@ -232,6 +232,38 @@ export const adjustmentReasons = pgTable("adjustment_reasons", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
+export const pemasok = pgTable("pemasok", {
+  id: serial("id").primaryKey(),
+  kodePemasok: text("kode_pemasok").notNull(),
+  namaPemasok: text("nama_pemasok").notNull(),
+  contactPerson: text("contact_person"),
+  phone: text("phone"),
+  email: text("email"),
+  address: text("address"),
+  npwp: text("npwp"),
+  paymentTermsDays: integer("payment_terms_days"),
+  notes: text("notes"),
+  isArchived: boolean("is_archived").notNull().default(false),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const pelanggan = pgTable("pelanggan", {
+  id: serial("id").primaryKey(),
+  kodePelanggan: text("kode_pelanggan").notNull(),
+  namaPelanggan: text("nama_pelanggan").notNull(),
+  tipePelanggan: text("tipe_pelanggan"),
+  contactPerson: text("contact_person"),
+  phone: text("phone"),
+  email: text("email"),
+  address: text("address"),
+  npwp: text("npwp"),
+  notes: text("notes"),
+  isArchived: boolean("is_archived").notNull().default(false),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
 export const mutasiStok = pgTable("mutasi_stok", {
   id: serial("id").primaryKey(),
   gudangId: integer("gudang_id")
@@ -275,5 +307,7 @@ export type StokGudang = typeof stokGudang.$inferSelect;
 export type DocumentNumberingConfig = typeof documentNumberingConfig.$inferSelect;
 export type DocumentNumberingCounter = typeof documentNumberingCounters.$inferSelect;
 export type AdjustmentReason = typeof adjustmentReasons.$inferSelect;
+export type Pemasok = typeof pemasok.$inferSelect;
+export type Pelanggan = typeof pelanggan.$inferSelect;
 export type MutasiStok = typeof mutasiStok.$inferSelect;
 export type AuditLog = typeof auditLog.$inferSelect;
