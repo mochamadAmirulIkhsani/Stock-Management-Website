@@ -41,11 +41,13 @@ describe("Navigation RBAC & Progressive Disclosure", () => {
       s.menus.flatMap((m) => m.submenus.map((sub) => sub.id))
     );
 
-    // M1 + M2.4 shipped modules are visible
+    // M1 + M2.2 + M2.3 + M2.4 shipped modules are visible
     expect(allMenuIds).toEqual([
       "beranda",
       "barang",
       "inventaris",
+      "pemasok",
+      "pelanggan",
       "gudang",
       "manajemen-pengguna",
       "peran-hak-akses",
@@ -57,8 +59,6 @@ describe("Navigation RBAC & Progressive Disclosure", () => {
     expect(allMenuIds).not.toContain("barang-masuk");
     expect(allMenuIds).not.toContain("barang-keluar");
     expect(allMenuIds).not.toContain("pembelian");
-    expect(allMenuIds).not.toContain("pemasok");
-    expect(allMenuIds).not.toContain("pelanggan");
     expect(allMenuIds).not.toContain("persetujuan");
     expect(allMenuIds).not.toContain("laporan");
     expect(allMenuIds).not.toContain("notifikasi");
@@ -66,15 +66,15 @@ describe("Navigation RBAC & Progressive Disclosure", () => {
     // Empty "Manajemen" section is auto-hidden
     expect(nav.map((s) => s.id)).toEqual(["menu-utama", "administrasi-sistem"]);
 
-    // Unshipped M2-M5 submenus inside active parents are also hidden
-    expect(allSubmenuIds).not.toContain("merek");
+    // Unshipped M2-M5 submenus inside active parents are still hidden until shipped
     expect(allSubmenuIds).not.toContain("transfer-stok");
     expect(allSubmenuIds).not.toContain("valuasi-stok");
     expect(allSubmenuIds).not.toContain("cadangan-pemulihan");
 
-    // Shipped M1 + M2.4 submenus are present
+    // M1 + shipped M2 submenus are present
     expect(allSubmenuIds).toContain("semua-barang");
     expect(allSubmenuIds).toContain("kategori");
+    expect(allSubmenuIds).toContain("merek");
     expect(allSubmenuIds).toContain("satuan");
     expect(allSubmenuIds).toContain("sisa-stok");
     expect(allSubmenuIds).toContain("mutasi-stok");
@@ -102,12 +102,20 @@ describe("Navigation RBAC & Progressive Disclosure", () => {
 
     expect(nav.map((s) => s.id)).toEqual(["menu-utama"]);
     const menuIds = nav[0].menus.map((m) => m.id);
-    expect(menuIds).toEqual(["beranda", "barang", "inventaris", "gudang"]);
+    expect(menuIds).toEqual([
+      "beranda",
+      "barang",
+      "inventaris",
+      "pemasok",
+      "pelanggan",
+      "gudang",
+    ]);
 
     const barang = nav[0].menus.find((m) => m.id === "barang");
     expect(barang?.submenus.map((s) => s.id)).toEqual([
       "semua-barang",
       "kategori",
+      "merek",
       "satuan",
     ]);
   });
@@ -277,7 +285,10 @@ describe("Route RBAC authorization guards", () => {
     expect(canAccessRoute(staff, "/inventaris/mutasi")).toBe(true);
     expect(canAccessRoute(staff, "/akun/profil")).toBe(true);
     expect(canAccessRoute(staff, "/barang/kategori")).toBe(false);
+    expect(canAccessRoute(staff, "/barang/merek")).toBe(false);
     expect(canAccessRoute(staff, "/barang/satuan")).toBe(false);
+    expect(canAccessRoute(staff, "/pemasok")).toBe(false);
+    expect(canAccessRoute(staff, "/pelanggan")).toBe(false);
     expect(canAccessRoute(staff, "/pengguna")).toBe(false);
     expect(canAccessRoute(staff, "/peran")).toBe(false);
     expect(canAccessRoute(staff, "/log-aktivitas/pengguna")).toBe(false);
@@ -356,6 +367,8 @@ describe("Hybrid Quick Create RBAC & Progressive Disclosure", () => {
       { id: "barang-masuk", mode: "navigate" },
       { id: "barang-keluar", mode: "navigate" },
       { id: "tambah-barang", mode: "modal" },
+      { id: "tambah-pemasok", mode: "modal" },
+      { id: "tambah-pelanggan", mode: "modal" },
     ]);
 
     const superAdmin = makeUser(
@@ -370,10 +383,10 @@ describe("Hybrid Quick Create RBAC & Progressive Disclosure", () => {
       "tambah-barang",
       "tambah-pengguna",
       "buat-peran",
+      "tambah-pemasok",
+      "tambah-pelanggan",
     ]);
-    // Milestone 2-5 create actions must remain hidden
-    expect(superActions.map((a) => a.id)).not.toContain("tambah-pemasok");
-    expect(superActions.map((a) => a.id)).not.toContain("tambah-pelanggan");
+    // Unshipped Milestone 2-5 create actions must remain hidden
     expect(superActions.map((a) => a.id)).not.toContain("transfer-stok");
   });
 });

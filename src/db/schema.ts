@@ -105,14 +105,25 @@ export const kategori = pgTable("kategori", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
+export const merek = pgTable("merek", {
+  id: serial("id").primaryKey(),
+  name: text("name").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
 export const barang = pgTable("barang", {
   id: serial("id").primaryKey(),
   kodeSku: text("kode_sku").notNull().unique(),
   namaBarang: text("nama_barang").notNull(),
   kategoriId: integer("kategori_id").references(() => kategori.id, { onDelete: "restrict" }),
+  merekId: integer("merek_id").references(() => merek.id, { onDelete: "restrict" }),
   satuanId: integer("satuan_id")
     .notNull()
     .references(() => satuan.id, { onDelete: "restrict" }),
+  barcode: text("barcode"),
+  deskripsi: text("deskripsi"),
+  hargaBeliDefault: numeric("harga_beli_default", { precision: 14, scale: 2 }),
+  hargaJualDefault: numeric("harga_jual_default", { precision: 14, scale: 2 }),
   sisaStok: numeric("sisa_stok", { precision: 12, scale: 2 }).notNull().default("0.00"),
   stokMinimum: numeric("stok_minimum", { precision: 12, scale: 2 }).notNull().default("0.00"),
   isArchived: boolean("is_archived").notNull().default(false),
@@ -232,6 +243,38 @@ export const adjustmentReasons = pgTable("adjustment_reasons", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
+export const pemasok = pgTable("pemasok", {
+  id: serial("id").primaryKey(),
+  kodePemasok: text("kode_pemasok").notNull(),
+  namaPemasok: text("nama_pemasok").notNull(),
+  contactPerson: text("contact_person"),
+  phone: text("phone"),
+  email: text("email"),
+  address: text("address"),
+  npwp: text("npwp"),
+  paymentTermsDays: integer("payment_terms_days"),
+  notes: text("notes"),
+  isArchived: boolean("is_archived").notNull().default(false),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const pelanggan = pgTable("pelanggan", {
+  id: serial("id").primaryKey(),
+  kodePelanggan: text("kode_pelanggan").notNull(),
+  namaPelanggan: text("nama_pelanggan").notNull(),
+  tipePelanggan: text("tipe_pelanggan"),
+  contactPerson: text("contact_person"),
+  phone: text("phone"),
+  email: text("email"),
+  address: text("address"),
+  npwp: text("npwp"),
+  notes: text("notes"),
+  isArchived: boolean("is_archived").notNull().default(false),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
 export const mutasiStok = pgTable("mutasi_stok", {
   id: serial("id").primaryKey(),
   gudangId: integer("gudang_id")
@@ -267,6 +310,7 @@ export type SystemSetting = typeof systemSettings.$inferSelect;
 export type User = typeof users.$inferSelect;
 export type Satuan = typeof satuan.$inferSelect;
 export type Kategori = typeof kategori.$inferSelect;
+export type Merek = typeof merek.$inferSelect;
 export type Barang = typeof barang.$inferSelect;
 export type Gudang = typeof gudang.$inferSelect;
 export type ZonaGudang = typeof zonaGudang.$inferSelect;
@@ -275,5 +319,7 @@ export type StokGudang = typeof stokGudang.$inferSelect;
 export type DocumentNumberingConfig = typeof documentNumberingConfig.$inferSelect;
 export type DocumentNumberingCounter = typeof documentNumberingCounters.$inferSelect;
 export type AdjustmentReason = typeof adjustmentReasons.$inferSelect;
+export type Pemasok = typeof pemasok.$inferSelect;
+export type Pelanggan = typeof pelanggan.$inferSelect;
 export type MutasiStok = typeof mutasiStok.$inferSelect;
 export type AuditLog = typeof auditLog.$inferSelect;

@@ -123,15 +123,20 @@ export const NAV_SECTIONS: readonly NavSectionDefinition[] = [
  * Milestone 2-5 modules remain registered in NAV_MENUS but hidden until shipped.
  */
 export const ACTIVE_FEATURE_IDS: ReadonlySet<string> = new Set([
-  // Seksi 1 — Menu Utama (M1 + M2.4)
+  // Seksi 1 — Menu Utama (M1 + M2.2 + M2.3 + M2.4)
   "beranda",
   "barang",
   "barang.semua",
   "barang.kategori",
+  "barang.merek",
   "barang.satuan",
   "inventaris",
   "inventaris.sisa-stok",
   "inventaris.mutasi",
+  "pemasok",
+  "pemasok.semua",
+  "pelanggan",
+  "pelanggan.semua",
   "gudang",
   "gudang.daftar",
   "gudang.zona-lokasi",
@@ -963,6 +968,7 @@ const ROUTE_PERMISSION_RULES: readonly RoutePermissionRule[] = [
   { pattern: /^\/$/, requiredPermissions: ["beranda:view"] },
   { pattern: /^\/barang$/, requiredPermissions: ["barang:view"] },
   { pattern: /^\/barang\/kategori$/, requiredPermissions: ["kategori:manage"] },
+  { pattern: /^\/barang\/merek$/, requiredPermissions: ["merek:manage"] },
   { pattern: /^\/barang\/satuan$/, requiredPermissions: ["satuan:manage"] },
   { pattern: /^\/inventaris\/sisa-stok$/, requiredPermissions: ["stok:view"] },
   {
@@ -973,6 +979,8 @@ const ROUTE_PERMISSION_RULES: readonly RoutePermissionRule[] = [
       "barang_keluar:view",
     ],
   },
+  { pattern: /^\/pemasok$/, requiredPermissions: ["pemasok:view"] },
+  { pattern: /^\/pelanggan$/, requiredPermissions: ["pelanggan:view"] },
   { pattern: /^\/gudang$/, requiredPermissions: ["gudang:view"] },
   {
     pattern: /^\/gudang\/zona-lokasi$/,

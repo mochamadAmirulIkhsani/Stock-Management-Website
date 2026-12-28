@@ -17,6 +17,10 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { SessionUser } from "@/lib/auth";
 import {
+  TIPE_PELANGGAN_LABELS,
+  TIPE_PELANGGAN_VALUES,
+} from "@/lib/counterparties-constants";
+import {
   getVisibleQuickCreateActions,
   type QuickCreateAction,
 } from "@/lib/navigation";
@@ -60,6 +64,8 @@ export function TopbarUtilities({ user }: { user: SessionUser }) {
   const [searchOpen, setSearchOpen] = useState(false);
   const [quickCreateOpen, setQuickCreateOpen] = useState(false);
   const [barangModalOpen, setBarangModalOpen] = useState(false);
+  const [pemasokModalOpen, setPemasokModalOpen] = useState(false);
+  const [pelangganModalOpen, setPelangganModalOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
@@ -73,6 +79,8 @@ export function TopbarUtilities({ user }: { user: SessionUser }) {
         setQuickCreateOpen(false);
         setHelpOpen(false);
         setBarangModalOpen(false);
+        setPemasokModalOpen(false);
+        setPelangganModalOpen(false);
         setSearchOpen((prev) => !prev);
         return;
       }
@@ -80,6 +88,8 @@ export function TopbarUtilities({ user }: { user: SessionUser }) {
         setSearchOpen(false);
         setQuickCreateOpen(false);
         setBarangModalOpen(false);
+        setPemasokModalOpen(false);
+        setPelangganModalOpen(false);
         setHelpOpen(false);
       }
     }
@@ -114,6 +124,14 @@ export function TopbarUtilities({ user }: { user: SessionUser }) {
       setQuickCreateOpen(false);
       if (action.mode === "modal" && action.id === "tambah-barang") {
         setBarangModalOpen(true);
+        return;
+      }
+      if (action.mode === "modal" && action.id === "tambah-pemasok") {
+        setPemasokModalOpen(true);
+        return;
+      }
+      if (action.mode === "modal" && action.id === "tambah-pelanggan") {
+        setPelangganModalOpen(true);
         return;
       }
       router.push(action.href);
@@ -329,6 +347,32 @@ export function TopbarUtilities({ user }: { user: SessionUser }) {
         }}
       />
 
+      {/* Hybrid Quick Create Inline Modal for Tambah Pemasok */}
+      <QuickCreatePemasokModal
+        open={pemasokModalOpen}
+        onClose={() => setPemasokModalOpen(false)}
+        onCreated={(kodePemasok, namaPemasok) => {
+          setPemasokModalOpen(false);
+          setToastMessage(
+            `Pemasok ${kodePemasok} (${namaPemasok}) berhasil ditambahkan.`
+          );
+          router.refresh();
+        }}
+      />
+
+      {/* Hybrid Quick Create Inline Modal for Tambah Pelanggan */}
+      <QuickCreatePelangganModal
+        open={pelangganModalOpen}
+        onClose={() => setPelangganModalOpen(false)}
+        onCreated={(kodePelanggan, namaPelanggan) => {
+          setPelangganModalOpen(false);
+          setToastMessage(
+            `Pelanggan ${kodePelanggan} (${namaPelanggan}) berhasil ditambahkan.`
+          );
+          router.refresh();
+        }}
+      />
+
       {/* Local Help & Support Modal */}
       <HelpSupportModal open={helpOpen} onClose={() => setHelpOpen(false)} />
     </>
@@ -520,12 +564,18 @@ function QuickCreateBarangModal({
   onCreated: (kodeSku: string, namaBarang: string) => void;
 }) {
   const [kodeSku, setKodeSku] = useState("");
+  const [barcode, setBarcode] = useState("");
   const [namaBarang, setNamaBarang] = useState("");
   const [satuanId, setSatuanId] = useState("");
   const [kategoriId, setKategoriId] = useState("");
+  const [merekId, setMerekId] = useState("");
+  const [hargaBeliDefault, setHargaBeliDefault] = useState("");
+  const [hargaJualDefault, setHargaJualDefault] = useState("");
+  const [deskripsi, setDeskripsi] = useState("");
   const [stokMinimum, setStokMinimum] = useState("0");
   const [satuanList, setSatuanList] = useState<LookupOption[]>([]);
   const [kategoriList, setKategoriList] = useState<LookupOption[]>([]);
+  const [merekList, setMerekList] = useState<LookupOption[]>([]);
   const [loadingOptions, setLoadingOptions] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -533,9 +583,14 @@ function QuickCreateBarangModal({
   useEffect(() => {
     if (!open) {
       setKodeSku("");
+      setBarcode("");
       setNamaBarang("");
       setSatuanId("");
       setKategoriId("");
+      setMerekId("");
+      setHargaBeliDefault("");
+      setHargaJualDefault("");
+      setDeskripsi("");
       setStokMinimum("0");
       setError(null);
       return;
@@ -545,9 +600,10 @@ function QuickCreateBarangModal({
     async function loadLookups() {
       setLoadingOptions(true);
       try {
-        const [satRes, katRes] = await Promise.all([
+        const [satRes, katRes, mrkRes] = await Promise.all([
           fetch("/api/lookups/satuan", { cache: "no-store" }),
           fetch("/api/lookups/kategori", { cache: "no-store" }),
+          fetch("/api/lookups/merek", { cache: "no-store" }),
         ]);
         if (cancelled) return;
         if (satRes.ok) {
@@ -562,9 +618,13 @@ function QuickCreateBarangModal({
           const katData = await katRes.json();
           setKategoriList(katData.items ?? []);
         }
+        if (mrkRes.ok) {
+          const mrkData = await mrkRes.json();
+          setMerekList(mrkData.items ?? []);
+        }
       } catch {
         if (!cancelled) {
-          setError("Gagal memuat daftar satuan dan kategori.");
+          setError("Gagal memuat daftar satuan, kategori, dan merek.");
         }
       } finally {
         if (!cancelled) {
@@ -593,9 +653,14 @@ function QuickCreateBarangModal({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           kodeSku: kodeSku.trim(),
+          barcode: barcode.trim() ? barcode.trim() : null,
           namaBarang: namaBarang.trim(),
           satuanId: Number(satuanId),
           kategoriId: kategoriId ? Number(kategoriId) : null,
+          merekId: merekId ? Number(merekId) : null,
+          hargaBeliDefault: hargaBeliDefault.trim() ? hargaBeliDefault.trim() : null,
+          hargaJualDefault: hargaJualDefault.trim() ? hargaJualDefault.trim() : null,
+          deskripsi: deskripsi.trim() ? deskripsi.trim() : null,
           stokMinimum: stokMinimum.trim() || "0",
         }),
       });
@@ -622,7 +687,7 @@ function QuickCreateBarangModal({
       onClick={onClose}
     >
       <div
-        className="w-full max-w-md rounded-2xl border border-[#2C2C2E] bg-[#1E1E1E] p-5 shadow-2xl"
+        className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-2xl border border-[#2C2C2E] bg-[#1E1E1E] p-5 shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between border-b border-[#2C2C2E] pb-3">
@@ -651,22 +716,41 @@ function QuickCreateBarangModal({
             </div>
           )}
 
-          <div>
-            <label
-              htmlFor="qc-barang-sku"
-              className="block text-xs font-medium text-[#98989D]"
-            >
-              Kode SKU <span className="text-[#FF453A]">*</span>
-            </label>
-            <input
-              id="qc-barang-sku"
-              type="text"
-              required
-              value={kodeSku}
-              onChange={(e) => setKodeSku(e.target.value)}
-              placeholder="Contoh: SKU-099"
-              className="mt-1 w-full rounded-lg border border-[#2C2C2E] bg-[#121212] px-3 py-2 font-mono text-xs text-white focus:border-[#00E5FF] focus:outline-none"
-            />
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label
+                htmlFor="qc-barang-sku"
+                className="block text-xs font-medium text-[#98989D]"
+              >
+                Kode SKU <span className="text-[#FF453A]">*</span>
+              </label>
+              <input
+                id="qc-barang-sku"
+                type="text"
+                required
+                value={kodeSku}
+                onChange={(e) => setKodeSku(e.target.value)}
+                placeholder="Contoh: SKU-099"
+                className="mt-1 w-full rounded-lg border border-[#2C2C2E] bg-[#121212] px-3 py-2 font-mono text-xs text-white focus:border-[#00E5FF] focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor="qc-barang-barcode"
+                className="block text-xs font-medium text-[#98989D]"
+              >
+                Barcode
+              </label>
+              <input
+                id="qc-barang-barcode"
+                type="text"
+                value={barcode}
+                onChange={(e) => setBarcode(e.target.value)}
+                placeholder="Opsional"
+                className="mt-1 w-full rounded-lg border border-[#2C2C2E] bg-[#121212] px-3 py-2 font-mono text-xs text-white focus:border-[#00E5FF] focus:outline-none"
+              />
+            </div>
           </div>
 
           <div>
@@ -687,7 +771,7 @@ function QuickCreateBarangModal({
             />
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-3 gap-2">
             <div>
               <label
                 htmlFor="qc-barang-satuan"
@@ -701,9 +785,9 @@ function QuickCreateBarangModal({
                 disabled={loadingOptions}
                 value={satuanId}
                 onChange={(e) => setSatuanId(e.target.value)}
-                className="mt-1 w-full rounded-lg border border-[#2C2C2E] bg-[#121212] px-3 py-2 text-xs text-white focus:border-[#00E5FF] focus:outline-none disabled:opacity-50"
+                className="mt-1 w-full rounded-lg border border-[#2C2C2E] bg-[#121212] px-2.5 py-2 text-xs text-white focus:border-[#00E5FF] focus:outline-none disabled:opacity-50"
               >
-                <option value="">Pilih Satuan</option>
+                <option value="">Pilih</option>
                 {satuanList.map((s) => (
                   <option key={s.id} value={String(s.id)}>
                     {s.nama}
@@ -724,9 +808,9 @@ function QuickCreateBarangModal({
                 disabled={loadingOptions}
                 value={kategoriId}
                 onChange={(e) => setKategoriId(e.target.value)}
-                className="mt-1 w-full rounded-lg border border-[#2C2C2E] bg-[#121212] px-3 py-2 text-xs text-white focus:border-[#00E5FF] focus:outline-none disabled:opacity-50"
+                className="mt-1 w-full rounded-lg border border-[#2C2C2E] bg-[#121212] px-2.5 py-2 text-xs text-white focus:border-[#00E5FF] focus:outline-none disabled:opacity-50"
               >
-                <option value="">Tanpa Kategori</option>
+                <option value="">Tanpa</option>
                 {kategoriList.map((k) => (
                   <option key={k.id} value={String(k.id)}>
                     {k.nama}
@@ -734,6 +818,86 @@ function QuickCreateBarangModal({
                 ))}
               </select>
             </div>
+
+            <div>
+              <label
+                htmlFor="qc-barang-merek"
+                className="block text-xs font-medium text-[#98989D]"
+              >
+                Merek
+              </label>
+              <select
+                id="qc-barang-merek"
+                disabled={loadingOptions}
+                value={merekId}
+                onChange={(e) => setMerekId(e.target.value)}
+                className="mt-1 w-full rounded-lg border border-[#2C2C2E] bg-[#121212] px-2.5 py-2 text-xs text-white focus:border-[#00E5FF] focus:outline-none disabled:opacity-50"
+              >
+                <option value="">Tanpa</option>
+                {merekList.map((m) => (
+                  <option key={m.id} value={String(m.id)}>
+                    {m.nama}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label
+                htmlFor="qc-barang-harga-beli"
+                className="block text-xs font-medium text-[#98989D]"
+              >
+                Harga Beli (IDR)
+              </label>
+              <input
+                id="qc-barang-harga-beli"
+                type="number"
+                min="0"
+                step="0.01"
+                value={hargaBeliDefault}
+                onChange={(e) => setHargaBeliDefault(e.target.value)}
+                placeholder="Opsional"
+                className="mt-1 w-full rounded-lg border border-[#2C2C2E] bg-[#121212] px-3 py-2 font-mono text-xs text-white focus:border-[#00E5FF] focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor="qc-barang-harga-jual"
+                className="block text-xs font-medium text-[#98989D]"
+              >
+                Harga Jual (IDR)
+              </label>
+              <input
+                id="qc-barang-harga-jual"
+                type="number"
+                min="0"
+                step="0.01"
+                value={hargaJualDefault}
+                onChange={(e) => setHargaJualDefault(e.target.value)}
+                placeholder="Opsional"
+                className="mt-1 w-full rounded-lg border border-[#2C2C2E] bg-[#121212] px-3 py-2 font-mono text-xs text-white focus:border-[#00E5FF] focus:outline-none"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label
+              htmlFor="qc-barang-deskripsi"
+              className="block text-xs font-medium text-[#98989D]"
+            >
+              Deskripsi
+            </label>
+            <textarea
+              id="qc-barang-deskripsi"
+              rows={2}
+              value={deskripsi}
+              onChange={(e) => setDeskripsi(e.target.value)}
+              placeholder="Catatan singkat barang (opsional)"
+              className="mt-1 w-full rounded-lg border border-[#2C2C2E] bg-[#121212] px-3 py-2 text-xs text-white focus:border-[#00E5FF] focus:outline-none"
+            />
           </div>
 
           <div>
@@ -769,6 +933,484 @@ function QuickCreateBarangModal({
             >
               {submitting && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
               <span>Simpan Barang</span>
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+function QuickCreatePemasokModal({
+  open,
+  onClose,
+  onCreated,
+}: {
+  open: boolean;
+  onClose: () => void;
+  onCreated: (kodePemasok: string, namaPemasok: string) => void;
+}) {
+  const [kodePemasok, setKodePemasok] = useState("");
+  const [namaPemasok, setNamaPemasok] = useState("");
+  const [contactPerson, setContactPerson] = useState("");
+  const [phone, setPhone] = useState("");
+  const [email, setEmail] = useState("");
+  const [paymentTermsDays, setPaymentTermsDays] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!open) {
+      setKodePemasok("");
+      setNamaPemasok("");
+      setContactPerson("");
+      setPhone("");
+      setEmail("");
+      setPaymentTermsDays("");
+      setError(null);
+    }
+  }, [open]);
+
+  if (!open) return null;
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (submitting) return;
+    setError(null);
+    setSubmitting(true);
+
+    try {
+      const res = await fetch("/api/pemasok", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          kodePemasok: kodePemasok.trim() || undefined,
+          namaPemasok: namaPemasok.trim(),
+          contactPerson: contactPerson.trim() || null,
+          phone: phone.trim() || null,
+          email: email.trim() || null,
+          paymentTermsDays:
+            paymentTermsDays.trim() === "" ? null : Number(paymentTermsDays),
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setError(data.error ?? "Gagal menambah pemasok.");
+        return;
+      }
+      onCreated(
+        data.item?.kodePemasok ?? kodePemasok.trim(),
+        data.item?.namaPemasok ?? namaPemasok.trim()
+      );
+    } catch {
+      setError("Terjadi kesalahan jaringan saat menyimpan pemasok.");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <div
+      data-testid="quick-create-pemasok-modal"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Tambah Pemasok"
+      className="fixed inset-0 z-[70] flex items-center justify-center bg-black/75 px-4 backdrop-blur-xs"
+      onClick={onClose}
+    >
+      <div
+        className="w-full max-w-md rounded-2xl border border-[#2C2C2E] bg-[#1E1E1E] p-5 shadow-2xl"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-center justify-between border-b border-[#2C2C2E] pb-3">
+          <div>
+            <h2 className="text-base font-semibold text-white">
+              Tambah Pemasok
+            </h2>
+            <p className="mt-0.5 text-xs text-[#98989D]">
+              Modal cepat — kosongkan kode untuk penomoran otomatis (SUP)
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Tutup modal Tambah Pemasok"
+            className="rounded-lg p-1 text-[#98989D] hover:bg-[#252525] hover:text-white"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        <form className="mt-4 space-y-3" onSubmit={handleSubmit}>
+          {error && (
+            <div className="rounded-lg border border-[#FF453A]/40 bg-[#3A1C1C] px-3 py-2 text-xs text-[#FF453A]">
+              {error}
+            </div>
+          )}
+
+          <div>
+            <label
+              htmlFor="qc-pemasok-kode"
+              className="block text-xs font-medium text-[#98989D]"
+            >
+              Kode Pemasok (Opsional)
+            </label>
+            <input
+              id="qc-pemasok-kode"
+              type="text"
+              value={kodePemasok}
+              onChange={(e) => setKodePemasok(e.target.value)}
+              placeholder="Kosongkan untuk kode otomatis (SUP-0001)"
+              className="mt-1 w-full rounded-lg border border-[#2C2C2E] bg-[#121212] px-3 py-2 font-mono text-xs text-white focus:border-[#00E5FF] focus:outline-none"
+            />
+          </div>
+
+          <div>
+            <label
+              htmlFor="qc-pemasok-nama"
+              className="block text-xs font-medium text-[#98989D]"
+            >
+              Nama Pemasok <span className="text-[#FF453A]">*</span>
+            </label>
+            <input
+              id="qc-pemasok-nama"
+              type="text"
+              required
+              value={namaPemasok}
+              onChange={(e) => setNamaPemasok(e.target.value)}
+              placeholder="Contoh: PT Sumber Makmur"
+              className="mt-1 w-full rounded-lg border border-[#2C2C2E] bg-[#121212] px-3 py-2 text-xs text-white focus:border-[#00E5FF] focus:outline-none"
+            />
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label
+                htmlFor="qc-pemasok-pic"
+                className="block text-xs font-medium text-[#98989D]"
+              >
+                Nama Kontak (PIC)
+              </label>
+              <input
+                id="qc-pemasok-pic"
+                type="text"
+                value={contactPerson}
+                onChange={(e) => setContactPerson(e.target.value)}
+                placeholder="Budi Santoso"
+                className="mt-1 w-full rounded-lg border border-[#2C2C2E] bg-[#121212] px-3 py-2 text-xs text-white focus:border-[#00E5FF] focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor="qc-pemasok-phone"
+                className="block text-xs font-medium text-[#98989D]"
+              >
+                Telepon
+              </label>
+              <input
+                id="qc-pemasok-phone"
+                type="text"
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+                placeholder="081234567890"
+                className="mt-1 w-full rounded-lg border border-[#2C2C2E] bg-[#121212] px-3 py-2 text-xs text-white focus:border-[#00E5FF] focus:outline-none"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label
+                htmlFor="qc-pemasok-email"
+                className="block text-xs font-medium text-[#98989D]"
+              >
+                Email
+              </label>
+              <input
+                id="qc-pemasok-email"
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="kontak@pemasok.id"
+                className="mt-1 w-full rounded-lg border border-[#2C2C2E] bg-[#121212] px-3 py-2 text-xs text-white focus:border-[#00E5FF] focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor="qc-pemasok-terms"
+                className="block text-xs font-medium text-[#98989D]"
+              >
+                Termin Pembayaran (Hari)
+              </label>
+              <input
+                id="qc-pemasok-terms"
+                type="number"
+                min="0"
+                step="1"
+                value={paymentTermsDays}
+                onChange={(e) => setPaymentTermsDays(e.target.value)}
+                placeholder="Contoh: 30"
+                className="mt-1 w-full rounded-lg border border-[#2C2C2E] bg-[#121212] px-3 py-2 font-mono text-xs text-white focus:border-[#00E5FF] focus:outline-none"
+              />
+            </div>
+          </div>
+
+          <div className="flex justify-end gap-2 pt-2">
+            <button
+              type="button"
+              onClick={onClose}
+              className="rounded-lg border border-[#2C2C2E] bg-[#121212] px-3 py-2 text-xs font-medium text-[#98989D] hover:bg-[#252525] hover:text-white"
+            >
+              Batal
+            </button>
+            <button
+              type="submit"
+              disabled={submitting}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[#00E5FF] px-4 py-2 text-xs font-semibold text-[#121212] hover:bg-[#33ECFF] disabled:opacity-50"
+            >
+              {submitting && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+              <span>Simpan Pemasok</span>
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+function QuickCreatePelangganModal({
+  open,
+  onClose,
+  onCreated,
+}: {
+  open: boolean;
+  onClose: () => void;
+  onCreated: (kodePelanggan: string, namaPelanggan: string) => void;
+}) {
+  const [kodePelanggan, setKodePelanggan] = useState("");
+  const [namaPelanggan, setNamaPelanggan] = useState("");
+  const [tipePelanggan, setTipePelanggan] = useState("");
+  const [contactPerson, setContactPerson] = useState("");
+  const [phone, setPhone] = useState("");
+  const [email, setEmail] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!open) {
+      setKodePelanggan("");
+      setNamaPelanggan("");
+      setTipePelanggan("");
+      setContactPerson("");
+      setPhone("");
+      setEmail("");
+      setError(null);
+    }
+  }, [open]);
+
+  if (!open) return null;
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (submitting) return;
+    setError(null);
+    setSubmitting(true);
+
+    try {
+      const res = await fetch("/api/pelanggan", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          kodePelanggan: kodePelanggan.trim() || undefined,
+          namaPelanggan: namaPelanggan.trim(),
+          tipePelanggan: tipePelanggan || null,
+          contactPerson: contactPerson.trim() || null,
+          phone: phone.trim() || null,
+          email: email.trim() || null,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setError(data.error ?? "Gagal menambah pelanggan.");
+        return;
+      }
+      onCreated(
+        data.item?.kodePelanggan ?? kodePelanggan.trim(),
+        data.item?.namaPelanggan ?? namaPelanggan.trim()
+      );
+    } catch {
+      setError("Terjadi kesalahan jaringan saat menyimpan pelanggan.");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <div
+      data-testid="quick-create-pelanggan-modal"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Tambah Pelanggan"
+      className="fixed inset-0 z-[70] flex items-center justify-center bg-black/75 px-4 backdrop-blur-xs"
+      onClick={onClose}
+    >
+      <div
+        className="w-full max-w-md rounded-2xl border border-[#2C2C2E] bg-[#1E1E1E] p-5 shadow-2xl"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-center justify-between border-b border-[#2C2C2E] pb-3">
+          <div>
+            <h2 className="text-base font-semibold text-white">
+              Tambah Pelanggan
+            </h2>
+            <p className="mt-0.5 text-xs text-[#98989D]">
+              Modal cepat — kosongkan kode untuk penomoran otomatis (CUS)
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Tutup modal Tambah Pelanggan"
+            className="rounded-lg p-1 text-[#98989D] hover:bg-[#252525] hover:text-white"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        <form className="mt-4 space-y-3" onSubmit={handleSubmit}>
+          {error && (
+            <div className="rounded-lg border border-[#FF453A]/40 bg-[#3A1C1C] px-3 py-2 text-xs text-[#FF453A]">
+              {error}
+            </div>
+          )}
+
+          <div>
+            <label
+              htmlFor="qc-pelanggan-kode"
+              className="block text-xs font-medium text-[#98989D]"
+            >
+              Kode Pelanggan (Opsional)
+            </label>
+            <input
+              id="qc-pelanggan-kode"
+              type="text"
+              value={kodePelanggan}
+              onChange={(e) => setKodePelanggan(e.target.value)}
+              placeholder="Kosongkan untuk kode otomatis (CUS-0001)"
+              className="mt-1 w-full rounded-lg border border-[#2C2C2E] bg-[#121212] px-3 py-2 font-mono text-xs text-white focus:border-[#00E5FF] focus:outline-none"
+            />
+          </div>
+
+          <div>
+            <label
+              htmlFor="qc-pelanggan-nama"
+              className="block text-xs font-medium text-[#98989D]"
+            >
+              Nama Pelanggan <span className="text-[#FF453A]">*</span>
+            </label>
+            <input
+              id="qc-pelanggan-nama"
+              type="text"
+              required
+              value={namaPelanggan}
+              onChange={(e) => setNamaPelanggan(e.target.value)}
+              placeholder="Contoh: Toko Sinar Terang"
+              className="mt-1 w-full rounded-lg border border-[#2C2C2E] bg-[#121212] px-3 py-2 text-xs text-white focus:border-[#00E5FF] focus:outline-none"
+            />
+          </div>
+
+          <div>
+            <label
+              htmlFor="qc-pelanggan-tipe"
+              className="block text-xs font-medium text-[#98989D]"
+            >
+              Tipe Pelanggan
+            </label>
+            <select
+              id="qc-pelanggan-tipe"
+              value={tipePelanggan}
+              onChange={(e) => setTipePelanggan(e.target.value)}
+              className="mt-1 w-full rounded-lg border border-[#2C2C2E] bg-[#121212] px-3 py-2 text-xs text-white focus:border-[#00E5FF] focus:outline-none"
+            >
+              <option value="">Tanpa Tipe</option>
+              {TIPE_PELANGGAN_VALUES.map((tipe) => (
+                <option key={tipe} value={tipe}>
+                  {TIPE_PELANGGAN_LABELS[tipe]}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label
+                htmlFor="qc-pelanggan-pic"
+                className="block text-xs font-medium text-[#98989D]"
+              >
+                Nama Kontak (PIC)
+              </label>
+              <input
+                id="qc-pelanggan-pic"
+                type="text"
+                value={contactPerson}
+                onChange={(e) => setContactPerson(e.target.value)}
+                placeholder="Andi Wijaya"
+                className="mt-1 w-full rounded-lg border border-[#2C2C2E] bg-[#121212] px-3 py-2 text-xs text-white focus:border-[#00E5FF] focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor="qc-pelanggan-phone"
+                className="block text-xs font-medium text-[#98989D]"
+              >
+                Telepon
+              </label>
+              <input
+                id="qc-pelanggan-phone"
+                type="text"
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+                placeholder="08199887766"
+                className="mt-1 w-full rounded-lg border border-[#2C2C2E] bg-[#121212] px-3 py-2 text-xs text-white focus:border-[#00E5FF] focus:outline-none"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label
+              htmlFor="qc-pelanggan-email"
+              className="block text-xs font-medium text-[#98989D]"
+            >
+              Email
+            </label>
+            <input
+              id="qc-pelanggan-email"
+              type="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="kontak@pelanggan.id"
+              className="mt-1 w-full rounded-lg border border-[#2C2C2E] bg-[#121212] px-3 py-2 text-xs text-white focus:border-[#00E5FF] focus:outline-none"
+            />
+          </div>
+
+          <div className="flex justify-end gap-2 pt-2">
+            <button
+              type="button"
+              onClick={onClose}
+              className="rounded-lg border border-[#2C2C2E] bg-[#121212] px-3 py-2 text-xs font-medium text-[#98989D] hover:bg-[#252525] hover:text-white"
+            >
+              Batal
+            </button>
+            <button
+              type="submit"
+              disabled={submitting}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[#00E5FF] px-4 py-2 text-xs font-semibold text-[#121212] hover:bg-[#33ECFF] disabled:opacity-50"
+            >
+              {submitting && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+              <span>Simpan Pelanggan</span>
             </button>
           </div>
         </form>

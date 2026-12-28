@@ -93,6 +93,8 @@ describe("Proxy HTTP 308 Legacy Redirects & HTTP 403 Route Guards", () => {
     const staffDenied = [
       "/barang/kategori",
       "/barang/satuan",
+      "/pemasok",
+      "/pelanggan",
       "/pengguna",
       "/pengguna/tambah",
       "/peran",
@@ -133,6 +135,8 @@ describe("Proxy HTTP 308 Legacy Redirects & HTTP 403 Route Guards", () => {
       "/barang/kategori",
       "/barang/satuan",
       "/inventaris/mutasi",
+      "/pemasok",
+      "/pelanggan",
       "/pengguna",
       "/peran",
       "/log-aktivitas/pengguna",
