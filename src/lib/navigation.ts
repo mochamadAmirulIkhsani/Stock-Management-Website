@@ -123,7 +123,7 @@ export const NAV_SECTIONS: readonly NavSectionDefinition[] = [
  * Milestone 2-5 modules remain registered in NAV_MENUS but hidden until shipped.
  */
 export const ACTIVE_FEATURE_IDS: ReadonlySet<string> = new Set([
-  // Seksi 1 — Menu Utama (M1 + M2.3 Pemasok & Pelanggan)
+  // Seksi 1 — Menu Utama (M1 + M2.2 + M2.3 + M2.4)
   "beranda",
   "barang",
   "barang.semua",
@@ -131,13 +131,18 @@ export const ACTIVE_FEATURE_IDS: ReadonlySet<string> = new Set([
   "barang.merek",
   "barang.satuan",
   "inventaris",
+  "inventaris.sisa-stok",
   "inventaris.mutasi",
   "pemasok",
   "pemasok.semua",
   "pelanggan",
   "pelanggan.semua",
+  "gudang",
+  "gudang.daftar",
+  "gudang.zona-lokasi",
+  "gudang.kapasitas",
 
-  // Seksi 3 — Administrasi Sistem (M1)
+  // Seksi 3 — Administrasi Sistem (M1 + M2.1 + M2.4)
   "manajemen-pengguna",
   "manajemen-pengguna.semua",
   "manajemen-pengguna.tambah",
@@ -152,7 +157,9 @@ export const ACTIVE_FEATURE_IDS: ReadonlySet<string> = new Set([
   "pengaturan.umum",
   "pengaturan.profil-usaha",
   "pengaturan.keamanan",
+  "pengaturan.gudang",
   "pengaturan.penomoran-dokumen",
+  "pengaturan.inventaris",
 ]);
 
 export function isFeatureActive(featureId: string): boolean {
@@ -362,6 +369,20 @@ export const NAV_MENUS: readonly NavMenuDefinition[] = [
         href: "/gudang",
         requiredPermissions: ["gudang:view"],
       },
+      {
+        id: "zona-lokasi",
+        featureId: "gudang.zona-lokasi",
+        label: "Zona & Lokasi",
+        href: "/gudang/zona-lokasi",
+        requiredPermissions: ["gudang:view", "lokasi_gudang:manage"],
+      },
+      {
+        id: "kapasitas-gudang",
+        featureId: "gudang.kapasitas",
+        label: "Kapasitas Gudang",
+        href: "/gudang/kapasitas",
+        requiredPermissions: ["gudang:view"],
+      },
     ],
   },
 
@@ -531,10 +552,24 @@ export const NAV_MENUS: readonly NavMenuDefinition[] = [
         requiredPermissions: ["pengaturan:view"],
       },
       {
+        id: "pengaturan-gudang",
+        featureId: "pengaturan.gudang",
+        label: "Gudang",
+        href: "/pengaturan/gudang",
+        requiredPermissions: ["pengaturan:view"],
+      },
+      {
         id: "penomoran-dokumen",
         featureId: "pengaturan.penomoran-dokumen",
         label: "Penomoran Dokumen",
         href: "/pengaturan/penomoran-dokumen",
+        requiredPermissions: ["pengaturan:view"],
+      },
+      {
+        id: "pengaturan-inventaris",
+        featureId: "pengaturan.inventaris",
+        label: "Inventaris",
+        href: "/pengaturan/inventaris",
         requiredPermissions: ["pengaturan:view"],
       },
       {
@@ -935,6 +970,7 @@ const ROUTE_PERMISSION_RULES: readonly RoutePermissionRule[] = [
   { pattern: /^\/barang\/kategori$/, requiredPermissions: ["kategori:manage"] },
   { pattern: /^\/barang\/merek$/, requiredPermissions: ["merek:manage"] },
   { pattern: /^\/barang\/satuan$/, requiredPermissions: ["satuan:manage"] },
+  { pattern: /^\/inventaris\/sisa-stok$/, requiredPermissions: ["stok:view"] },
   {
     pattern: /^\/inventaris\/mutasi$/,
     requiredPermissions: [
@@ -945,6 +981,12 @@ const ROUTE_PERMISSION_RULES: readonly RoutePermissionRule[] = [
   },
   { pattern: /^\/pemasok$/, requiredPermissions: ["pemasok:view"] },
   { pattern: /^\/pelanggan$/, requiredPermissions: ["pelanggan:view"] },
+  { pattern: /^\/gudang$/, requiredPermissions: ["gudang:view"] },
+  {
+    pattern: /^\/gudang\/zona-lokasi$/,
+    requiredPermissions: ["gudang:view", "lokasi_gudang:manage"],
+  },
+  { pattern: /^\/gudang\/kapasitas$/, requiredPermissions: ["gudang:view"] },
   { pattern: /^\/pengguna$/, requiredPermissions: ["pengguna:view"] },
   { pattern: /^\/pengguna\/tambah$/, requiredPermissions: ["pengguna:create"] },
   {

@@ -41,32 +41,32 @@ describe("Navigation RBAC & Progressive Disclosure", () => {
       s.menus.flatMap((m) => m.submenus.map((sub) => sub.id))
     );
 
-    // M1 + M2.3 shipped modules are visible
+    // M1 + M2.2 + M2.3 + M2.4 shipped modules are visible
     expect(allMenuIds).toEqual([
       "beranda",
       "barang",
       "inventaris",
       "pemasok",
       "pelanggan",
+      "gudang",
       "manajemen-pengguna",
       "peran-hak-akses",
       "log-aktivitas",
       "pengaturan",
     ]);
 
-    // Unshipped M2-M5 modules are hidden (zero placeholder pages)
+    // Unshipped M2-M5 modules remain hidden (zero placeholder pages)
     expect(allMenuIds).not.toContain("barang-masuk");
     expect(allMenuIds).not.toContain("barang-keluar");
     expect(allMenuIds).not.toContain("pembelian");
-    expect(allMenuIds).not.toContain("gudang");
     expect(allMenuIds).not.toContain("persetujuan");
     expect(allMenuIds).not.toContain("laporan");
     expect(allMenuIds).not.toContain("notifikasi");
 
-    // Empty "Manajemen" section is auto-hidden in M1
+    // Empty "Manajemen" section is auto-hidden
     expect(nav.map((s) => s.id)).toEqual(["menu-utama", "administrasi-sistem"]);
 
-    // M2-M5 submenus inside active M1 parents are still hidden until shipped
+    // Unshipped M2-M5 submenus inside active parents are still hidden until shipped
     expect(allSubmenuIds).not.toContain("transfer-stok");
     expect(allSubmenuIds).not.toContain("valuasi-stok");
     expect(allSubmenuIds).not.toContain("cadangan-pemulihan");
@@ -76,13 +76,20 @@ describe("Navigation RBAC & Progressive Disclosure", () => {
     expect(allSubmenuIds).toContain("kategori");
     expect(allSubmenuIds).toContain("merek");
     expect(allSubmenuIds).toContain("satuan");
+    expect(allSubmenuIds).toContain("sisa-stok");
     expect(allSubmenuIds).toContain("mutasi-stok");
+    expect(allSubmenuIds).toContain("daftar-gudang");
+    expect(allSubmenuIds).toContain("zona-lokasi");
+    expect(allSubmenuIds).toContain("kapasitas-gudang");
     expect(allSubmenuIds).toContain("semua-pengguna");
     expect(allSubmenuIds).toContain("semua-peran");
     expect(allSubmenuIds).toContain("log-pengguna");
     expect(allSubmenuIds).toContain("pengaturan-umum");
     expect(allSubmenuIds).toContain("profil-usaha");
     expect(allSubmenuIds).toContain("pengaturan-keamanan");
+    expect(allSubmenuIds).toContain("pengaturan-gudang");
+    expect(allSubmenuIds).toContain("penomoran-dokumen");
+    expect(allSubmenuIds).toContain("pengaturan-inventaris");
     expect(ACTIVE_FEATURE_IDS.size).toBeGreaterThan(0);
   });
 
@@ -101,6 +108,7 @@ describe("Navigation RBAC & Progressive Disclosure", () => {
       "inventaris",
       "pemasok",
       "pelanggan",
+      "gudang",
     ]);
 
     const barang = nav[0].menus.find((m) => m.id === "barang");
@@ -133,8 +141,14 @@ describe("Navigation RBAC & Progressive Disclosure", () => {
     );
     const viewerNav = getVisibleNavigation(viewer);
     expect(viewerNav.map((s) => s.id)).toEqual(["menu-utama"]);
-    // Viewer has no mutasi/masuk/keluar view permissions, so Inventaris parent is hidden
-    expect(viewerNav[0].menus.map((m) => m.id)).toEqual(["beranda", "barang"]);
+    // Viewer has stok:view -> sees Inventaris (Ringkasan Sisa Stok only), not Gudang
+    expect(viewerNav[0].menus.map((m) => m.id)).toEqual([
+      "beranda",
+      "barang",
+      "inventaris",
+    ]);
+    const viewerInv = viewerNav[0].menus.find((m) => m.id === "inventaris");
+    expect(viewerInv?.submenus.map((s) => s.id)).toEqual(["sisa-stok"]);
   });
 
   it("filters mobile bottom bar items strictly by RBAC permissions", () => {
@@ -184,7 +198,7 @@ describe("Breadcrumbs resolution", () => {
 
     expect(resolveBreadcrumbs("/inventaris/mutasi")).toEqual([
       { label: "Beranda", href: "/" },
-      { label: "Inventaris", href: "/inventaris/mutasi" },
+      { label: "Inventaris", href: "/inventaris/sisa-stok" },
       { label: "Mutasi Stok" },
     ]);
 
