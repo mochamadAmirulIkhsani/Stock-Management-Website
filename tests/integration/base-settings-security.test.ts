@@ -136,8 +136,8 @@ describe("Base Settings & Security Policies (#39)", () => {
           method: "PATCH",
           headers: { cookie: viewOnlyCookie, "content-type": "application/json" },
           body: JSON.stringify({
-            currency: "USD",
-            timezone: "Asia/Jakarta",
+            currency: "IDR",
+            timezone: "Asia/Makassar",
             dateFormat: "DD/MM/YYYY",
             supportContact: null,
           }),
@@ -165,6 +165,21 @@ describe("Base Settings & Security Policies (#39)", () => {
     });
 
     it("persists Umum, Profil Usaha (including npwp/telepon/emailUsaha/website), and Keamanan with before -> after audit diffs", async () => {
+      // 0. Reject unsupported currency (single-currency IDR only)
+      const invalidCurrencyRes = await patchUmum(
+        new Request("http://localhost/api/pengaturan/umum", {
+          method: "PATCH",
+          headers: { cookie: superAdminCookie, "content-type": "application/json" },
+          body: JSON.stringify({
+            currency: "USD",
+            timezone: "Asia/Jakarta",
+            dateFormat: "DD/MM/YYYY",
+            supportContact: null,
+          }),
+        })
+      );
+      expect(invalidCurrencyRes.status).toBe(400);
+
       // 1. Update Umum
       const umumRes = await patchUmum(
         new Request("http://localhost/api/pengaturan/umum", {

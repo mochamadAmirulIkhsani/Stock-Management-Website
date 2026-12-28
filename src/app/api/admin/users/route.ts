@@ -1,7 +1,7 @@
 import { asc, eq, or, sql } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { getDb } from "@/db";
-import { roles, users } from "@/db/schema";
+import { permissions, rolePermissions, roles, users } from "@/db/schema";
 import { recordAuditLog } from "@/lib/audit";
 import { authErrorResponse, requirePermission } from "@/lib/auth";
 import { hashPassword } from "@/lib/password";
@@ -107,15 +107,30 @@ export async function POST(req: Request) {
     );
   }
 
-  // Anti privilege-escalation: only Super Admin can assign Super Admin role
-  if (
-    targetRole.slug === SYSTEM_ROLE_SLUGS.SUPER_ADMIN &&
-    !actor.isSuperAdmin
-  ) {
-    return NextResponse.json(
-      { error: "Hanya Super Admin yang dapat menugaskan peran Super Admin." },
-      { status: 403 }
-    );
+  // Anti privilege-escalation: non-Super Admin cannot assign Super Admin or any role with permissions the actor lacks
+  if (!actor.isSuperAdmin) {
+    if (targetRole.slug === SYSTEM_ROLE_SLUGS.SUPER_ADMIN) {
+      return NextResponse.json(
+        { error: "Hanya Super Admin yang dapat menugaskan peran Super Admin." },
+        { status: 403 }
+      );
+    }
+    const targetPerms = await db
+      .select({ code: permissions.code })
+      .from(rolePermissions)
+      .innerJoin(permissions, eq(rolePermissions.permissionId, permissions.id))
+      .where(eq(rolePermissions.roleId, targetRole.id));
+    const actorPermSet = new Set<string>(actor.permissions);
+    const exceedsActor = targetPerms.some((p) => !actorPermSet.has(p.code));
+    if (exceedsActor) {
+      return NextResponse.json(
+        {
+          error:
+            "Tidak dapat menetapkan atau mengubah pengguna dengan hak akses yang melebihi peran Anda.",
+        },
+        { status: 403 }
+      );
+    }
   }
 
   const existing = await db

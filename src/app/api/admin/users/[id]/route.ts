@@ -1,7 +1,7 @@
-import { and, eq, ne, or, sql } from "drizzle-orm";
+import { and, eq, inArray, ne, or, sql } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { getDb } from "@/db";
-import { roles, users } from "@/db/schema";
+import { permissions, rolePermissions, roles, users } from "@/db/schema";
 import { recordAuditLog } from "@/lib/audit";
 import { authErrorResponse, requirePermission } from "@/lib/auth";
 import { parsePositiveIntId } from "@/lib/master-data";
@@ -122,15 +122,40 @@ export async function PATCH(
         nextRole = resolved;
       }
 
-      // Anti privilege-escalation: only Super Admin can edit Super Admin accounts or assign Super Admin role
-      if (
-        !actor.isSuperAdmin &&
-        (currentRole.slug === SYSTEM_ROLE_SLUGS.SUPER_ADMIN ||
-          nextRole.slug === SYSTEM_ROLE_SLUGS.SUPER_ADMIN)
-      ) {
-        throw new EscalationError(
-          "Hanya Super Admin yang dapat mengelola akun atau peran Super Admin."
+      // Anti privilege-escalation: non-Super Admin cannot edit Super Admin accounts, assign Super Admin role,
+      // or manage/assign any role whose permissions exceed the actor's own permissions.
+      if (!actor.isSuperAdmin) {
+        if (
+          currentRole.slug === SYSTEM_ROLE_SLUGS.SUPER_ADMIN ||
+          nextRole.slug === SYSTEM_ROLE_SLUGS.SUPER_ADMIN
+        ) {
+          throw new EscalationError(
+            "Hanya Super Admin yang dapat mengelola akun atau peran Super Admin."
+          );
+        }
+
+        const roleIdsToCheck =
+          currentRole.id === nextRole.id
+            ? [currentRole.id]
+            : [currentRole.id, nextRole.id];
+        const rolePermRows = await tx
+          .select({ code: permissions.code })
+          .from(rolePermissions)
+          .innerJoin(
+            permissions,
+            eq(rolePermissions.permissionId, permissions.id)
+          )
+          .where(inArray(rolePermissions.roleId, roleIdsToCheck));
+
+        const actorPermSet = new Set<string>(actor.permissions);
+        const exceedsActor = rolePermRows.some(
+          (p) => !actorPermSet.has(p.code)
         );
+        if (exceedsActor) {
+          throw new EscalationError(
+            "Tidak dapat menetapkan atau mengubah pengguna dengan hak akses yang melebihi peran Anda."
+          );
+        }
       }
 
       const nextIsActive = parsed.data.isActive ?? targetRow.isActive;

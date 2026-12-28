@@ -275,6 +275,41 @@ describe("Route RBAC authorization guards", () => {
     expect(canAccessRoute(viewer, "/inventaris/mutasi")).toBe(false);
     expect(canAccessRoute(viewer, "/pengguna")).toBe(false);
   });
+
+  it("aligns /peran and /peran/hak-akses for both peran:view-only and peran:manage-only users", () => {
+    const peranViewOnly = makeUser("custom_role_viewer", ["peran:view"]);
+    const peranManageOnly = makeUser("custom_role_manager", ["peran:manage"]);
+
+    // peran:view-only can open /peran and /peran/hak-akses (read-only), but not /peran/buat
+    expect(canAccessRoute(peranViewOnly, "/peran")).toBe(true);
+    expect(canAccessRoute(peranViewOnly, "/peran/hak-akses")).toBe(true);
+    expect(canAccessRoute(peranViewOnly, "/peran/buat")).toBe(false);
+
+    const viewNav = getVisibleNavigation(peranViewOnly);
+    const viewPeranSubmenus =
+      viewNav
+        .flatMap((s) => s.menus)
+        .find((m) => m.id === "peran-hak-akses")
+        ?.submenus.map((sub) => sub.href) ?? [];
+    expect(viewPeranSubmenus).toEqual(["/peran", "/peran/hak-akses"]);
+
+    // peran:manage-only can open /peran, /peran/buat, and /peran/hak-akses
+    expect(canAccessRoute(peranManageOnly, "/peran")).toBe(true);
+    expect(canAccessRoute(peranManageOnly, "/peran/buat")).toBe(true);
+    expect(canAccessRoute(peranManageOnly, "/peran/hak-akses")).toBe(true);
+
+    const manageNav = getVisibleNavigation(peranManageOnly);
+    const managePeranSubmenus =
+      manageNav
+        .flatMap((s) => s.menus)
+        .find((m) => m.id === "peran-hak-akses")
+        ?.submenus.map((sub) => sub.href) ?? [];
+    expect(managePeranSubmenus).toEqual([
+      "/peran",
+      "/peran/buat",
+      "/peran/hak-akses",
+    ]);
+  });
 });
 
 describe("Hybrid Quick Create RBAC & Progressive Disclosure", () => {

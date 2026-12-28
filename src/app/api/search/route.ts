@@ -9,6 +9,7 @@ import {
   requireAuth,
 } from "@/lib/auth";
 import { getVisibleNavigation } from "@/lib/navigation";
+import { escapeIlike } from "@/lib/sql-utils";
 
 const MAX_ITEMS_PER_GROUP = 5;
 
@@ -25,10 +26,6 @@ export interface GlobalSearchGroup {
   label: string;
   seeAllHref?: string;
   items: GlobalSearchItem[];
-}
-
-function escapeIlike(input: string): string {
-  return input.replace(/[\\%_]/g, (ch) => `\\${ch}`);
 }
 
 export async function GET(req: Request) {

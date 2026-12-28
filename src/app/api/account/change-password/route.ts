@@ -5,7 +5,10 @@ import { users } from "@/db/schema";
 import { recordAuditLog } from "@/lib/audit";
 import { authErrorResponse, requireAuth, setSessionCookie } from "@/lib/auth";
 import { hashPassword, verifyPassword } from "@/lib/password";
-import { validatePasswordWithCurrentPolicy } from "@/lib/system-settings";
+import {
+  getKeamananSettings,
+  validatePasswordWithCurrentPolicy,
+} from "@/lib/system-settings";
 import { changePasswordSchema } from "@/lib/user-validation";
 
 export async function POST(req: Request) {
@@ -113,7 +116,14 @@ export async function POST(req: Request) {
     { status: 200 }
   );
 
-  // Re-issue cookie for the current caller so their active session continues cleanly
-  setSessionCookie(res, session.id, nextSessionVersion, req);
+  // Re-issue cookie for the current caller using configured Session TTL
+  const keamanan = await getKeamananSettings();
+  setSessionCookie(
+    res,
+    session.id,
+    nextSessionVersion,
+    req,
+    keamanan.sessionTtlDays * 24 * 60 * 60
+  );
   return res;
 }

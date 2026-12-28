@@ -132,6 +132,23 @@ describe("Setup API (/api/setup)", () => {
     expect(await statusRes.json()).toEqual({ setupCompleted: false });
   });
 
+  it("rejects initial Super Admin password that violates default alphanumeric policy with 400", async () => {
+    const formData = new FormData();
+    formData.set("businessName", "Toko Policy");
+    formData.set("username", "admin_policy");
+    formData.set("email", "admin@policy.id");
+    formData.set("password", "sanditanpaangka");
+
+    const res = await postSetup(
+      new Request("http://localhost/api/setup", {
+        method: "POST",
+        body: formData,
+      })
+    );
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toContain("huruf dan angka");
+  });
+
   it("permanently locks POST /api/setup (returns 404) once setup is complete", async () => {
     const firstForm = new FormData();
     firstForm.set("businessName", "Toko Pertama");

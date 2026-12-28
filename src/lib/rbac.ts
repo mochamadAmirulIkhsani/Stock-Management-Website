@@ -171,7 +171,7 @@ export const PERMISSION_CATALOG = [
   {
     code: "barang_masuk:view",
     module: "Barang Masuk",
-    description: "Melihat transaksi barang masuk",
+    description: "Melihat dokumen barang masuk",
   },
   {
     code: "barang_masuk:create",
@@ -193,7 +193,7 @@ export const PERMISSION_CATALOG = [
   {
     code: "barang_keluar:view",
     module: "Barang Keluar",
-    description: "Melihat transaksi barang keluar",
+    description: "Melihat dokumen barang keluar",
   },
   {
     code: "barang_keluar:create",

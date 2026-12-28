@@ -6,6 +6,7 @@ import {
   isSetupComplete,
   SetupAlreadyCompletedError,
 } from "@/lib/setup";
+import { validatePasswordWithCurrentPolicy } from "@/lib/system-settings";
 import {
   InvalidLogoError,
   removeUploadedFile,
@@ -71,6 +72,13 @@ export async function POST(req: Request) {
       { error: firstIssue?.message ?? "Data pengaturan tidak valid." },
       { status: 400 }
     );
+  }
+
+  const policyCheck = await validatePasswordWithCurrentPolicy(
+    parsed.data.password
+  );
+  if (!policyCheck.valid) {
+    return NextResponse.json({ error: policyCheck.message }, { status: 400 });
   }
 
   let logoPath: string | null = null;

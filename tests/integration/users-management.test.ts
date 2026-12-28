@@ -11,6 +11,7 @@ import {
   users,
 } from "@/db/schema";
 import { hashPassword } from "@/lib/password";
+import { DEFAULT_ROLE_PERMISSIONS } from "@/lib/rbac";
 import { startTestDatabase, type TestDatabase } from "../helpers/pg-test-harness";
 import { getSystemRoleIds, type SystemRoleIdMap } from "../helpers/rbac-test-helper";
 import { POST as postLogin } from "@/app/api/auth/login/route";
@@ -224,9 +225,13 @@ describe("Expanded User Management (/api/admin/users) — Ticket #38", () => {
       .returning();
 
     const permRows = await db.select().from(permissions);
-    const needed = permRows.filter((p) =>
-      ["pengguna:view", "pengguna:create", "pengguna:edit"].includes(p.code)
-    );
+    const hrPermCodes = new Set<string>([
+      ...DEFAULT_ROLE_PERMISSIONS.viewer,
+      "pengguna:view",
+      "pengguna:create",
+      "pengguna:edit",
+    ]);
+    const needed = permRows.filter((p) => hrPermCodes.has(p.code));
     await db.insert(rolePermissions).values(
       needed.map((p) => ({ roleId: hrRole.id, permissionId: p.id }))
     );
@@ -328,6 +333,139 @@ describe("Expanded User Management (/api/admin/users) — Ticket #38", () => {
       { params: Promise.resolve({ id: "1" }) }
     );
     expect(resetSuperRes.status).toBe(403);
+  });
+
+  it("blocks non-Super Admin from assigning or editing users with permissions exceeding actor's own role", async () => {
+    const db = getDb();
+    const [hrRole] = await db
+      .insert(roles)
+      .values({
+        slug: "limited_user_mgr",
+        name: "Manajer Akun Terbatas",
+        description: "Hanya bisa mengelola pengguna tanpa eskalasi hak akses",
+        isSystem: false,
+      })
+      .returning();
+
+    const permRows = await db.select().from(permissions);
+    const hrPermCodes = new Set<string>([
+      ...DEFAULT_ROLE_PERMISSIONS.viewer,
+      "pengguna:view",
+      "pengguna:create",
+      "pengguna:edit",
+    ]);
+    await db.insert(rolePermissions).values(
+      permRows
+        .filter((p) => hrPermCodes.has(p.code))
+        .map((p) => ({ roleId: hrRole.id, permissionId: p.id }))
+    );
+
+    const [hrUser] = await db
+      .insert(users)
+      .values({
+        username: "limited_mgr",
+        email: "limited.mgr@toko.id",
+        namaLengkap: "Manager Terbatas",
+        passwordHash: hashPassword("Limited123!"),
+        roleId: hrRole.id,
+        isActive: true,
+      })
+      .returning();
+
+    const [adminUser] = await db
+      .insert(users)
+      .values({
+        username: "ops_admin",
+        email: "ops.admin@toko.id",
+        namaLengkap: "Admin Operasional",
+        passwordHash: hashPassword("OpsAdmin123!"),
+        roleId: roleIds.admin,
+        isActive: true,
+      })
+      .returning();
+
+    const [viewerUser] = await db
+      .insert(users)
+      .values({
+        username: "viewer_target",
+        email: "viewer.target@toko.id",
+        namaLengkap: "Target Pemantau",
+        passwordHash: hashPassword("Viewer123!"),
+        roleId: roleIds.viewer,
+        isActive: true,
+      })
+      .returning();
+
+    const hrCookie = await loginAs("limited_mgr", "Limited123!");
+
+    // 1. Cannot create an Admin user (Admin has permissions hrRole lacks)
+    const createAdminRes = await postUsers(
+      new Request("http://localhost/api/admin/users", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          cookie: hrCookie,
+        },
+        body: JSON.stringify({
+          username: "escalated_admin",
+          email: "escalated.admin@toko.id",
+          password: "Password123!",
+          roleId: roleIds.admin,
+        }),
+      })
+    );
+    expect(createAdminRes.status).toBe(403);
+    expect((await createAdminRes.json()).error).toBe(
+      "Tidak dapat menetapkan atau mengubah pengguna dengan hak akses yang melebihi peran Anda."
+    );
+
+    // 2. Cannot promote a viewer user to Admin
+    const promoteViewerRes = await patchUser(
+      new Request(`http://localhost/api/admin/users/${viewerUser.id}`, {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          cookie: hrCookie,
+        },
+        body: JSON.stringify({ roleId: roleIds.admin }),
+      }),
+      { params: Promise.resolve({ id: String(viewerUser.id) }) }
+    );
+    expect(promoteViewerRes.status).toBe(403);
+    expect((await promoteViewerRes.json()).error).toBe(
+      "Tidak dapat menetapkan atau mengubah pengguna dengan hak akses yang melebihi peran Anda."
+    );
+
+    // 3. Cannot self-promote to Admin
+    const selfPromoteRes = await patchUser(
+      new Request(`http://localhost/api/admin/users/${hrUser.id}`, {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          cookie: hrCookie,
+        },
+        body: JSON.stringify({ roleId: roleIds.admin }),
+      }),
+      { params: Promise.resolve({ id: String(hrUser.id) }) }
+    );
+    expect(selfPromoteRes.status).toBe(403);
+
+    // 4. Cannot edit an existing Admin user (target's current role has permissions actor lacks)
+    const editAdminRes = await patchUser(
+      new Request(`http://localhost/api/admin/users/${adminUser.id}`, {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          cookie: hrCookie,
+        },
+        body: JSON.stringify({ namaLengkap: "Diubah Tanpa Izin" }),
+      }),
+      { params: Promise.resolve({ id: String(adminUser.id) }) }
+    );
+    expect(editAdminRes.status).toBe(403);
+    expect((await editAdminRes.json()).error).toBe(
+      "Tidak dapat menetapkan atau mengubah pengguna dengan hak akses yang melebihi peran Anda."
+    );
   });
 
   it("revokes all active sessions via session_version on admin password reset", async () => {

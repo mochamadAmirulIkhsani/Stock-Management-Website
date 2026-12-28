@@ -25,7 +25,7 @@ export default async function AdminAuditLogPage() {
         <div className="w-full rounded-xl border border-red-200 bg-white p-8 shadow-sm">
           <h1 className="text-xl font-semibold text-slate-900">Akses Ditolak</h1>
           <p className="mt-2 text-sm text-slate-600">
-            Halaman Audit Log hanya dapat diakses oleh Admin.
+            Anda tidak memiliki hak akses untuk membuka halaman ini.
           </p>
           <Link
             href="/"

@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useMemo, useState, type FormEvent } from "react";
+import { SYSTEM_ROLE_SLUGS } from "@/lib/rbac";
 import {
   Activity,
   KeyRound,
@@ -98,7 +99,7 @@ export function UsersListClient({
     () =>
       isSuperAdmin
         ? roles
-        : roles.filter((r) => r.slug !== "super_admin"),
+        : roles.filter((r) => r.slug !== SYSTEM_ROLE_SLUGS.SUPER_ADMIN),
     [isSuperAdmin, roles]
   );
 
@@ -130,7 +131,7 @@ export function UsersListClient({
 
   function canManageRow(u: ManagedUserRow): boolean {
     if (!canEdit) return false;
-    if (u.roleSlug === "super_admin" && !isSuperAdmin) return false;
+    if (u.roleSlug === SYSTEM_ROLE_SLUGS.SUPER_ADMIN && !isSuperAdmin) return false;
     return true;
   }
 
@@ -429,7 +430,7 @@ export function UsersListClient({
                       <td className="px-4 py-3">
                         <span
                           className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium ${
-                            u.roleSlug === "super_admin"
+                            u.roleSlug === SYSTEM_ROLE_SLUGS.SUPER_ADMIN
                               ? "border border-[#00E5FF]/40 bg-[#00E5FF]/10 text-[#00E5FF]"
                               : "bg-[#252525] text-white"
                           }`}

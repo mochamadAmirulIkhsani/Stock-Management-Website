@@ -4,6 +4,7 @@ import { getDb } from "@/db";
 import { roles } from "@/db/schema";
 import { authErrorResponse, requireAnyPermission } from "@/lib/auth";
 import type { PermissionCode } from "@/lib/rbac";
+import { escapeIlike } from "@/lib/sql-utils";
 
 const ROLES_LOOKUP_PERMISSIONS: readonly PermissionCode[] = [
   "pengguna:view",
@@ -12,10 +13,6 @@ const ROLES_LOOKUP_PERMISSIONS: readonly PermissionCode[] = [
   "peran:view",
   "peran:manage",
 ];
-
-function escapeIlike(input: string): string {
-  return input.replace(/[\\%_]/g, (ch) => `\\${ch}`);
-}
 
 export async function GET(req: Request) {
   try {

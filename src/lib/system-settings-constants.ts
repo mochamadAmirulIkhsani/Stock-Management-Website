@@ -1,4 +1,4 @@
-export const SUPPORTED_CURRENCIES = ["IDR", "USD", "SGD", "MYR"] as const;
+export const SUPPORTED_CURRENCIES = ["IDR"] as const;
 export const SUPPORTED_TIMEZONES = [
   "Asia/Jakarta",
   "Asia/Makassar",

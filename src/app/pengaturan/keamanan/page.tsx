@@ -1,6 +1,6 @@
-import Link from "next/link";
 import { redirect } from "next/navigation";
 import { AppShell } from "@/components/app-shell";
+import { ForbiddenView } from "@/components/forbidden-view";
 import { SettingsTabs } from "@/components/settings-tabs";
 import { getSession, hasPermission } from "@/lib/auth";
 import { isSetupComplete } from "@/lib/setup";
@@ -22,21 +22,7 @@ export default async function PengaturanKeamananPage() {
 
   if (!hasPermission(session, "pengaturan:view")) {
     return (
-      <main className="mx-auto flex min-h-screen max-w-lg flex-col items-center justify-center px-4 py-12 text-center">
-        <div className="w-full rounded-xl border border-[#FF453A]/40 bg-[#1E1E1E] p-8">
-          <h1 className="text-xl font-semibold text-white">Akses Ditolak</h1>
-          <p className="mt-2 text-sm text-[#98989D]">
-            Anda tidak memiliki hak akses untuk melihat halaman Pengaturan
-            Keamanan.
-          </p>
-          <Link
-            href="/"
-            className="mt-6 inline-block rounded-lg bg-[#00E5FF] px-4 py-2 text-sm font-semibold text-[#121212] hover:bg-[#33ECFF]"
-          >
-            Kembali ke Beranda
-          </Link>
-        </div>
-      </main>
+      <ForbiddenView message="Anda tidak memiliki hak akses untuk melihat halaman Pengaturan Keamanan." />
     );
   }
 

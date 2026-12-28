@@ -4,6 +4,7 @@ import { getDb } from "@/db";
 import { barang, satuan } from "@/db/schema";
 import { authErrorResponse, requireAnyPermission } from "@/lib/auth";
 import type { PermissionCode } from "@/lib/rbac";
+import { escapeIlike } from "@/lib/sql-utils";
 
 const BARANG_LOOKUP_PERMISSIONS: readonly PermissionCode[] = [
   "barang:view",
@@ -19,10 +20,6 @@ const BARANG_LOOKUP_PERMISSIONS: readonly PermissionCode[] = [
   "stok_opname:create",
   "laporan_inventaris:view",
 ];
-
-function escapeIlike(input: string): string {
-  return input.replace(/[\\%_]/g, (ch) => `\\${ch}`);
-}
 
 export async function GET(req: Request) {
   try {

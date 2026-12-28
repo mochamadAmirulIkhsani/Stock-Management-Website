@@ -455,7 +455,7 @@ export const NAV_MENUS: readonly NavMenuDefinition[] = [
         featureId: "peran-hak-akses.semua",
         label: "Semua Peran",
         href: "/peran",
-        requiredPermissions: ["peran:view"],
+        requiredPermissions: ["peran:view", "peran:manage"],
       },
       {
         id: "buat-peran",
@@ -469,7 +469,7 @@ export const NAV_MENUS: readonly NavMenuDefinition[] = [
         featureId: "peran-hak-akses.hak-akses",
         label: "Kelola Hak Akses",
         href: "/peran/hak-akses",
-        requiredPermissions: ["peran:manage"],
+        requiredPermissions: ["peran:view", "peran:manage"],
       },
     ],
   },
@@ -939,9 +939,15 @@ const ROUTE_PERMISSION_RULES: readonly RoutePermissionRule[] = [
     pattern: /^\/pengguna\/[^/]+$/,
     requiredPermissions: ["pengguna:view", "pengguna:edit"],
   },
-  { pattern: /^\/peran$/, requiredPermissions: ["peran:view"] },
+  {
+    pattern: /^\/peran$/,
+    requiredPermissions: ["peran:view", "peran:manage"],
+  },
   { pattern: /^\/peran\/buat$/, requiredPermissions: ["peran:manage"] },
-  { pattern: /^\/peran\/hak-akses$/, requiredPermissions: ["peran:manage"] },
+  {
+    pattern: /^\/peran\/hak-akses$/,
+    requiredPermissions: ["peran:view", "peran:manage"],
+  },
   {
     pattern: /^\/peran\/[^/]+$/,
     requiredPermissions: ["peran:view", "peran:manage"],

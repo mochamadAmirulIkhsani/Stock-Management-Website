@@ -5,7 +5,7 @@ import { recordAuditLog } from "@/lib/audit";
 import { findUserByIdentifier } from "@/lib/auth";
 import { hashPassword } from "@/lib/password";
 import { SYSTEM_ROLE_SLUGS } from "@/lib/rbac";
-import { passwordSchema } from "@/lib/user-validation";
+import { validatePasswordWithCurrentPolicy } from "@/lib/system-settings";
 
 export interface AdminResetResult {
   userId: number;
@@ -22,11 +22,9 @@ export async function resetAdminPassword(
     throw new Error("Username atau email Super Admin wajib diisi.");
   }
 
-  const parsedPassword = passwordSchema.safeParse(newPassword);
-  if (!parsedPassword.success) {
-    throw new Error(
-      parsedPassword.error.issues[0]?.message ?? "Kata sandi tidak valid."
-    );
+  const policyCheck = await validatePasswordWithCurrentPolicy(newPassword);
+  if (!policyCheck.valid) {
+    throw new Error(policyCheck.message);
   }
 
   const db = getDb();
@@ -52,8 +50,11 @@ export async function resetAdminPassword(
     await tx
       .update(users)
       .set({
-        passwordHash: hashPassword(parsedPassword.data),
+        passwordHash: hashPassword(newPassword),
         sessionVersion: sql`${users.sessionVersion} + 1`,
+        lockedUntil: null,
+        failedLoginCount: 0,
+        firstFailedLoginAt: null,
       })
       .where(eq(users.id, target.id));
 
