@@ -1,6 +1,19 @@
 import { and, eq, isNotNull, sql } from "drizzle-orm";
 import { getDb } from "@/db";
-import { roles, satuan, storeSettings, users } from "@/db/schema";
+import {
+  adjustmentReasons,
+  documentNumberingConfig,
+  gudang,
+  roles,
+  satuan,
+  storeSettings,
+  users,
+} from "@/db/schema";
+import {
+  DEFAULT_ADJUSTMENT_REASONS,
+  DEFAULT_DOCUMENT_NUMBERING_CONFIGS,
+  DEFAULT_GUDANG_UTAMA,
+} from "@/lib/document-numbering-constants";
 import { SYSTEM_ROLE_SLUGS } from "@/lib/rbac";
 import { hashPassword } from "./password";
 
@@ -120,6 +133,54 @@ export async function completeInitialSetup(
     await tx
       .insert(satuan)
       .values(DEFAULT_INDONESIAN_SATUAN.map((name) => ({ name })))
+      .onConflictDoNothing();
+
+    // Provision default Gudang Utama if no active default warehouse exists
+    const [existingDefaultGudang] = await tx
+      .select({ id: gudang.id })
+      .from(gudang)
+      .where(and(eq(gudang.isDefault, true), eq(gudang.isArchived, false)))
+      .limit(1);
+
+    if (!existingDefaultGudang) {
+      await tx
+        .insert(gudang)
+        .values({
+          kodeGudang: DEFAULT_GUDANG_UTAMA.kodeGudang,
+          namaGudang: DEFAULT_GUDANG_UTAMA.namaGudang,
+          isDefault: true,
+          isArchived: false,
+        })
+        .onConflictDoNothing();
+    }
+
+    // Seed all 10 default document numbering rules
+    await tx
+      .insert(documentNumberingConfig)
+      .values(
+        DEFAULT_DOCUMENT_NUMBERING_CONFIGS.map((rule) => ({
+          docType: rule.docType,
+          prefix: rule.prefix,
+          separator: rule.separator,
+          dateToken: rule.dateToken,
+          seqPadding: rule.seqPadding,
+          resetCadence: rule.resetCadence,
+          allowManual: rule.allowManual,
+        }))
+      )
+      .onConflictDoNothing();
+
+    // Seed the 6 locked built-in Penyesuaian Stok reasons
+    await tx
+      .insert(adjustmentReasons)
+      .values(
+        DEFAULT_ADJUSTMENT_REASONS.map((reason) => ({
+          code: reason.code,
+          name: reason.name,
+          isSystem: reason.isSystem,
+          isActive: reason.isActive,
+        }))
+      )
       .onConflictDoNothing();
 
     return {

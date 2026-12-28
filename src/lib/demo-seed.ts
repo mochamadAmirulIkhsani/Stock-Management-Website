@@ -8,9 +8,11 @@ import {
   mutasiStok,
   roles,
   satuan,
+  stokGudang,
   storeSettings,
   users,
 } from "@/db/schema";
+import { resolveDefaultGudang } from "./mutasi-stok";
 import { hashPassword } from "./password";
 import { SYSTEM_ROLE_SLUGS } from "./rbac";
 import { DEFAULT_INDONESIAN_SATUAN } from "./setup";
@@ -175,6 +177,7 @@ export async function seedDemoData(connectionString?: string): Promise<DemoSeedR
       const satuanMap = new Map(allSatuan.map((s) => [s.name, s.id]));
       const kategoriMap = new Map(allKategori.map((k) => [k.name, k.id]));
 
+      const defaultGudang = await resolveDefaultGudang(tx);
       let mutasiCount = 0;
 
       for (const item of DEMO_BARANG) {
@@ -200,6 +203,7 @@ export async function seedDemoData(connectionString?: string): Promise<DemoSeedR
         for (const move of item.movements) {
           balance += move.delta;
           await tx.insert(mutasiStok).values({
+            gudangId: defaultGudang.id,
             barangId: createdBarang.id,
             type: move.type,
             quantityDelta: move.delta.toFixed(2),
@@ -209,6 +213,17 @@ export async function seedDemoData(connectionString?: string): Promise<DemoSeedR
           });
           mutasiCount += 1;
         }
+
+        await tx
+          .insert(stokGudang)
+          .values({
+            gudangId: defaultGudang.id,
+            barangId: createdBarang.id,
+            sisaStok: balance.toFixed(2),
+            stokMinimum: item.stokMinimum,
+            updatedAt: new Date(),
+          })
+          .onConflictDoNothing();
 
         await tx
           .update(barang)

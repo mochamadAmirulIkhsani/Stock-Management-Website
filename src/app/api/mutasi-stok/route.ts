@@ -1,7 +1,7 @@
 import { count, desc, eq, sql } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { getDb } from "@/db";
-import { barang, mutasiStok, satuan, users } from "@/db/schema";
+import { barang, gudang, mutasiStok, satuan, users } from "@/db/schema";
 import {
   authErrorResponse,
   hasPermission,
@@ -45,6 +45,9 @@ export async function GET(req: Request) {
     const items = await db
       .select({
         id: mutasiStok.id,
+        gudangId: mutasiStok.gudangId,
+        gudangKode: gudang.kodeGudang,
+        gudangName: gudang.namaGudang,
         barangId: mutasiStok.barangId,
         kodeSku: barang.kodeSku,
         namaBarang: barang.namaBarang,
@@ -53,6 +56,9 @@ export async function GET(req: Request) {
         quantityDelta: mutasiStok.quantityDelta,
         resultingBalance: mutasiStok.resultingBalance,
         note: mutasiStok.note,
+        documentNumber: mutasiStok.documentNumber,
+        documentType: mutasiStok.documentType,
+        documentId: mutasiStok.documentId,
         referenceMutasiId: mutasiStok.referenceMutasiId,
         isVoided: sql<boolean>`EXISTS (SELECT 1 FROM mutasi_stok v WHERE v.reference_mutasi_id = ${mutasiStok.id})`,
         dibuatOleh: mutasiStok.dibuatOleh,
@@ -60,6 +66,7 @@ export async function GET(req: Request) {
         createdAt: mutasiStok.createdAt,
       })
       .from(mutasiStok)
+      .innerJoin(gudang, eq(mutasiStok.gudangId, gudang.id))
       .innerJoin(barang, eq(mutasiStok.barangId, barang.id))
       .innerJoin(satuan, eq(barang.satuanId, satuan.id))
       .innerJoin(users, eq(mutasiStok.dibuatOleh, users.id))
@@ -104,6 +111,7 @@ export async function POST(req: Request) {
     const db = getDb();
     const result = await recordStockMutation(db, {
       barangId: parsed.data.barangId,
+      gudangId: parsed.data.gudangId,
       type: parsed.data.type,
       quantity: parsed.data.quantity,
       note: parsed.data.note,

@@ -300,11 +300,11 @@ describe("Store Settings & Multi-Format Reports (#18)", () => {
       barangIdB = bRes.rows[1].id;
 
       await testDb.pool.query(
-        `INSERT INTO mutasi_stok (barang_id, type, quantity_delta, resulting_balance, note, dibuat_oleh, created_at)
+        `INSERT INTO mutasi_stok (gudang_id, barang_id, type, quantity_delta, resulting_balance, note, dibuat_oleh, created_at)
          VALUES
-           ($1, 'MASUK', 25.00, 25.00, 'Stok awal buku', $3, '2026-01-10T08:00:00Z'),
-           ($1, 'KELUAR', -5.00, 20.00, 'Penjualan buku', $4, '2026-01-12T08:00:00Z'),
-           ($2, 'MASUK', 10.00, 10.00, 'Stok awal penghapus', $3, '2026-01-15T08:00:00Z')`,
+           ((SELECT id FROM gudang WHERE is_default = true LIMIT 1), $1, 'MASUK', 25.00, 25.00, 'Stok awal buku', $3, '2026-01-10T08:00:00Z'),
+           ((SELECT id FROM gudang WHERE is_default = true LIMIT 1), $1, 'KELUAR', -5.00, 20.00, 'Penjualan buku', $4, '2026-01-12T08:00:00Z'),
+           ((SELECT id FROM gudang WHERE is_default = true LIMIT 1), $2, 'MASUK', 10.00, 10.00, 'Stok awal penghapus', $3, '2026-01-15T08:00:00Z')`,
         [barangIdA, barangIdB, adminId, stafId]
       );
     });

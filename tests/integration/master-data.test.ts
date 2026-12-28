@@ -450,8 +450,8 @@ describe("Master Data Schema & API (/api/kategori, /api/satuan, /api/barang)", (
     const barangWithMutasi = (await resB.json()).item;
 
     await testDb.pool.query(
-      `INSERT INTO mutasi_stok (barang_id, type, quantity_delta, resulting_balance, dibuat_oleh)
-       VALUES ($1, 'MASUK', 1.00, 1.00, (SELECT id FROM users WHERE username = 'admin_toko' LIMIT 1))`,
+      `INSERT INTO mutasi_stok (gudang_id, barang_id, type, quantity_delta, resulting_balance, dibuat_oleh)
+       VALUES ((SELECT id FROM gudang WHERE is_default = true LIMIT 1), $1, 'MASUK', 1.00, 1.00, (SELECT id FROM users WHERE username = 'admin_toko' LIMIT 1))`,
       [barangWithMutasi.id]
     );
 

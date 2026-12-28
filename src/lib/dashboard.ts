@@ -1,7 +1,7 @@
 import { and, asc, desc, eq, gte, inArray, lte, sql } from "drizzle-orm";
 import type { AppDatabase } from "@/db";
 import { barang, mutasiStok, satuan, users } from "@/db/schema";
-import { parseDecimalToCents } from "@/lib/mutasi-stok";
+import { parseDecimalToCents, type MutasiType } from "@/lib/mutasi-stok";
 
 const JAKARTA_OFFSET_MS = 7 * 60 * 60 * 1000;
 
@@ -43,7 +43,7 @@ export interface LatestMutasiItem {
   kodeSku: string;
   namaBarang: string;
   satuanName: string;
-  type: "MASUK" | "KELUAR" | "OPNAME" | "VOID";
+  type: MutasiType;
   quantityDelta: string;
   resultingBalance: string;
   note: string | null;

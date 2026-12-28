@@ -147,6 +147,7 @@ export const ACTIVE_FEATURE_IDS: ReadonlySet<string> = new Set([
   "pengaturan.umum",
   "pengaturan.profil-usaha",
   "pengaturan.keamanan",
+  "pengaturan.penomoran-dokumen",
 ]);
 
 export function isFeatureActive(featureId: string): boolean {
@@ -522,6 +523,13 @@ export const NAV_MENUS: readonly NavMenuDefinition[] = [
         featureId: "pengaturan.keamanan",
         label: "Keamanan",
         href: "/pengaturan/keamanan",
+        requiredPermissions: ["pengaturan:view"],
+      },
+      {
+        id: "penomoran-dokumen",
+        featureId: "pengaturan.penomoran-dokumen",
+        label: "Penomoran Dokumen",
+        href: "/pengaturan/penomoran-dokumen",
         requiredPermissions: ["pengaturan:view"],
       },
       {
