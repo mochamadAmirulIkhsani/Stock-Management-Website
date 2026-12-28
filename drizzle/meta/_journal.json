@@ -57,6 +57,13 @@
       "when": 1798500000000,
       "tag": "0007_m2_multi_warehouse_numbering",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1798700000000,
+      "tag": "0009_m2_pemasok_pelanggan",
+      "breakpoints": true
     }
   ]
 }
