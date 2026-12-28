@@ -64,6 +64,13 @@
       "when": 1798600000000,
       "tag": "0008_m2_merek_barang_expansion",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1798700000000,
+      "tag": "0009_m2_pemasok_pelanggan",
+      "breakpoints": true
     }
   ]
 }

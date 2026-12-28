@@ -41,23 +41,23 @@ describe("Navigation RBAC & Progressive Disclosure", () => {
       s.menus.flatMap((m) => m.submenus.map((sub) => sub.id))
     );
 
-    // M1 shipped modules are visible
+    // M1 + M2.3 shipped modules are visible
     expect(allMenuIds).toEqual([
       "beranda",
       "barang",
       "inventaris",
+      "pemasok",
+      "pelanggan",
       "manajemen-pengguna",
       "peran-hak-akses",
       "log-aktivitas",
       "pengaturan",
     ]);
 
-    // M2-M5 modules are hidden (zero placeholder pages)
+    // Unshipped M2-M5 modules are hidden (zero placeholder pages)
     expect(allMenuIds).not.toContain("barang-masuk");
     expect(allMenuIds).not.toContain("barang-keluar");
     expect(allMenuIds).not.toContain("pembelian");
-    expect(allMenuIds).not.toContain("pemasok");
-    expect(allMenuIds).not.toContain("pelanggan");
     expect(allMenuIds).not.toContain("gudang");
     expect(allMenuIds).not.toContain("persetujuan");
     expect(allMenuIds).not.toContain("laporan");
@@ -95,7 +95,13 @@ describe("Navigation RBAC & Progressive Disclosure", () => {
 
     expect(nav.map((s) => s.id)).toEqual(["menu-utama"]);
     const menuIds = nav[0].menus.map((m) => m.id);
-    expect(menuIds).toEqual(["beranda", "barang", "inventaris"]);
+    expect(menuIds).toEqual([
+      "beranda",
+      "barang",
+      "inventaris",
+      "pemasok",
+      "pelanggan",
+    ]);
 
     const barang = nav[0].menus.find((m) => m.id === "barang");
     expect(barang?.submenus.map((s) => s.id)).toEqual([
@@ -267,6 +273,8 @@ describe("Route RBAC authorization guards", () => {
     expect(canAccessRoute(staff, "/barang/kategori")).toBe(false);
     expect(canAccessRoute(staff, "/barang/merek")).toBe(false);
     expect(canAccessRoute(staff, "/barang/satuan")).toBe(false);
+    expect(canAccessRoute(staff, "/pemasok")).toBe(false);
+    expect(canAccessRoute(staff, "/pelanggan")).toBe(false);
     expect(canAccessRoute(staff, "/pengguna")).toBe(false);
     expect(canAccessRoute(staff, "/peran")).toBe(false);
     expect(canAccessRoute(staff, "/log-aktivitas/pengguna")).toBe(false);
@@ -345,6 +353,8 @@ describe("Hybrid Quick Create RBAC & Progressive Disclosure", () => {
       { id: "barang-masuk", mode: "navigate" },
       { id: "barang-keluar", mode: "navigate" },
       { id: "tambah-barang", mode: "modal" },
+      { id: "tambah-pemasok", mode: "modal" },
+      { id: "tambah-pelanggan", mode: "modal" },
     ]);
 
     const superAdmin = makeUser(
@@ -359,10 +369,10 @@ describe("Hybrid Quick Create RBAC & Progressive Disclosure", () => {
       "tambah-barang",
       "tambah-pengguna",
       "buat-peran",
+      "tambah-pemasok",
+      "tambah-pelanggan",
     ]);
-    // Milestone 2-5 create actions must remain hidden
-    expect(superActions.map((a) => a.id)).not.toContain("tambah-pemasok");
-    expect(superActions.map((a) => a.id)).not.toContain("tambah-pelanggan");
+    // Unshipped Milestone 2-5 create actions must remain hidden
     expect(superActions.map((a) => a.id)).not.toContain("transfer-stok");
   });
 });
