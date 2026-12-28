@@ -86,18 +86,6 @@ export async function GET(req: Request) {
 
     const db = getDb();
 
-    // Detect if M2.2 merek table & barang.merek_id column exist
-    const merekCheck = await db.execute<{ has_merek: boolean }>(sql`
-      SELECT EXISTS (
-        SELECT 1
-        FROM information_schema.columns
-        WHERE table_schema = 'public'
-          AND table_name = 'barang'
-          AND column_name = 'merek_id'
-      ) AND to_regclass('public.merek') IS NOT NULL AS has_merek
-    `);
-    const hasMerek = Boolean(merekCheck.rows[0]?.has_merek);
-
     if (selectedGudangId !== null) {
       const [g] = await db
         .select({
@@ -133,17 +121,10 @@ export async function GET(req: Request) {
       whereParts.push(sql`b.kategori_id = ${kategoriFilter}`);
     }
 
-    if (merekFilter !== null) {
-      if (hasMerek) {
-        if (merekFilter === "none") {
-          whereParts.push(sql`b.merek_id IS NULL`);
-        } else {
-          whereParts.push(sql`b.merek_id = ${merekFilter}`);
-        }
-      } else if (typeof merekFilter === "number") {
-        // No merek table yet -> no items can match a specific merekId
-        whereParts.push(sql`FALSE`);
-      }
+    if (merekFilter === "none") {
+      whereParts.push(sql`b.merek_id IS NULL`);
+    } else if (typeof merekFilter === "number") {
+      whereParts.push(sql`b.merek_id = ${merekFilter}`);
     }
 
     if (selectedGudangId !== null) {
@@ -192,12 +173,6 @@ export async function GET(req: Request) {
     }
 
     const whereSql = sql.join(whereParts, sql` AND `);
-    const merekJoinSql = hasMerek
-      ? sql`LEFT JOIN merek m ON m.id = b.merek_id`
-      : sql``;
-    const merekSelectSql = hasMerek
-      ? sql`b.merek_id AS merek_id, m.name AS merek_name`
-      : sql`NULL::integer AS merek_id, NULL::text AS merek_name`;
 
     if (selectedGudangId !== null) {
       const countRes = await db.execute<{ total: string }>(sql`
@@ -205,7 +180,7 @@ export async function GET(req: Request) {
         FROM barang b
         LEFT JOIN stok_gudang sg
           ON sg.barang_id = b.id AND sg.gudang_id = ${selectedGudangId}
-        ${merekJoinSql}
+        LEFT JOIN merek m ON m.id = b.merek_id
         WHERE ${whereSql}
       `);
       const total = Number(countRes.rows[0]?.total ?? "0");
@@ -234,7 +209,8 @@ export async function GET(req: Request) {
           b.nama_barang,
           b.kategori_id,
           k.name AS kategori_name,
-          ${merekSelectSql},
+          b.merek_id AS merek_id,
+          m.name AS merek_name,
           s.name AS satuan_name,
           b.sisa_stok::text AS global_sisa_stok,
           b.stok_minimum::text AS global_stok_minimum,
@@ -246,7 +222,7 @@ export async function GET(req: Request) {
         FROM barang b
         JOIN satuan s ON s.id = b.satuan_id
         LEFT JOIN kategori k ON k.id = b.kategori_id
-        ${merekJoinSql}
+        LEFT JOIN merek m ON m.id = b.merek_id
         LEFT JOIN stok_gudang sg
           ON sg.barang_id = b.id AND sg.gudang_id = ${selectedGudangId}
         LEFT JOIN lokasi_gudang lg ON lg.id = sg.lokasi_id
@@ -283,7 +259,9 @@ export async function GET(req: Request) {
           namaLokasi: r.nama_lokasi,
           isGudangLowStock,
           isGlobalLowStock,
-          isLowStock: isGudangLowStock || isGlobalLowStock,
+          isLowStock:
+            isGudangLowStock ||
+            (minNum === null && sisaNum > 0 && isGlobalLowStock),
         };
       });
 
@@ -305,7 +283,7 @@ export async function GET(req: Request) {
     const countRes = await db.execute<{ total: string }>(sql`
       SELECT COUNT(*)::text AS total
       FROM barang b
-      ${merekJoinSql}
+      LEFT JOIN merek m ON m.id = b.merek_id
       WHERE ${whereSql}
     `);
     const total = Number(countRes.rows[0]?.total ?? "0");
@@ -329,14 +307,15 @@ export async function GET(req: Request) {
         b.nama_barang,
         b.kategori_id,
         k.name AS kategori_name,
-        ${merekSelectSql},
+        b.merek_id AS merek_id,
+        m.name AS merek_name,
         s.name AS satuan_name,
         b.sisa_stok::text AS global_sisa_stok,
         b.stok_minimum::text AS global_stok_minimum
       FROM barang b
       JOIN satuan s ON s.id = b.satuan_id
       LEFT JOIN kategori k ON k.id = b.kategori_id
-      ${merekJoinSql}
+      LEFT JOIN merek m ON m.id = b.merek_id
       WHERE ${whereSql}
       ORDER BY b.nama_barang ASC, b.id ASC
       LIMIT ${pageSize} OFFSET ${offset}

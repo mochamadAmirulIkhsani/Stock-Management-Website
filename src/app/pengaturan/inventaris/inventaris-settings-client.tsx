@@ -143,8 +143,8 @@ export function InventarisSettingsClient({
 
       {!canManage && (
         <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm text-amber-300">
-          Anda hanya memiliki akses lihat. Hubungi Super Admin untuk mengubah
-          katalog alasan penyesuaian.
+          Anda hanya memiliki akses lihat. Hubungi administrator yang memiliki
+          hak akses pengaturan untuk mengubah katalog alasan penyesuaian.
         </div>
       )}
 

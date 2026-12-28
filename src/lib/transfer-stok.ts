@@ -1076,7 +1076,11 @@ export async function cancelTransferStok(
   db: AppDatabase,
   id: number,
   note: string | null,
-  actor: TransferActor
+  actor: TransferActor,
+  options?: {
+    allowDraftCancel?: boolean;
+    allowInTransitCancel?: boolean;
+  }
 ): Promise<TransferStokDetailView> {
   await db.transaction(async (tx) => {
     const lockRes = await tx.execute<{
@@ -1097,6 +1101,13 @@ export async function cancelTransferStok(
 
     const now = new Date();
     if (existing.status === "DRAFT") {
+      if (options?.allowDraftCancel === false) {
+        throw new TransferStokError(
+          "Akses ditolak. Anda tidak memiliki izin untuk membatalkan Draft Transfer Stok.",
+          403
+        );
+      }
+
       await tx
         .update(transferStok)
         .set({
@@ -1111,6 +1122,13 @@ export async function cancelTransferStok(
     }
 
     if (existing.status === "DALAM_PERJALANAN") {
+      if (options?.allowInTransitCancel === false) {
+        throw new TransferStokError(
+          "Akses ditolak. Anda tidak memiliki izin untuk membatalkan pengiriman Transfer Stok.",
+          403
+        );
+      }
+
       const trimmedNote = (note ?? "").trim();
       if (!trimmedNote) {
         throw new TransferStokError(

@@ -1,6 +1,10 @@
 import { NextResponse } from "next/server";
 import { getDb } from "@/db";
-import { authErrorResponse, requirePermission } from "@/lib/auth";
+import {
+  authErrorResponse,
+  hasPermission,
+  requireAnyPermission,
+} from "@/lib/auth";
 import { parsePositiveIntId } from "@/lib/master-data";
 import {
   cancelTransferStok,
@@ -13,7 +17,12 @@ export async function POST(
   context: { params: Promise<{ id: string }> }
 ) {
   try {
-    const session = await requirePermission("transfer_stok:create", req);
+    const session = await requireAnyPermission(
+      ["transfer_stok:create", "mutasi_stok:void"],
+      req
+    );
+    const canCreate = hasPermission(session, "transfer_stok:create");
+    const canVoid = hasPermission(session, "mutasi_stok:void");
     const { id: rawId } = await context.params;
     const id = parsePositiveIntId(rawId);
     if (!id) {
@@ -52,7 +61,11 @@ export async function POST(
       getDb(),
       id,
       parsed.data?.note ?? null,
-      { id: session.id, username: session.username }
+      { id: session.id, username: session.username },
+      {
+        allowDraftCancel: canCreate,
+        allowInTransitCancel: canCreate || canVoid,
+      }
     );
 
     return NextResponse.json({ item }, { status: 200 });

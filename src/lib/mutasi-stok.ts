@@ -414,6 +414,10 @@ export async function voidDocumentMutationsInTx(
     new Set(targetRows.map((r) => r.barang_id))
   ).sort((a, b) => a - b);
 
+  const uniqueGudangIds = Array.from(
+    new Set(targetRows.map((r) => r.gudang_id))
+  ).sort((a, b) => a - b);
+
   const uniquePairs = Array.from(
     new Map(
       targetRows.map((r) => [
@@ -452,6 +456,36 @@ export async function voidDocumentMutationsInTx(
     if (b.is_archived) {
       throw new MutasiStokError(
         `Barang [${b.kode_sku}] sudah diarsipkan dan tidak dapat di-VOID.`,
+        409
+      );
+    }
+  }
+
+  // Lock affected gudang rows in ascending id order
+  const gudangLockRes = await tx.execute<{
+    id: number;
+    kode_gudang: string;
+    nama_gudang: string;
+    is_archived: boolean;
+  }>(sql`
+    SELECT id, kode_gudang, nama_gudang, is_archived
+    FROM gudang
+    WHERE id IN (${sql.join(
+      uniqueGudangIds.map((id) => sql`${id}`),
+      sql`, `
+    )})
+    ORDER BY id ASC
+    FOR UPDATE
+  `);
+  const gudangById = new Map(gudangLockRes.rows.map((r) => [r.id, r]));
+  for (const gId of uniqueGudangIds) {
+    const g = gudangById.get(gId);
+    if (!g) {
+      throw new MutasiStokError("Gudang tidak ditemukan.", 404);
+    }
+    if (g.is_archived) {
+      throw new MutasiStokError(
+        `Gudang [${g.kode_gudang}] sudah diarsipkan dan tidak dapat menerima pembalikan VOID.`,
         409
       );
     }
@@ -941,6 +975,25 @@ export async function voidStockMutation(
       if (lockedBarang.is_archived) {
         throw new MutasiStokError(
           "Barang sudah diarsipkan dan tidak dapat di-void.",
+          409
+        );
+      }
+
+      const gudangLockRes = await tx.execute<{
+        id: number;
+        kode_gudang: string;
+        nama_gudang: string;
+        is_archived: boolean;
+      }>(
+        sql`SELECT id, kode_gudang, nama_gudang, is_archived FROM gudang WHERE id = ${targetRow.gudang_id} FOR UPDATE`
+      );
+      const lockedGudang = gudangLockRes.rows[0];
+      if (!lockedGudang) {
+        throw new MutasiStokError("Gudang tidak ditemukan.", 404);
+      }
+      if (lockedGudang.is_archived) {
+        throw new MutasiStokError(
+          `Gudang [${lockedGudang.kode_gudang}] sudah diarsipkan dan tidak dapat menerima pembalikan VOID.`,
           409
         );
       }

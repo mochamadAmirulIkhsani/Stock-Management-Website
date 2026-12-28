@@ -264,7 +264,7 @@ export function GudangClient({
           <h1 className="text-2xl font-semibold text-white">Daftar Gudang</h1>
           <p className="mt-1 text-sm text-[#98989D]">
             Kelola fasilitas penyimpanan, gudang default, serta pantau kapasitas
-            unit &amp; slot (ambang peringatan {settings.capacityWarningAmberPct}
+            unit &amp; lokasi (ambang peringatan {settings.capacityWarningAmberPct}
             % / {settings.capacityWarningRedPct}%).
           </p>
         </div>
@@ -340,7 +340,7 @@ export function GudangClient({
               <th className="px-4 py-3">Alamat</th>
               <th className="px-4 py-3">Stok &amp; Lokasi</th>
               <th className="px-4 py-3">Utilisasi Unit</th>
-              <th className="px-4 py-3">Utilisasi Slot</th>
+              <th className="px-4 py-3">Utilisasi Lokasi</th>
               <th className="px-4 py-3">Status</th>
               {canManage && <th className="px-4 py-3 text-right">Aksi</th>}
             </tr>
@@ -516,7 +516,7 @@ export function GudangClient({
                 </div>
                 <div>
                   <label className="block text-xs font-medium text-[#98989D]">
-                    Kapasitas Maks. Slot (Opsional)
+                    Kapasitas Maks. Lokasi (Opsional)
                   </label>
                   <input
                     type="number"

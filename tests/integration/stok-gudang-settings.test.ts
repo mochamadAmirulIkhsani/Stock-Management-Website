@@ -296,6 +296,47 @@ describe("M2.4 Ringkasan Sisa Stok, Pengaturan Gudang & Pengaturan Inventaris", 
     expect(katBody.items).toHaveLength(1);
     expect(katBody.items[0].kodeSku).toBe("ELK-001");
     expect(katBody.items[0].isGlobalLowStock).toBe(true);
+
+    // Per-Gudang mode: unstocked warehouse (sisaStok = 0.00, stokMinimum = null)
+    // must NOT raise a false isLowStock alert even when global stock is low
+    const unstockedPerGdgRes = await listStokGudang(
+      authedRequest(
+        `http://localhost/api/stok-gudang?gudangId=${secondGudangId}`,
+        viewerToken
+      )
+    );
+    expect(unstockedPerGdgRes.status).toBe(200);
+    const unstockedPerGdg = await unstockedPerGdgRes.json();
+    const adaptorInCabang = unstockedPerGdg.items.find(
+      (i: { barangId: number }) => i.barangId === barangAId
+    );
+    expect(adaptorInCabang).toMatchObject({
+      sisaStok: "0.00",
+      stokMinimum: null,
+      isGudangLowStock: false,
+      isGlobalLowStock: true,
+      isLowStock: false,
+    });
+
+    // Whereas in defaultGudangId where sisaStok = 5.00 > 0 and global stock is low, isLowStock is true
+    const stockedPerGdgRes = await listStokGudang(
+      authedRequest(
+        `http://localhost/api/stok-gudang?gudangId=${defaultGudangId}`,
+        viewerToken
+      )
+    );
+    expect(stockedPerGdgRes.status).toBe(200);
+    const stockedPerGdg = await stockedPerGdgRes.json();
+    const adaptorInUtama = stockedPerGdg.items.find(
+      (i: { barangId: number }) => i.barangId === barangAId
+    );
+    expect(adaptorInUtama).toMatchObject({
+      sisaStok: "5.00",
+      stokMinimum: null,
+      isGudangLowStock: false,
+      isGlobalLowStock: true,
+      isLowStock: true,
+    });
   });
 
   it("manages Pengaturan -> Gudang with validation, default sync, and audit_log", async () => {

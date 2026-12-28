@@ -1,7 +1,16 @@
+import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { closePool, getDb } from "@/db";
 import { runMigrations } from "@/db/migrate";
-import { barang, gudang, satuan, users } from "@/db/schema";
+import {
+  barang,
+  gudang,
+  permissions,
+  rolePermissions,
+  roles,
+  satuan,
+  users,
+} from "@/db/schema";
 import { createSessionToken, SESSION_COOKIE_NAME } from "@/lib/auth";
 import { recordStockMutation } from "@/lib/mutasi-stok";
 import { POST as createGudang } from "@/app/api/gudang/route";
@@ -482,5 +491,79 @@ describe("M2.4 Zona Gudang, Lokasi Gudang & Soft Capacity Monitoring", () => {
 
     // Unused createGudang import check
     expect(typeof createGudang).toBe("function");
+  });
+
+  it("allows Stok Opname creators/viewers to read GET /api/gudang/[id]/zona while blocking unrelated roles", async () => {
+    const db = getDb();
+    const [opnameCreatePerm] = await db
+      .select({ id: permissions.id })
+      .from(permissions)
+      .where(eq(permissions.code, "stok_opname:create"))
+      .limit(1);
+    const [opnameRole] = await db
+      .insert(roles)
+      .values({
+        name: "Opname Creator Only",
+        slug: "opname_creator_zona_test",
+        description: "Only stok_opname:create",
+      })
+      .returning();
+    await db.insert(rolePermissions).values({
+      roleId: opnameRole!.id,
+      permissionId: opnameCreatePerm!.id,
+    });
+    const [opnameUser] = await db
+      .insert(users)
+      .values({
+        username: "opname_zona_user",
+        email: "opname_zona@example.com",
+        passwordHash: "hashed",
+        roleId: opnameRole!.id,
+      })
+      .returning();
+    const opnameToken = createSessionToken(opnameUser!.id, 1);
+
+    const allowedRes = await listZona(
+      authedRequest(`http://localhost/api/gudang/${gudangAId}/zona`, opnameToken),
+      { params: Promise.resolve({ id: String(gudangAId) }) }
+    );
+    expect(allowedRes.status).toBe(200);
+
+    const [berandaPerm] = await db
+      .select({ id: permissions.id })
+      .from(permissions)
+      .where(eq(permissions.code, "beranda:view"))
+      .limit(1);
+    const [noAccessRole] = await db
+      .insert(roles)
+      .values({
+        name: "Beranda Only Zona",
+        slug: "beranda_only_zona_test",
+        description: "Only beranda:view",
+      })
+      .returning();
+    await db.insert(rolePermissions).values({
+      roleId: noAccessRole!.id,
+      permissionId: berandaPerm!.id,
+    });
+    const [noAccessUser] = await db
+      .insert(users)
+      .values({
+        username: "beranda_zona_user",
+        email: "beranda_zona@example.com",
+        passwordHash: "hashed",
+        roleId: noAccessRole!.id,
+      })
+      .returning();
+    const noAccessToken = createSessionToken(noAccessUser!.id, 1);
+
+    const deniedRes = await listZona(
+      authedRequest(
+        `http://localhost/api/gudang/${gudangAId}/zona`,
+        noAccessToken
+      ),
+      { params: Promise.resolve({ id: String(gudangAId) }) }
+    );
+    expect(deniedRes.status).toBe(403);
   });
 });

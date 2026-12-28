@@ -15,7 +15,15 @@ export async function GET(
   context: { params: Promise<{ id: string }> }
 ) {
   try {
-    await requireAnyPermission(["gudang:view", "lokasi_gudang:manage"], req);
+    await requireAnyPermission(
+      [
+        "gudang:view",
+        "lokasi_gudang:manage",
+        "stok_opname:view",
+        "stok_opname:create",
+      ],
+      req
+    );
     const { id: rawId } = await context.params;
     const gudangId = parsePositiveIntId(rawId);
     if (!gudangId) {

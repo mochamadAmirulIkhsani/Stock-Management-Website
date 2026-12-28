@@ -820,4 +820,88 @@ describe("M2.6 Transfer Stok (TRF) — Draft, Two-Step, Terima Langsung, Cancel 
     expect(await getWarehouseStock(gudangBId, barang1Id)).toBe("2.00");
     expect(await getGlobalStock(barang1Id)).toBe("16.00");
   });
+
+  it("enforces state-aware cancel RBAC: mutasi_stok:void alone cannot cancel DRAFT (403) but can cancel DALAM_PERJALANAN (200)", async () => {
+    const db = getDb();
+    const [voidPerm] = await db
+      .select({ id: permissions.id })
+      .from(permissions)
+      .where(eq(permissions.code, "mutasi_stok:void"))
+      .limit(1);
+    const [voidOnlyRole] = await db
+      .insert(roles)
+      .values({
+        name: "Void Only TRF",
+        slug: "void_only_trf_cancel_test",
+        description: "Only mutasi_stok:void without transfer_stok:create",
+      })
+      .returning();
+    await db.insert(rolePermissions).values({
+      roleId: voidOnlyRole!.id,
+      permissionId: voidPerm!.id,
+    });
+    const [voidOnlyUser] = await db
+      .insert(users)
+      .values({
+        username: "void_only_trf",
+        email: "void_only_trf@example.com",
+        passwordHash: "hashed",
+        roleId: voidOnlyRole!.id,
+      })
+      .returning();
+    const voidOnlyToken = createSessionToken(voidOnlyUser!.id, 1);
+
+    // Create a DRAFT transfer
+    const draftRes = await createTransfer(
+      authedRequest("http://localhost/api/transfer-stok", createOnlyToken, {
+        method: "POST",
+        body: JSON.stringify({
+          sourceGudangId: gudangAId,
+          destGudangId: gudangBId,
+          items: [{ barangId: barang1Id, quantity: "2.00" }],
+        }),
+      })
+    );
+    expect(draftRes.status).toBe(201);
+    const doc = (await draftRes.json()).item;
+
+    // mutasi_stok:void without transfer_stok:create CANNOT cancel DRAFT -> 403
+    const forbiddenDraftCancel = await cancelTransfer(
+      authedRequest(
+        `http://localhost/api/transfer-stok/${doc.id}/cancel`,
+        voidOnlyToken,
+        { method: "POST", body: JSON.stringify({ note: "Coba batal draft" }) }
+      ),
+      { params: Promise.resolve({ id: String(doc.id) }) }
+    );
+    expect(forbiddenDraftCancel.status).toBe(403);
+
+    // Dispatch to DALAM_PERJALANAN
+    const dispatchRes = await dispatchTransfer(
+      authedRequest(
+        `http://localhost/api/transfer-stok/${doc.id}/dispatch`,
+        createOnlyToken,
+        { method: "POST", body: JSON.stringify({}) }
+      ),
+      { params: Promise.resolve({ id: String(doc.id) }) }
+    );
+    expect(dispatchRes.status).toBe(200);
+    expect(await getWarehouseStock(gudangAId, barang1Id)).toBe("4.00");
+
+    // mutasi_stok:void CAN cancel DALAM_PERJALANAN -> 200 and restores Gudang A to 6.00
+    const okInTransitCancel = await cancelTransfer(
+      authedRequest(
+        `http://localhost/api/transfer-stok/${doc.id}/cancel`,
+        voidOnlyToken,
+        {
+          method: "POST",
+          body: JSON.stringify({ note: "Dibatalkan oleh supervisor void" }),
+        }
+      ),
+      { params: Promise.resolve({ id: String(doc.id) }) }
+    );
+    expect(okInTransitCancel.status).toBe(200);
+    expect((await okInTransitCancel.json()).item.status).toBe("DIBATALKAN");
+    expect(await getWarehouseStock(gudangAId, barang1Id)).toBe("6.00");
+  });
 });

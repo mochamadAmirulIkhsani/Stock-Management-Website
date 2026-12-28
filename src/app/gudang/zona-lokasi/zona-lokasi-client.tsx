@@ -298,7 +298,7 @@ export function ZonaLokasiClient({
                   min="0"
                   value={zonaMaxSlot}
                   onChange={(e) => setZonaMaxSlot(e.target.value)}
-                  placeholder="Maks. Slot (opsional)"
+                  placeholder="Maks. Lokasi (opsional)"
                   className="min-h-[40px] rounded-lg border border-[#2C2C2E] bg-[#1E1E1E] px-3 py-2 text-sm text-white focus:border-[#00E5FF] focus:outline-none"
                 />
               </div>
@@ -351,7 +351,7 @@ export function ZonaLokasiClient({
                       </span>
                     </div>
                     <div className="text-xs text-[#98989D]">
-                      Maks. Unit: {z.kapasitasMaksUnit ?? "—"} · Maks. Slot:{" "}
+                      Maks. Unit: {z.kapasitasMaksUnit ?? "—"} · Maks. Lokasi:{" "}
                       {z.kapasitasMaksSlot ?? "—"}
                     </div>
                   </div>

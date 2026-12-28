@@ -100,7 +100,7 @@ const optionalNullableNonNegInt = z
       val === null ||
       (Number.isSafeInteger(val) && val >= 0 && val <= 10000000),
     {
-      message: "Nilai kapasitas slot harus berupa bilangan bulat non-negatif.",
+      message: "Nilai kapasitas lokasi harus berupa bilangan bulat non-negatif.",
     }
   );
 

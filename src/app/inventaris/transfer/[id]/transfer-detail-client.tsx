@@ -209,7 +209,7 @@ export function TransferDetailClient({
                 </button>
               )}
 
-              {canCreate && (
+              {(canCreate || canVoid) && (
                 <button
                   type="button"
                   disabled={busy}

@@ -4,16 +4,21 @@ import { runMigrations } from "@/db/migrate";
 import {
   barang,
   gudang,
+  permissions,
+  rolePermissions,
+  roles,
   satuan,
   stokGudang,
   storeSettings,
   users,
 } from "@/db/schema";
 import { eq } from "drizzle-orm";
+import { createSessionToken, SESSION_COOKIE_NAME } from "@/lib/auth";
 import { hashPassword } from "@/lib/password";
 import {
   postWarehouseMutationsInTx,
   voidDocumentMutationsInTx,
+  voidStockMutation,
   MutasiStokError,
 } from "@/lib/mutasi-stok";
 import { POST as postLogin } from "@/app/api/auth/login/route";
@@ -434,5 +439,133 @@ describe("Multi-Warehouse Stock Ledger, Document-Level VOID & API Compatibility 
       documentNumber: null,
       resultingBalance: "4.00",
     });
+  });
+
+  it("enforces permission guard on /api/lookups/gudang (403 for users without warehouse/inventory permissions)", async () => {
+    const db = getDb();
+    const [berandaPerm] = await db
+      .select({ id: permissions.id })
+      .from(permissions)
+      .where(eq(permissions.code, "beranda:view"))
+      .limit(1);
+    const [minimalRole] = await db
+      .insert(roles)
+      .values({
+        name: "Beranda Only",
+        slug: "beranda_only_lookup_test",
+        description: "Test role with no gudang lookup permissions",
+      })
+      .returning();
+    await db.insert(rolePermissions).values({
+      roleId: minimalRole!.id,
+      permissionId: berandaPerm!.id,
+    });
+    const [minimalUser] = await db
+      .insert(users)
+      .values({
+        username: "beranda_only_user",
+        email: "beranda_only@example.com",
+        passwordHash: "hashed",
+        roleId: minimalRole!.id,
+      })
+      .returning();
+    const minimalToken = createSessionToken(minimalUser!.id, 1);
+
+    const forbiddenLookup = await getLookupGudang(
+      new Request("http://localhost/api/lookups/gudang", {
+        headers: { Cookie: `${SESSION_COOKIE_NAME}=${minimalToken}` },
+      })
+    );
+    expect(forbiddenLookup.status).toBe(403);
+  });
+
+  it("rejects VOID with 409 in both voidStockMutation and voidDocumentMutationsInTx when an affected Gudang is archived", async () => {
+    const db = getDb();
+    const [tempGdg] = await db
+      .insert(gudang)
+      .values({
+        kodeGudang: "GDG-VOID-ARCH",
+        namaGudang: "Gudang Akan Diarsipkan",
+      })
+      .returning();
+
+    // Standalone MASUK + KELUAR (net 0) and document-linked ADJ (+5 / -5, net 0)
+    const standalone = await db.transaction((tx) =>
+      postWarehouseMutationsInTx(tx, {
+        userId: adminUserId,
+        lines: [
+          {
+            gudangId: tempGdg!.id,
+            barangId: barangAId,
+            type: "MASUK",
+            quantityDeltaCents: 500,
+            note: "Masuk sebelum arsip",
+          },
+          {
+            gudangId: tempGdg!.id,
+            barangId: barangAId,
+            type: "KELUAR",
+            quantityDeltaCents: -500,
+            note: "Keluar sebelum arsip",
+          },
+        ],
+      })
+    );
+    await db.transaction((tx) =>
+      postWarehouseMutationsInTx(tx, {
+        userId: adminUserId,
+        lines: [
+          {
+            gudangId: tempGdg!.id,
+            barangId: barangAId,
+            type: "PENYESUAIAN",
+            quantityDeltaCents: 300,
+            note: "ADJ sebelum arsip +3",
+            documentNumber: "ADJ-202604-9999",
+            documentType: "ADJ",
+            documentId: 9999,
+          },
+          {
+            gudangId: tempGdg!.id,
+            barangId: barangAId,
+            type: "PENYESUAIAN",
+            quantityDeltaCents: -300,
+            note: "ADJ sebelum arsip -3",
+            documentNumber: "ADJ-202604-9999",
+            documentType: "ADJ",
+            documentId: 9999,
+          },
+        ],
+      })
+    );
+
+    // Archive the warehouse now that stock is 0
+    await db
+      .update(gudang)
+      .set({ isArchived: true })
+      .where(eq(gudang.id, tempGdg!.id));
+
+    // Single-mutation VOID must reject with 409
+    await expect(
+      voidStockMutation(db, {
+        mutasiId: standalone.mutasi[1]!.id,
+        note: "Coba void di gudang arsip",
+        userId: adminUserId,
+        username: "admin_mw",
+      })
+    ).rejects.toMatchObject({ status: 409 });
+
+    // Document-level VOID must reject with 409
+    await expect(
+      db.transaction((tx) =>
+        voidDocumentMutationsInTx(tx, {
+          documentType: "ADJ",
+          documentId: 9999,
+          note: "Coba void dokumen di gudang arsip",
+          userId: adminUserId,
+          username: "admin_mw",
+        })
+      )
+    ).rejects.toMatchObject({ status: 409 });
   });
 });

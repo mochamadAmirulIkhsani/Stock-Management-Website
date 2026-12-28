@@ -163,9 +163,9 @@ export default async function KapasitasGudangPage() {
                   unitLabel="unit"
                 />
                 <MetricBar
-                  label="Utilisasi Slot Lokasi"
+                  label="Utilisasi Lokasi"
                   metric={w.slotUtilization}
-                  unitLabel="slot"
+                  unitLabel="lokasi"
                 />
               </div>
 
@@ -188,7 +188,7 @@ export default async function KapasitasGudangPage() {
                         </div>
                         <div className="text-[#98989D]">
                           {z.totalUnits} unit · {z.occupiedSlots}/
-                          {z.registeredSlots} slot
+                          {z.registeredSlots} lokasi
                         </div>
                       </div>
                     ))}

@@ -630,7 +630,7 @@ export function PenyesuaianDetailClient({
             </h2>
             <p className="mt-1 text-xs text-[#98989D]">
               Seluruh baris mutasi PENYESUAIAN pada dokumen ini akan dibalik
-              secara atomik dalam satu transaksi.
+              secara atomik.
             </p>
 
             <form onSubmit={handleVoidSubmit} className="mt-4 space-y-4">
