@@ -78,6 +78,7 @@ describe("Navigation RBAC & Progressive Disclosure", () => {
     expect(allSubmenuIds).toContain("satuan");
     expect(allSubmenuIds).toContain("sisa-stok");
     expect(allSubmenuIds).toContain("mutasi-stok");
+    expect(allSubmenuIds).toContain("stok-opname");
     expect(allSubmenuIds).toContain("daftar-gudang");
     expect(allSubmenuIds).toContain("zona-lokasi");
     expect(allSubmenuIds).toContain("kapasitas-gudang");
@@ -283,6 +284,8 @@ describe("Route RBAC authorization guards", () => {
     expect(canAccessRoute(staff, "/")).toBe(true);
     expect(canAccessRoute(staff, "/barang")).toBe(true);
     expect(canAccessRoute(staff, "/inventaris/mutasi")).toBe(true);
+    expect(canAccessRoute(staff, "/inventaris/opname")).toBe(true);
+    expect(canAccessRoute(staff, "/inventaris/opname/123")).toBe(true);
     expect(canAccessRoute(staff, "/akun/profil")).toBe(true);
     expect(canAccessRoute(staff, "/barang/kategori")).toBe(false);
     expect(canAccessRoute(staff, "/barang/merek")).toBe(false);
@@ -294,9 +297,11 @@ describe("Route RBAC authorization guards", () => {
     expect(canAccessRoute(staff, "/log-aktivitas/pengguna")).toBe(false);
     expect(canAccessRoute(staff, "/pengaturan/umum")).toBe(false);
 
-    // Viewer cannot access mutasi or admin pages
+    // Viewer cannot access mutasi, opname, or admin pages
     expect(canAccessRoute(viewer, "/barang")).toBe(true);
     expect(canAccessRoute(viewer, "/inventaris/mutasi")).toBe(false);
+    expect(canAccessRoute(viewer, "/inventaris/opname")).toBe(false);
+    expect(canAccessRoute(viewer, "/inventaris/opname/1")).toBe(false);
     expect(canAccessRoute(viewer, "/pengguna")).toBe(false);
   });
 
