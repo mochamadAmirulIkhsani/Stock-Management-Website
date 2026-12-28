@@ -16,16 +16,36 @@ interface UserOption {
   username: string;
 }
 
+interface GudangOption {
+  id: number;
+  kode: string;
+  nama: string;
+  isDefault: boolean;
+}
+
 interface MutasiItem {
   id: number;
+  gudangId: number;
+  gudangKode: string;
+  gudangName: string;
   barangId: number;
   kodeSku: string;
   namaBarang: string;
   satuanName: string;
-  type: "MASUK" | "KELUAR" | "OPNAME" | "VOID";
+  type:
+    | "MASUK"
+    | "KELUAR"
+    | "OPNAME"
+    | "PENYESUAIAN"
+    | "TRANSFER_KELUAR"
+    | "TRANSFER_MASUK"
+    | "VOID";
   quantityDelta: string;
   resultingBalance: string;
   note: string | null;
+  documentNumber: string | null;
+  documentType: string | null;
+  documentId: number | null;
   referenceMutasiId: number | null;
   isVoided: boolean;
   dibuatOleh: number;
@@ -40,6 +60,7 @@ interface MutasiClientProps {
   canVoid: boolean;
   canExport: boolean;
   usersList: UserOption[];
+  gudangList?: GudangOption[];
 }
 
 export function MutasiClient({
@@ -49,8 +70,15 @@ export function MutasiClient({
   canVoid,
   canExport,
   usersList,
+  gudangList: initialGudangList = [],
 }: MutasiClientProps) {
   const [type, setType] = useState<"MASUK" | "KELUAR" | "OPNAME">(initialType);
+  const [gudangList, setGudangList] = useState<GudangOption[]>(initialGudangList);
+  const defaultGudang =
+    initialGudangList.find((g) => g.isDefault) ?? initialGudangList[0] ?? null;
+  const [gudangId, setGudangId] = useState<string>(
+    defaultGudang ? String(defaultGudang.id) : ""
+  );
   const [barangList, setBarangList] = useState<BarangOption[]>([]);
   const [barangId, setBarangId] = useState<string>(initialBarangId);
   const [skuInput, setSkuInput] = useState("");
@@ -59,6 +87,7 @@ export function MutasiClient({
   const [note, setNote] = useState("");
 
   // History filters & pagination
+  const [filterGudangId, setFilterGudangId] = useState("");
   const [filterBarangId, setFilterBarangId] = useState("");
   const [filterType, setFilterType] = useState("");
   const [filterStartDate, setFilterStartDate] = useState("");
@@ -115,6 +144,7 @@ export function MutasiClient({
         page: String(page),
         pageSize: "20",
       });
+      if (filterGudangId) params.set("gudangId", filterGudangId);
       if (filterBarangId) params.set("barangId", filterBarangId);
       if (filterType) params.set("type", filterType);
       if (filterStartDate) params.set("startDate", filterStartDate);
@@ -136,11 +166,26 @@ export function MutasiClient({
       setHistoryLoading(false);
       setLoading(false);
     }
-  }, [page, filterBarangId, filterType, filterStartDate, filterEndDate, filterDibuatOleh]);
+  }, [page, filterGudangId, filterBarangId, filterType, filterStartDate, filterEndDate, filterDibuatOleh]);
 
   useEffect(() => {
     void loadBarang();
   }, [loadBarang]);
+
+  useEffect(() => {
+    if (gudangList.length > 0) return;
+    fetch("/api/lookups/gudang", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        const items: GudangOption[] = data?.items ?? [];
+        if (items.length > 0) {
+          setGudangList(items);
+          const def = items.find((g) => g.isDefault) ?? items[0];
+          if (def) setGudangId(String(def.id));
+        }
+      })
+      .catch(() => {});
+  }, [gudangList.length]);
 
   useEffect(() => {
     void loadHistory();
@@ -218,17 +263,24 @@ export function MutasiClient({
 
     setSubmitting(true);
     try {
+      const parsedGudangId = Number(gudangId);
+      const validGudangId =
+        Number.isInteger(parsedGudangId) && parsedGudangId > 0
+          ? parsedGudangId
+          : undefined;
       const endpoint =
         type === "OPNAME" ? "/api/mutasi-stok/opname" : "/api/mutasi-stok";
       const payload =
         type === "OPNAME"
           ? {
               barangId: parsedBarangId,
+              ...(validGudangId ? { gudangId: validGudangId } : {}),
               actualQuantity: quantity.trim(),
               note: note.trim(),
             }
           : {
               barangId: parsedBarangId,
+              ...(validGudangId ? { gudangId: validGudangId } : {}),
               type,
               quantity: quantity.trim(),
               note: note.trim() || null,
@@ -298,6 +350,7 @@ export function MutasiClient({
   }
 
   function resetFilters() {
+    setFilterGudangId("");
     setFilterBarangId("");
     setFilterType("");
     setFilterStartDate("");
@@ -434,6 +487,30 @@ export function MutasiClient({
           </div>
 
           <div>
+            <label htmlFor="mutasi-gudang" className="block text-sm font-medium text-white">
+              Gudang
+            </label>
+            <select
+              id="mutasi-gudang"
+              value={gudangId}
+              onChange={(e) => setGudangId(e.target.value)}
+              disabled={gudangList.length === 0}
+              className="mt-1.5 min-h-[44px] w-full rounded-lg border border-[#2C2C2E] bg-[#1E1E1E] px-3 py-2 text-sm text-white focus:border-slate-500 focus:outline-none"
+            >
+              {gudangList.length === 0 ? (
+                <option value="">Gudang Utama (Default)</option>
+              ) : (
+                gudangList.map((g) => (
+                  <option key={g.id} value={g.id}>
+                    [{g.kode}] {g.nama}
+                    {g.isDefault ? " (Default)" : ""}
+                  </option>
+                ))
+              )}
+            </select>
+          </div>
+
+          <div>
             <label htmlFor="mutasi-barang" className="block text-sm font-medium text-white">
               Barang
             </label>
@@ -507,7 +584,7 @@ export function MutasiClient({
               onChange={(e) => setNote(e.target.value)}
               placeholder={
                 type === "MASUK"
-                  ? "Contoh: Restok dari supplier"
+                  ? "Contoh: Restok dari pemasok"
                   : type === "KELUAR"
                     ? "Contoh: Pengiriman pesanan pelanggan"
                     : "Contoh: Hasil hitung fisik gudang bulanan"
@@ -619,6 +696,7 @@ export function MutasiClient({
               {canExport &&
                 (["xlsx", "csv", "pdf"] as const).map((fmt) => {
                   const params = new URLSearchParams({ format: fmt });
+                  if (filterGudangId) params.set("gudangId", filterGudangId);
                   if (filterBarangId) params.set("barangId", filterBarangId);
                   if (filterType) params.set("type", filterType);
                   if (filterStartDate) params.set("startDate", filterStartDate);
@@ -645,7 +723,29 @@ export function MutasiClient({
             </div>
           </div>
 
-          <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+          <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-6">
+            <div>
+              <label htmlFor="filter-gudang" className="block text-xs font-medium text-[#98989D]">
+                Filter Gudang
+              </label>
+              <select
+                id="filter-gudang"
+                value={filterGudangId}
+                onChange={(e) => {
+                  setFilterGudangId(e.target.value);
+                  setPage(1);
+                }}
+                className="mt-1 w-full rounded-lg border border-[#2C2C2E] bg-[#1E1E1E] px-2.5 py-2 text-sm text-white"
+              >
+                <option value="">Semua Gudang</option>
+                {gudangList.map((g) => (
+                  <option key={g.id} value={g.id}>
+                    [{g.kode}] {g.nama}
+                  </option>
+                ))}
+              </select>
+            </div>
+
             <div>
               <label htmlFor="filter-barang" className="block text-xs font-medium text-[#98989D]">
                 Filter Barang
@@ -685,6 +785,9 @@ export function MutasiClient({
                 <option value="MASUK">MASUK</option>
                 <option value="KELUAR">KELUAR</option>
                 <option value="OPNAME">OPNAME</option>
+                <option value="PENYESUAIAN">PENYESUAIAN</option>
+                <option value="TRANSFER_KELUAR">TRANSFER_KELUAR</option>
+                <option value="TRANSFER_MASUK">TRANSFER_MASUK</option>
                 <option value="VOID">VOID</option>
               </select>
             </div>
@@ -758,6 +861,8 @@ export function MutasiClient({
                 <thead className="bg-[#121212] text-xs font-medium text-[#98989D]">
                   <tr>
                     <th className="px-4 py-3">Waktu</th>
+                    <th className="px-4 py-3">Gudang</th>
+                    <th className="px-4 py-3">Nomor Dokumen</th>
                     <th className="px-4 py-3">Barang</th>
                     <th className="px-4 py-3">Jenis</th>
                     <th className="px-4 py-3 text-right">Perubahan</th>
@@ -770,11 +875,11 @@ export function MutasiClient({
                 <tbody className="divide-y divide-[#2C2C2E] bg-[#1E1E1E]">
                   {history.map((row) => {
                     const dotColor =
-                      row.type === "MASUK"
+                      row.type === "MASUK" || row.type === "TRANSFER_MASUK"
                         ? "bg-[#32D74B]"
-                        : row.type === "KELUAR"
+                        : row.type === "KELUAR" || row.type === "TRANSFER_KELUAR"
                           ? "bg-[#FF453A]"
-                          : row.type === "OPNAME"
+                          : row.type === "OPNAME" || row.type === "PENYESUAIAN"
                             ? "bg-[#FF9F0A]"
                             : "bg-[#7b7266]";
                     return (
@@ -782,6 +887,19 @@ export function MutasiClient({
                       <td className="whitespace-nowrap px-4 py-3 font-mono text-xs tabular-nums text-[#98989D]">
                         <div>{new Date(row.createdAt).toLocaleString("id-ID")}</div>
                         <div className="text-[11px] text-[#98989D]">#{row.id}</div>
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-3">
+                        <div className="text-xs font-medium text-white">{row.gudangName}</div>
+                        <div className="font-mono text-[11px] text-[#98989D]">{row.gudangKode}</div>
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-3 font-mono text-xs">
+                        {row.documentNumber ? (
+                          <span className="text-[#00E5FF]">{row.documentNumber}</span>
+                        ) : (
+                          <span className="inline-flex rounded border border-[#2C2C2E] bg-[#121212] px-2 py-0.5 text-[11px] text-[#98989D]">
+                            Legacy v1
+                          </span>
+                        )}
                       </td>
                       <td className="px-4 py-3">
                         <div className="font-medium text-white">{row.namaBarang}</div>
@@ -830,7 +948,7 @@ export function MutasiClient({
                       </td>
                       {canVoid && (
                         <td className="whitespace-nowrap px-4 py-3 text-right">
-                          {row.type !== "VOID" && !row.isVoided ? (
+                          {row.type !== "VOID" && !row.isVoided && !row.documentNumber ? (
                             <button
                               type="button"
                               onClick={() => {
@@ -842,6 +960,8 @@ export function MutasiClient({
                             >
                               VOID
                             </button>
+                          ) : row.documentNumber && row.type !== "VOID" && !row.isVoided ? (
+                            <span className="text-[11px] text-[#98989D]">VOID via Dokumen</span>
                           ) : (
                             <span className="text-xs text-[#98989D]">-</span>
                           )}

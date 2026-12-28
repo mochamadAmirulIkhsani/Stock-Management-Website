@@ -5,7 +5,7 @@ import path from "node:path";
 import { expect, test } from "@playwright/test";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { runMigrations } from "../../src/db/migrate";
-import { barang, mutasiStok, roles, satuan, storeSettings, users } from "../../src/db/schema";
+import { barang, gudang, mutasiStok, roles, satuan, storeSettings, users } from "../../src/db/schema";
 import { hashPassword } from "../../src/lib/password";
 import { startTestDatabase, type TestDatabase } from "../helpers/pg-test-harness";
 
@@ -95,8 +95,10 @@ test.describe("Dashboard, Mobile Nav & Barcode SKU E2E", () => {
       ])
       .returning();
 
+    const [defaultGudang] = await db.select({ id: gudang.id }).from(gudang).limit(1);
     await db.insert(mutasiStok).values([
       {
+        gudangId: defaultGudang.id,
         barangId: bAman.id,
         type: "MASUK",
         quantityDelta: "20.00",
@@ -105,6 +107,7 @@ test.describe("Dashboard, Mobile Nav & Barcode SKU E2E", () => {
         dibuatOleh: stafId,
       },
       {
+        gudangId: defaultGudang.id,
         barangId: bMenipis.id,
         type: "KELUAR",
         quantityDelta: "-2.00",
@@ -113,6 +116,7 @@ test.describe("Dashboard, Mobile Nav & Barcode SKU E2E", () => {
         dibuatOleh: stafId,
       },
       {
+        gudangId: defaultGudang.id,
         barangId: bHabis.id,
         type: "KELUAR",
         quantityDelta: "-4.00",

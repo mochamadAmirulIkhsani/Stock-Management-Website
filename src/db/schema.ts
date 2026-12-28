@@ -16,6 +16,9 @@ export const mutasiTypeEnum = pgEnum("mutasi_type", [
   "MASUK",
   "KELUAR",
   "OPNAME",
+  "PENYESUAIAN",
+  "TRANSFER_KELUAR",
+  "TRANSFER_MASUK",
   "VOID",
 ]);
 
@@ -132,8 +135,111 @@ export const auditLog = pgTable("audit_log", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
+export const gudang = pgTable("gudang", {
+  id: serial("id").primaryKey(),
+  kodeGudang: text("kode_gudang").notNull(),
+  namaGudang: text("nama_gudang").notNull(),
+  alamat: text("alamat"),
+  kapasitasMaksUnit: numeric("kapasitas_maks_unit", { precision: 12, scale: 2 }),
+  kapasitasMaksSlot: integer("kapasitas_maks_slot"),
+  isDefault: boolean("is_default").notNull().default(false),
+  isArchived: boolean("is_archived").notNull().default(false),
+  notes: text("notes"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const zonaGudang = pgTable("zona_gudang", {
+  id: serial("id").primaryKey(),
+  gudangId: integer("gudang_id")
+    .notNull()
+    .references(() => gudang.id, { onDelete: "restrict" }),
+  kodeZona: text("kode_zona").notNull(),
+  namaZona: text("nama_zona").notNull(),
+  kapasitasMaksUnit: numeric("kapasitas_maks_unit", { precision: 12, scale: 2 }),
+  kapasitasMaksSlot: integer("kapasitas_maks_slot"),
+  notes: text("notes"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const lokasiGudang = pgTable("lokasi_gudang", {
+  id: serial("id").primaryKey(),
+  gudangId: integer("gudang_id")
+    .notNull()
+    .references(() => gudang.id, { onDelete: "restrict" }),
+  zonaId: integer("zona_id").references(() => zonaGudang.id, {
+    onDelete: "set null",
+  }),
+  kodeLokasi: text("kode_lokasi").notNull(),
+  namaLokasi: text("nama_lokasi").notNull(),
+  kapasitasMaksUnit: numeric("kapasitas_maks_unit", { precision: 12, scale: 2 }),
+  notes: text("notes"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const stokGudang = pgTable("stok_gudang", {
+  id: serial("id").primaryKey(),
+  gudangId: integer("gudang_id")
+    .notNull()
+    .references(() => gudang.id, { onDelete: "restrict" }),
+  barangId: integer("barang_id")
+    .notNull()
+    .references(() => barang.id, { onDelete: "restrict" }),
+  sisaStok: numeric("sisa_stok", { precision: 12, scale: 2 })
+    .notNull()
+    .default("0.00"),
+  stokMinimum: numeric("stok_minimum", { precision: 12, scale: 2 }),
+  lokasiId: integer("lokasi_id").references(() => lokasiGudang.id, {
+    onDelete: "set null",
+  }),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const documentNumberingConfig = pgTable("document_numbering_config", {
+  docType: text("doc_type").primaryKey(),
+  prefix: text("prefix").notNull(),
+  separator: text("separator").notNull().default("-"),
+  dateToken: text("date_token").notNull(),
+  seqPadding: integer("seq_padding").notNull().default(4),
+  resetCadence: text("reset_cadence").notNull(),
+  allowManual: boolean("allow_manual").notNull().default(false),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedBy: integer("updated_by").references(() => users.id, {
+    onDelete: "set null",
+  }),
+});
+
+export const documentNumberingCounters = pgTable(
+  "document_numbering_counters",
+  {
+    docType: text("doc_type")
+      .notNull()
+      .references(() => documentNumberingConfig.docType, { onDelete: "cascade" }),
+    periodKey: text("period_key").notNull(),
+    lastSeq: integer("last_seq").notNull().default(0),
+  },
+  (table) => [primaryKey({ columns: [table.docType, table.periodKey] })]
+);
+
+export const adjustmentReasons = pgTable("adjustment_reasons", {
+  id: serial("id").primaryKey(),
+  code: text("code").notNull(),
+  name: text("name").notNull(),
+  isSystem: boolean("is_system").notNull().default(false),
+  isActive: boolean("is_active").notNull().default(true),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
 export const mutasiStok = pgTable("mutasi_stok", {
   id: serial("id").primaryKey(),
+  gudangId: integer("gudang_id")
+    .notNull()
+    .references(() => gudang.id, { onDelete: "restrict" }),
+  lokasiId: integer("lokasi_id").references(() => lokasiGudang.id, {
+    onDelete: "set null",
+  }),
   barangId: integer("barang_id")
     .notNull()
     .references(() => barang.id, { onDelete: "restrict" }),
@@ -141,6 +247,9 @@ export const mutasiStok = pgTable("mutasi_stok", {
   quantityDelta: numeric("quantity_delta", { precision: 12, scale: 2 }).notNull(),
   resultingBalance: numeric("resulting_balance", { precision: 12, scale: 2 }).notNull(),
   note: text("note"),
+  documentNumber: text("document_number"),
+  documentType: text("document_type"),
+  documentId: integer("document_id"),
   referenceMutasiId: integer("reference_mutasi_id")
     .references((): AnyPgColumn => mutasiStok.id, { onDelete: "restrict" })
     .unique(),
@@ -159,5 +268,12 @@ export type User = typeof users.$inferSelect;
 export type Satuan = typeof satuan.$inferSelect;
 export type Kategori = typeof kategori.$inferSelect;
 export type Barang = typeof barang.$inferSelect;
+export type Gudang = typeof gudang.$inferSelect;
+export type ZonaGudang = typeof zonaGudang.$inferSelect;
+export type LokasiGudang = typeof lokasiGudang.$inferSelect;
+export type StokGudang = typeof stokGudang.$inferSelect;
+export type DocumentNumberingConfig = typeof documentNumberingConfig.$inferSelect;
+export type DocumentNumberingCounter = typeof documentNumberingCounters.$inferSelect;
+export type AdjustmentReason = typeof adjustmentReasons.$inferSelect;
 export type MutasiStok = typeof mutasiStok.$inferSelect;
 export type AuditLog = typeof auditLog.$inferSelect;

@@ -1,13 +1,18 @@
 import Link from "next/link";
 
 interface SettingsTabsProps {
-  activeTab: "umum" | "profil-usaha" | "keamanan";
+  activeTab: "umum" | "profil-usaha" | "keamanan" | "penomoran-dokumen";
 }
 
 const TABS = [
   { id: "umum", label: "Umum", href: "/pengaturan/umum" },
   { id: "profil-usaha", label: "Profil Usaha", href: "/pengaturan/profil-usaha" },
   { id: "keamanan", label: "Keamanan", href: "/pengaturan/keamanan" },
+  {
+    id: "penomoran-dokumen",
+    label: "Penomoran Dokumen",
+    href: "/pengaturan/penomoran-dokumen",
+  },
 ] as const;
 
 export function SettingsTabs({ activeTab }: SettingsTabsProps) {

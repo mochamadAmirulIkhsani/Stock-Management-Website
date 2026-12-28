@@ -21,6 +21,7 @@ import {
   users,
 } from "@/db/schema";
 import { createSessionToken, SESSION_COOKIE_NAME } from "@/lib/auth";
+import { resolveDefaultGudang } from "@/lib/mutasi-stok";
 import { hashPassword } from "@/lib/password";
 import { startTestDatabase, type TestDatabase } from "../helpers/pg-test-harness";
 import { getSystemRoleIds } from "../helpers/rbac-test-helper";
@@ -266,7 +267,9 @@ describe("Global Search, Lightweight Lookups, and Help Info Integration", () => 
       ])
       .returning();
 
+    const defaultGudang = await resolveDefaultGudang(db);
     await db.insert(mutasiStok).values({
+      gudangId: defaultGudang.id,
       barangId: insertedBarang[0].id,
       type: "MASUK",
       quantityDelta: "25.00",
