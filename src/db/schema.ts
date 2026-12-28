@@ -344,6 +344,62 @@ export const penyesuaianStokItems = pgTable("penyesuaian_stok_items", {
   }),
 });
 
+export const transferStok = pgTable("transfer_stok", {
+  id: serial("id").primaryKey(),
+  documentNumber: text("document_number").notNull().unique(),
+  sourceGudangId: integer("source_gudang_id")
+    .notNull()
+    .references(() => gudang.id, { onDelete: "restrict" }),
+  destGudangId: integer("dest_gudang_id")
+    .notNull()
+    .references(() => gudang.id, { onDelete: "restrict" }),
+  mode: text("mode").notNull().default("DUA_TAHAP"),
+  status: text("status").notNull().default("DRAFT"),
+  notes: text("notes"),
+  createdBy: integer("created_by")
+    .notNull()
+    .references(() => users.id, { onDelete: "restrict" }),
+  dispatchedBy: integer("dispatched_by").references(() => users.id, {
+    onDelete: "restrict",
+  }),
+  dispatchedAt: timestamp("dispatched_at", { withTimezone: true }),
+  receivedBy: integer("received_by").references(() => users.id, {
+    onDelete: "restrict",
+  }),
+  receivedAt: timestamp("received_at", { withTimezone: true }),
+  cancelledBy: integer("cancelled_by").references(() => users.id, {
+    onDelete: "restrict",
+  }),
+  cancelledAt: timestamp("cancelled_at", { withTimezone: true }),
+  cancelNote: text("cancel_note"),
+  voidedBy: integer("voided_by").references(() => users.id, {
+    onDelete: "restrict",
+  }),
+  voidedAt: timestamp("voided_at", { withTimezone: true }),
+  voidNote: text("void_note"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const transferStokItems = pgTable("transfer_stok_items", {
+  id: serial("id").primaryKey(),
+  transferStokId: integer("transfer_stok_id")
+    .notNull()
+    .references(() => transferStok.id, { onDelete: "cascade" }),
+  barangId: integer("barang_id")
+    .notNull()
+    .references(() => barang.id, { onDelete: "restrict" }),
+  quantity: numeric("quantity", { precision: 12, scale: 2 }).notNull(),
+  notes: text("notes"),
+  mutasiKeluarId: integer("mutasi_keluar_id").references(() => mutasiStok.id, {
+    onDelete: "restrict",
+  }),
+  mutasiMasukId: integer("mutasi_masuk_id").references(() => mutasiStok.id, {
+    onDelete: "restrict",
+  }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
 export const stokOpname = pgTable("stok_opname", {
   id: serial("id").primaryKey(),
   documentNumber: text("document_number").notNull().unique(),
@@ -430,6 +486,8 @@ export type Pelanggan = typeof pelanggan.$inferSelect;
 export type MutasiStok = typeof mutasiStok.$inferSelect;
 export type PenyesuaianStok = typeof penyesuaianStok.$inferSelect;
 export type PenyesuaianStokItem = typeof penyesuaianStokItems.$inferSelect;
+export type TransferStok = typeof transferStok.$inferSelect;
+export type TransferStokItem = typeof transferStokItems.$inferSelect;
 export type StokOpname = typeof stokOpname.$inferSelect;
 export type StokOpnameItem = typeof stokOpnameItems.$inferSelect;
 export type AuditLog = typeof auditLog.$inferSelect;

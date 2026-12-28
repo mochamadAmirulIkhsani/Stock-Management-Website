@@ -67,7 +67,6 @@ describe("Navigation RBAC & Progressive Disclosure", () => {
     expect(nav.map((s) => s.id)).toEqual(["menu-utama", "administrasi-sistem"]);
 
     // Unshipped M2-M5 submenus inside active parents are still hidden until shipped
-    expect(allSubmenuIds).not.toContain("transfer-stok");
     expect(allSubmenuIds).not.toContain("valuasi-stok");
     expect(allSubmenuIds).not.toContain("cadangan-pemulihan");
 
@@ -79,6 +78,7 @@ describe("Navigation RBAC & Progressive Disclosure", () => {
     expect(allSubmenuIds).toContain("sisa-stok");
     expect(allSubmenuIds).toContain("mutasi-stok");
     expect(allSubmenuIds).toContain("penyesuaian-stok");
+    expect(allSubmenuIds).toContain("transfer-stok");
     expect(allSubmenuIds).toContain("stok-opname");
     expect(allSubmenuIds).toContain("daftar-gudang");
     expect(allSubmenuIds).toContain("zona-lokasi");
@@ -362,6 +362,7 @@ describe("Hybrid Quick Create RBAC & Progressive Disclosure", () => {
     expect(actions.map((a) => ({ id: a.id, mode: a.mode, href: a.href }))).toEqual([
       { id: "barang-masuk", mode: "navigate", href: "/inventaris/mutasi?type=MASUK" },
       { id: "barang-keluar", mode: "navigate", href: "/inventaris/mutasi?type=KELUAR" },
+      { id: "transfer-stok", mode: "navigate", href: "/inventaris/transfer/buat" },
     ]);
   });
 
@@ -375,6 +376,7 @@ describe("Hybrid Quick Create RBAC & Progressive Disclosure", () => {
       { id: "barang-masuk", mode: "navigate" },
       { id: "barang-keluar", mode: "navigate" },
       { id: "tambah-barang", mode: "modal" },
+      { id: "transfer-stok", mode: "navigate" },
       { id: "tambah-pemasok", mode: "modal" },
       { id: "tambah-pelanggan", mode: "modal" },
     ]);
@@ -391,10 +393,9 @@ describe("Hybrid Quick Create RBAC & Progressive Disclosure", () => {
       "tambah-barang",
       "tambah-pengguna",
       "buat-peran",
+      "transfer-stok",
       "tambah-pemasok",
       "tambah-pelanggan",
     ]);
-    // Unshipped Milestone 2-5 create actions must remain hidden
-    expect(superActions.map((a) => a.id)).not.toContain("transfer-stok");
   });
 });
