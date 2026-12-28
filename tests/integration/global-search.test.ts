@@ -9,15 +9,23 @@ import { GET as helpInfoGet } from "@/app/api/help-info/route";
 import { closePool, getDb } from "@/db";
 import { runMigrations } from "@/db/migrate";
 import {
+  adjustmentReasons,
   barang,
+  gudang,
   kategori,
+  merek,
   mutasiStok,
+  pelanggan,
+  pemasok,
+  penyesuaianStok,
   permissions,
   rolePermissions,
   roles,
   satuan,
+  stokOpname,
   storeSettings,
   systemSettings,
+  transferStok,
   users,
 } from "@/db/schema";
 import { createSessionToken, SESSION_COOKIE_NAME } from "@/lib/auth";
@@ -36,11 +44,17 @@ function authedReq(url: string, cookie?: string) {
 describe("Global Search, Lightweight Lookups, and Help Info Integration", () => {
   let testDb: TestDatabase;
   let superAdminCookie: string;
+  let adminCookie: string;
+  let managerCookie: string;
   let staffCookie: string;
+  let purchasingCookie: string;
   let viewerCookie: string;
   let usersOnlyCookie: string;
   let masukOnlyCookie: string;
   let peranOnlyCookie: string;
+  let adjDocId: number;
+  let trfDocId: number;
+  let opnDocId: number;
 
   beforeAll(async () => {
     testDb = await startTestDatabase();
@@ -121,7 +135,10 @@ describe("Global Search, Lightweight Lookups, and Help Info Integration", () => 
 
     const [
       superAdmin,
+      adminUser,
+      managerUser,
       staff,
+      purchasingUser,
       viewer,
       usersOnly,
       masukOnly,
@@ -138,11 +155,35 @@ describe("Global Search, Lightweight Lookups, and Help Info Integration", () => 
           isActive: true,
         },
         {
+          username: "alpha_admin",
+          email: "alpha-admin@test.id",
+          namaLengkap: "Alpha Admin",
+          passwordHash: hashPassword("AdminSandi123!"),
+          roleId: roleIds.admin,
+          isActive: true,
+        },
+        {
+          username: "alpha_manager",
+          email: "alpha-manager@test.id",
+          namaLengkap: "Alpha Manajer Gudang",
+          passwordHash: hashPassword("ManagerSandi123!"),
+          roleId: roleIds.warehouse_manager,
+          isActive: true,
+        },
+        {
           username: "alpha_staf",
           email: "alpha-staf@test.id",
           namaLengkap: "Alpha Staf Gudang",
           passwordHash: hashPassword("StafSandi123!"),
           roleId: roleIds.warehouse_staff,
+          isActive: true,
+        },
+        {
+          username: "alpha_purchasing",
+          email: "alpha-purchasing@test.id",
+          namaLengkap: "Alpha Staf Pembelian",
+          passwordHash: hashPassword("PurchSandi123!"),
+          roleId: roleIds.purchasing_staff,
           isActive: true,
         },
         {
@@ -181,7 +222,10 @@ describe("Global Search, Lightweight Lookups, and Help Info Integration", () => 
       .returning();
 
     superAdminCookie = `${SESSION_COOKIE_NAME}=${createSessionToken(superAdmin.id, superAdmin.sessionVersion)}`;
+    adminCookie = `${SESSION_COOKIE_NAME}=${createSessionToken(adminUser.id, adminUser.sessionVersion)}`;
+    managerCookie = `${SESSION_COOKIE_NAME}=${createSessionToken(managerUser.id, managerUser.sessionVersion)}`;
     staffCookie = `${SESSION_COOKIE_NAME}=${createSessionToken(staff.id, staff.sessionVersion)}`;
+    purchasingCookie = `${SESSION_COOKIE_NAME}=${createSessionToken(purchasingUser.id, purchasingUser.sessionVersion)}`;
     viewerCookie = `${SESSION_COOKIE_NAME}=${createSessionToken(viewer.id, viewer.sessionVersion)}`;
     usersOnlyCookie = `${SESSION_COOKIE_NAME}=${createSessionToken(usersOnly.id, usersOnly.sessionVersion)}`;
     masukOnlyCookie = `${SESSION_COOKIE_NAME}=${createSessionToken(masukOnly.id, masukOnly.sessionVersion)}`;
@@ -198,13 +242,20 @@ describe("Global Search, Lightweight Lookups, and Help Info Integration", () => 
       .values([{ name: "Minuman" }, { name: "Sembako" }])
       .returning();
 
+    const [merekAlpha] = await db
+      .insert(merek)
+      .values([{ name: "Merek Alpha Nusantara" }])
+      .returning();
+
     const insertedBarang = await db
       .insert(barang)
       .values([
         {
           kodeSku: "ALP-001",
+          barcode: "8991234567890",
           namaBarang: "Alpha Kopi Arabika 250g",
           kategoriId: katMinuman.id,
+          merekId: merekAlpha.id,
           satuanId: satPcs.id,
           sisaStok: "25.00",
           stokMinimum: "5.00",
@@ -268,6 +319,73 @@ describe("Global Search, Lightweight Lookups, and Help Info Integration", () => 
       .returning();
 
     const defaultGudang = await resolveDefaultGudang(db);
+    const [gudangCabang] = await db
+      .insert(gudang)
+      .values({
+        kodeGudang: "GDG-ALP",
+        namaGudang: "Gudang Alpha Timur",
+        alamat: "Jl. Alpha Raya No. 8",
+        isDefault: false,
+        isArchived: false,
+      })
+      .returning();
+
+    await db.insert(pemasok).values({
+      kodePemasok: "SUP-ALP1",
+      namaPemasok: "PT Pemasok Alpha Sentosa",
+      contactPerson: "Budi Alpha",
+      phone: "0812-1111-2222",
+      email: "sales@pemasokalpha.id",
+    });
+
+    await db.insert(pelanggan).values({
+      kodePelanggan: "CUS-ALP1",
+      namaPelanggan: "CV Pelanggan Alpha Jaya",
+      tipePelanggan: "GROSIR",
+      contactPerson: "Siti Alpha",
+      phone: "0813-3333-4444",
+    });
+
+    const [firstReason] = await db.select().from(adjustmentReasons).limit(1);
+    const [adjRow] = await db
+      .insert(penyesuaianStok)
+      .values({
+        documentNumber: "ADJ-202612-0001",
+        gudangId: defaultGudang.id,
+        reasonId: firstReason.id,
+        note: "Penyesuaian Alpha batch 1",
+        status: "DRAFT",
+        createdBy: superAdmin.id,
+      })
+      .returning();
+    adjDocId = adjRow.id;
+
+    const [trfRow] = await db
+      .insert(transferStok)
+      .values({
+        documentNumber: "TRF-202612-0001",
+        sourceGudangId: defaultGudang.id,
+        destGudangId: gudangCabang.id,
+        mode: "DUA_TAHAP",
+        status: "DRAFT",
+        notes: "Transfer Alpha ke cabang timur",
+        createdBy: superAdmin.id,
+      })
+      .returning();
+    trfDocId = trfRow.id;
+
+    const [opnRow] = await db
+      .insert(stokOpname)
+      .values({
+        documentNumber: "OPN-202612-0001",
+        gudangId: defaultGudang.id,
+        status: "DRAFT",
+        notes: "Opname Alpha akhir bulan",
+        dibuatOleh: superAdmin.id,
+      })
+      .returning();
+    opnDocId = opnRow.id;
+
     await db.insert(mutasiStok).values({
       gudangId: defaultGudang.id,
       barangId: insertedBarang[0].id,
@@ -373,6 +491,150 @@ describe("Global Search, Lightweight Lookups, and Help Info Integration", () => 
       const hrefs = (menuGroup?.items ?? []).map((i: { href: string }) => i.href);
       expect(hrefs).not.toContain("/pengaturan/umum");
       expect(hrefs).not.toContain("/pengaturan/keamanan");
+    });
+
+    it("returns M2 groups (Merek, Pemasok, Pelanggan, Gudang, ADJ/TRF/OPN) and matches Barang barcode for Super Admin", async () => {
+      // Barcode search
+      const barcodeRes = await searchGet(
+        authedReq("http://localhost:3000/api/search?q=8991234567890", superAdminCookie)
+      );
+      expect(barcodeRes.status).toBe(200);
+      const barcodeData = await barcodeRes.json();
+      const barangGroup = barcodeData.groups.find((g: { id: string }) => g.id === "barang");
+      expect(barangGroup).toBeDefined();
+      expect(barangGroup.items).toHaveLength(1);
+      expect(barangGroup.items[0].code).toBe("ALP-001");
+      expect(barangGroup.items[0].meta).toContain("8991234567890");
+
+      // Broad query "Alpha" returns all M2 groups
+      const alphaRes = await searchGet(
+        authedReq("http://localhost:3000/api/search?q=Alpha", superAdminCookie)
+      );
+      expect(alphaRes.status).toBe(200);
+      const alphaData = await alphaRes.json();
+      const groupMap = Object.fromEntries(
+        alphaData.groups.map((g: { id: string; items: Array<{ href: string; title: string; code: string }> }) => [g.id, g])
+      );
+
+      expect(groupMap.merek.items[0].title).toBe("Merek Alpha Nusantara");
+      expect(groupMap.merek.items[0].href).toBe("/barang/merek");
+
+      expect(groupMap.pemasok.items[0].code).toBe("SUP-ALP1");
+      expect(groupMap.pemasok.items[0].href).toBe("/pemasok?q=SUP-ALP1");
+
+      expect(groupMap.pelanggan.items[0].code).toBe("CUS-ALP1");
+      expect(groupMap.pelanggan.items[0].href).toBe("/pelanggan?q=CUS-ALP1");
+
+      expect(groupMap.gudang.items[0].code).toBe("GDG-ALP");
+      expect(groupMap.gudang.items[0].href).toBe("/gudang");
+
+      expect(groupMap.penyesuaian_stok.items[0].title).toContain("ADJ-202612-0001");
+      expect(groupMap.penyesuaian_stok.items[0].href).toBe(`/inventaris/penyesuaian/${adjDocId}`);
+
+      expect(groupMap.transfer_stok.items[0].title).toContain("TRF-202612-0001");
+      expect(groupMap.transfer_stok.items[0].href).toBe(`/inventaris/transfer/${trfDocId}`);
+
+      expect(groupMap.stok_opname.items[0].title).toContain("OPN-202612-0001");
+      expect(groupMap.stok_opname.items[0].href).toBe(`/inventaris/opname/${opnDocId}`);
+
+      // Direct Nomor Dokumen lookups
+      for (const [docNum, expectedGroup, expectedHref] of [
+        ["ADJ-202612-0001", "penyesuaian_stok", `/inventaris/penyesuaian/${adjDocId}`],
+        ["TRF-202612-0001", "transfer_stok", `/inventaris/transfer/${trfDocId}`],
+        ["OPN-202612-0001", "stok_opname", `/inventaris/opname/${opnDocId}`],
+      ] as const) {
+        const docRes = await searchGet(
+          authedReq(`http://localhost:3000/api/search?q=${encodeURIComponent(docNum)}`, superAdminCookie)
+        );
+        expect(docRes.status).toBe(200);
+        const docData = await docRes.json();
+        const grp = docData.groups.find((g: { id: string }) => g.id === expectedGroup);
+        expect(grp?.items[0]?.href).toBe(expectedHref);
+      }
+    });
+
+    it("enforces RBAC omission across M2 Global Search groups for Staf Gudang, Staf Pembelian, Manajer Gudang, Admin, and Pemantau", async () => {
+      // Staf Gudang: sees TRF & OPN, omits Merek, Pemasok, Pelanggan, Gudang, ADJ
+      const staffRes = await searchGet(
+        authedReq("http://localhost:3000/api/search?q=Alpha", staffCookie)
+      );
+      const staffIds = (await staffRes.json()).groups.map((g: { id: string }) => g.id);
+      expect(staffIds).toContain("transfer_stok");
+      expect(staffIds).toContain("stok_opname");
+      expect(staffIds).not.toContain("merek");
+      expect(staffIds).not.toContain("pemasok");
+      expect(staffIds).not.toContain("pelanggan");
+      expect(staffIds).not.toContain("gudang");
+      expect(staffIds).not.toContain("penyesuaian_stok");
+
+      // Staf Pembelian: sees Pemasok, omits Pelanggan, Gudang, Merek, ADJ, TRF, OPN
+      const purchRes = await searchGet(
+        authedReq("http://localhost:3000/api/search?q=Alpha", purchasingCookie)
+      );
+      const purchIds = (await purchRes.json()).groups.map((g: { id: string }) => g.id);
+      expect(purchIds).toContain("pemasok");
+      expect(purchIds).not.toContain("pelanggan");
+      expect(purchIds).not.toContain("gudang");
+      expect(purchIds).not.toContain("merek");
+      expect(purchIds).not.toContain("penyesuaian_stok");
+      expect(purchIds).not.toContain("transfer_stok");
+      expect(purchIds).not.toContain("stok_opname");
+
+      // Manajer Gudang: sees Gudang, ADJ, TRF, OPN; omits Merek, Pemasok, Pelanggan
+      const mgrRes = await searchGet(
+        authedReq("http://localhost:3000/api/search?q=Alpha", managerCookie)
+      );
+      const mgrIds = (await mgrRes.json()).groups.map((g: { id: string }) => g.id);
+      expect(mgrIds).toContain("gudang");
+      expect(mgrIds).toContain("penyesuaian_stok");
+      expect(mgrIds).toContain("transfer_stok");
+      expect(mgrIds).toContain("stok_opname");
+      expect(mgrIds).not.toContain("merek");
+      expect(mgrIds).not.toContain("pemasok");
+      expect(mgrIds).not.toContain("pelanggan");
+
+      // Admin: sees all M2 groups, omits Pengguna & Peran
+      const adminRes = await searchGet(
+        authedReq("http://localhost:3000/api/search?q=Alpha", adminCookie)
+      );
+      const adminIds = (await adminRes.json()).groups.map((g: { id: string }) => g.id);
+      expect(adminIds).toEqual(
+        expect.arrayContaining([
+          "barang",
+          "merek",
+          "pemasok",
+          "pelanggan",
+          "gudang",
+          "penyesuaian_stok",
+          "transfer_stok",
+          "stok_opname",
+        ])
+      );
+      expect(adminIds).not.toContain("pengguna");
+      expect(adminIds).not.toContain("peran");
+
+      // Pemantau: omits all M2 master/operational groups except Barang
+      const viewerRes = await searchGet(
+        authedReq("http://localhost:3000/api/search?q=Alpha", viewerCookie)
+      );
+      const viewerIds = (await viewerRes.json()).groups.map((g: { id: string }) => g.id);
+      expect(viewerIds).toContain("barang");
+      expect(viewerIds).not.toContain("merek");
+      expect(viewerIds).not.toContain("pemasok");
+      expect(viewerIds).not.toContain("pelanggan");
+      expect(viewerIds).not.toContain("gudang");
+      expect(viewerIds).not.toContain("penyesuaian_stok");
+      expect(viewerIds).not.toContain("transfer_stok");
+      expect(viewerIds).not.toContain("stok_opname");
+    });
+
+    it("escapes ILIKE wildcard characters (% and _) safely", async () => {
+      const res = await searchGet(
+        authedReq("http://localhost:3000/api/search?q=%25_NONEXISTENT_%25", superAdminCookie)
+      );
+      expect(res.status).toBe(200);
+      const data = await res.json();
+      expect(data.groups).toEqual([]);
     });
   });
 
