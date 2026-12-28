@@ -57,7 +57,8 @@ export async function GET(req: Request) {
           pattern
             ? or(
                 ilike(barang.kodeSku, pattern),
-                ilike(barang.namaBarang, pattern)
+                ilike(barang.namaBarang, pattern),
+                ilike(barang.barcode, pattern)
               )
             : undefined
         )

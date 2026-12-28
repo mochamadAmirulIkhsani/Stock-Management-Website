@@ -1,7 +1,8 @@
-import { and, eq, ilike, isNull, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, ilike, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
 import type { AppDatabase } from "@/db";
-import { barang } from "@/db/schema";
+import { barang, gudang, stokGudang } from "@/db/schema";
+import { escapeIlike } from "@/lib/sql-utils";
 
 export const masterNameSchema = z.object({
   name: z
@@ -22,6 +23,55 @@ const stokMinimumField = z
     message: "Stok minimum melebihi batas maksimum.",
   });
 
+const optionalNullableText = (maxLen: number, label: string) =>
+  z
+    .union([z.string(), z.null()])
+    .optional()
+    .transform((val) => {
+      if (val === undefined) return undefined;
+      if (val === null) return null;
+      const trimmed = val.trim();
+      return trimmed.length === 0 ? null : trimmed;
+    })
+    .refine((val) => val === undefined || val === null || val.length <= maxLen, {
+      message: `${label} maksimal ${maxLen} karakter.`,
+    });
+
+const optionalNullableIdrPrice = (label: string) =>
+  z
+    .union([z.string(), z.number(), z.null()])
+    .optional()
+    .transform((val) => {
+      if (val === undefined) return undefined;
+      if (val === null) return null;
+      if (typeof val === "number") {
+        if (!Number.isFinite(val)) return "__INVALID__";
+        return String(val);
+      }
+      const trimmed = val.trim();
+      return trimmed.length === 0 ? null : trimmed;
+    })
+    .refine(
+      (val) =>
+        val === undefined ||
+        val === null ||
+        /^\d+(\.\d{1,2})?$/.test(val),
+      {
+        message: `${label} harus berupa angka non-negatif (maksimal 2 angka desimal).`,
+      }
+    )
+    .transform((val) => {
+      if (val === undefined || val === null) return val;
+      return Number(val).toFixed(2);
+    })
+    .refine(
+      (val) =>
+        val === undefined || val === null || Number(val) <= 999999999999.99,
+      {
+        message: `${label} melebihi batas maksimum.`,
+      }
+    );
+
 export const barangCreateSchema = z.object({
   kodeSku: z
     .string({ required_error: "Kode SKU wajib diisi." })
@@ -37,10 +87,26 @@ export const barangCreateSchema = z.object({
     .union([z.number().int().positive(), z.null()])
     .optional()
     .transform((val) => (val === undefined ? null : val)),
+  merekId: z
+    .union([z.number().int().positive(), z.null()])
+    .optional()
+    .transform((val) => (val === undefined ? null : val)),
   satuanId: z
     .number({ required_error: "Satuan wajib dipilih." })
     .int("Satuan tidak valid.")
     .positive("Satuan wajib dipilih."),
+  barcode: optionalNullableText(100, "Barcode").transform((val) =>
+    val === undefined ? null : val
+  ),
+  deskripsi: optionalNullableText(1000, "Deskripsi").transform((val) =>
+    val === undefined ? null : val
+  ),
+  hargaBeliDefault: optionalNullableIdrPrice("Harga beli default").transform(
+    (val) => (val === undefined ? null : val)
+  ),
+  hargaJualDefault: optionalNullableIdrPrice("Harga jual default").transform(
+    (val) => (val === undefined ? null : val)
+  ),
   stokMinimum: stokMinimumField.optional().default("0.00"),
 });
 
@@ -59,7 +125,12 @@ export const barangUpdateSchema = z
       .max(200, "Nama barang maksimal 200 karakter.")
       .optional(),
     kategoriId: z.union([z.number().int().positive(), z.null()]).optional(),
+    merekId: z.union([z.number().int().positive(), z.null()]).optional(),
     satuanId: z.number().int("Satuan tidak valid.").positive("Satuan tidak valid.").optional(),
+    barcode: optionalNullableText(100, "Barcode"),
+    deskripsi: optionalNullableText(1000, "Deskripsi"),
+    hargaBeliDefault: optionalNullableIdrPrice("Harga beli default"),
+    hargaJualDefault: optionalNullableIdrPrice("Harga jual default"),
     stokMinimum: stokMinimumField.optional(),
     isArchived: z.boolean().optional(),
   })
@@ -84,6 +155,62 @@ export function getPgErrorCode(err: unknown): string | undefined {
     }
   }
   return undefined;
+}
+
+export function getPgConstraintName(err: unknown): string | undefined {
+  if (typeof err === "object" && err !== null) {
+    const rec = err as { constraint?: unknown; cause?: unknown };
+    if (typeof rec.constraint === "string") return rec.constraint;
+    if (typeof rec.cause === "object" && rec.cause !== null) {
+      const causeConstraint = (rec.cause as { constraint?: unknown }).constraint;
+      if (typeof causeConstraint === "string") return causeConstraint;
+    }
+  }
+  return undefined;
+}
+
+export interface BarangStokGudangBreakdown {
+  gudangId: number;
+  kodeGudang: string;
+  namaGudang: string;
+  isDefault: boolean;
+  sisaStok: string;
+}
+
+export async function fetchStokPerGudangMap(
+  db: AppDatabase,
+  barangIds: number[]
+): Promise<Map<number, BarangStokGudangBreakdown[]>> {
+  const map = new Map<number, BarangStokGudangBreakdown[]>();
+  if (barangIds.length === 0) return map;
+
+  const rows = await db
+    .select({
+      barangId: stokGudang.barangId,
+      gudangId: gudang.id,
+      kodeGudang: gudang.kodeGudang,
+      namaGudang: gudang.namaGudang,
+      isDefault: gudang.isDefault,
+      sisaStok: stokGudang.sisaStok,
+    })
+    .from(stokGudang)
+    .innerJoin(gudang, eq(stokGudang.gudangId, gudang.id))
+    .where(and(inArray(stokGudang.barangId, barangIds), eq(gudang.isArchived, false)))
+    .orderBy(desc(gudang.isDefault), asc(gudang.namaGudang), asc(gudang.id));
+
+  for (const row of rows) {
+    const list = map.get(row.barangId) ?? [];
+    list.push({
+      gudangId: row.gudangId,
+      kodeGudang: row.kodeGudang,
+      namaGudang: row.namaGudang,
+      isDefault: row.isDefault,
+      sisaStok: row.sisaStok,
+    });
+    map.set(row.barangId, list);
+  }
+
+  return map;
 }
 
 export async function hasBarangMutasiStok(db: AppDatabase, barangId: number): Promise<boolean> {
@@ -111,14 +238,21 @@ export type BarangFilterResult =
 export function buildBarangFilters(searchParams: URLSearchParams): BarangFilterResult {
   const q = searchParams.get("q")?.trim() ?? "";
   const kategoriIdParam = searchParams.get("kategoriId")?.trim() ?? "";
+  const merekIdParam = searchParams.get("merekId")?.trim() ?? "";
   const statusParam = (searchParams.get("status")?.trim() ?? "semua").toLowerCase();
   const archivedParam = (searchParams.get("archived")?.trim() ?? "false").toLowerCase();
 
   const conditions: SQL[] = [];
 
   if (q) {
-    const pattern = `%${q}%`;
-    conditions.push(or(ilike(barang.kodeSku, pattern), ilike(barang.namaBarang, pattern))!);
+    const pattern = `%${escapeIlike(q)}%`;
+    conditions.push(
+      or(
+        ilike(barang.kodeSku, pattern),
+        ilike(barang.namaBarang, pattern),
+        ilike(barang.barcode, pattern)
+      )!
+    );
   }
 
   if (kategoriIdParam === "none") {
@@ -129,6 +263,16 @@ export function buildBarangFilters(searchParams: URLSearchParams): BarangFilterR
       return { ok: false, error: "Filter kategori tidak valid." };
     }
     conditions.push(eq(barang.kategoriId, katId));
+  }
+
+  if (merekIdParam === "none") {
+    conditions.push(isNull(barang.merekId));
+  } else if (merekIdParam) {
+    const mrkId = parsePositiveIntId(merekIdParam);
+    if (!mrkId) {
+      return { ok: false, error: "Filter merek tidak valid." };
+    }
+    conditions.push(eq(barang.merekId, mrkId));
   }
 
   if (archivedParam === "true") {
