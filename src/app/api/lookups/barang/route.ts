@@ -34,6 +34,7 @@ export async function GET(req: Request) {
         id: barang.id,
         kode: barang.kodeSku,
         nama: barang.namaBarang,
+        barcode: barang.barcode,
         satuanName: satuan.name,
         sisaStok: barang.sisaStok,
       })
@@ -45,7 +46,8 @@ export async function GET(req: Request) {
               eq(barang.isArchived, false),
               or(
                 ilike(barang.kodeSku, pattern),
-                ilike(barang.namaBarang, pattern)
+                ilike(barang.namaBarang, pattern),
+                ilike(barang.barcode, pattern)
               )
             )
           : eq(barang.isArchived, false)

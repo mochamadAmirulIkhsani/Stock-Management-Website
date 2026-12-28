@@ -564,12 +564,18 @@ function QuickCreateBarangModal({
   onCreated: (kodeSku: string, namaBarang: string) => void;
 }) {
   const [kodeSku, setKodeSku] = useState("");
+  const [barcode, setBarcode] = useState("");
   const [namaBarang, setNamaBarang] = useState("");
   const [satuanId, setSatuanId] = useState("");
   const [kategoriId, setKategoriId] = useState("");
+  const [merekId, setMerekId] = useState("");
+  const [hargaBeliDefault, setHargaBeliDefault] = useState("");
+  const [hargaJualDefault, setHargaJualDefault] = useState("");
+  const [deskripsi, setDeskripsi] = useState("");
   const [stokMinimum, setStokMinimum] = useState("0");
   const [satuanList, setSatuanList] = useState<LookupOption[]>([]);
   const [kategoriList, setKategoriList] = useState<LookupOption[]>([]);
+  const [merekList, setMerekList] = useState<LookupOption[]>([]);
   const [loadingOptions, setLoadingOptions] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -577,9 +583,14 @@ function QuickCreateBarangModal({
   useEffect(() => {
     if (!open) {
       setKodeSku("");
+      setBarcode("");
       setNamaBarang("");
       setSatuanId("");
       setKategoriId("");
+      setMerekId("");
+      setHargaBeliDefault("");
+      setHargaJualDefault("");
+      setDeskripsi("");
       setStokMinimum("0");
       setError(null);
       return;
@@ -589,9 +600,10 @@ function QuickCreateBarangModal({
     async function loadLookups() {
       setLoadingOptions(true);
       try {
-        const [satRes, katRes] = await Promise.all([
+        const [satRes, katRes, mrkRes] = await Promise.all([
           fetch("/api/lookups/satuan", { cache: "no-store" }),
           fetch("/api/lookups/kategori", { cache: "no-store" }),
+          fetch("/api/lookups/merek", { cache: "no-store" }),
         ]);
         if (cancelled) return;
         if (satRes.ok) {
@@ -606,9 +618,13 @@ function QuickCreateBarangModal({
           const katData = await katRes.json();
           setKategoriList(katData.items ?? []);
         }
+        if (mrkRes.ok) {
+          const mrkData = await mrkRes.json();
+          setMerekList(mrkData.items ?? []);
+        }
       } catch {
         if (!cancelled) {
-          setError("Gagal memuat daftar satuan dan kategori.");
+          setError("Gagal memuat daftar satuan, kategori, dan merek.");
         }
       } finally {
         if (!cancelled) {
@@ -637,9 +653,14 @@ function QuickCreateBarangModal({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           kodeSku: kodeSku.trim(),
+          barcode: barcode.trim() ? barcode.trim() : null,
           namaBarang: namaBarang.trim(),
           satuanId: Number(satuanId),
           kategoriId: kategoriId ? Number(kategoriId) : null,
+          merekId: merekId ? Number(merekId) : null,
+          hargaBeliDefault: hargaBeliDefault.trim() ? hargaBeliDefault.trim() : null,
+          hargaJualDefault: hargaJualDefault.trim() ? hargaJualDefault.trim() : null,
+          deskripsi: deskripsi.trim() ? deskripsi.trim() : null,
           stokMinimum: stokMinimum.trim() || "0",
         }),
       });
@@ -666,7 +687,7 @@ function QuickCreateBarangModal({
       onClick={onClose}
     >
       <div
-        className="w-full max-w-md rounded-2xl border border-[#2C2C2E] bg-[#1E1E1E] p-5 shadow-2xl"
+        className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-2xl border border-[#2C2C2E] bg-[#1E1E1E] p-5 shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between border-b border-[#2C2C2E] pb-3">
@@ -695,22 +716,41 @@ function QuickCreateBarangModal({
             </div>
           )}
 
-          <div>
-            <label
-              htmlFor="qc-barang-sku"
-              className="block text-xs font-medium text-[#98989D]"
-            >
-              Kode SKU <span className="text-[#FF453A]">*</span>
-            </label>
-            <input
-              id="qc-barang-sku"
-              type="text"
-              required
-              value={kodeSku}
-              onChange={(e) => setKodeSku(e.target.value)}
-              placeholder="Contoh: SKU-099"
-              className="mt-1 w-full rounded-lg border border-[#2C2C2E] bg-[#121212] px-3 py-2 font-mono text-xs text-white focus:border-[#00E5FF] focus:outline-none"
-            />
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label
+                htmlFor="qc-barang-sku"
+                className="block text-xs font-medium text-[#98989D]"
+              >
+                Kode SKU <span className="text-[#FF453A]">*</span>
+              </label>
+              <input
+                id="qc-barang-sku"
+                type="text"
+                required
+                value={kodeSku}
+                onChange={(e) => setKodeSku(e.target.value)}
+                placeholder="Contoh: SKU-099"
+                className="mt-1 w-full rounded-lg border border-[#2C2C2E] bg-[#121212] px-3 py-2 font-mono text-xs text-white focus:border-[#00E5FF] focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor="qc-barang-barcode"
+                className="block text-xs font-medium text-[#98989D]"
+              >
+                Barcode
+              </label>
+              <input
+                id="qc-barang-barcode"
+                type="text"
+                value={barcode}
+                onChange={(e) => setBarcode(e.target.value)}
+                placeholder="Opsional"
+                className="mt-1 w-full rounded-lg border border-[#2C2C2E] bg-[#121212] px-3 py-2 font-mono text-xs text-white focus:border-[#00E5FF] focus:outline-none"
+              />
+            </div>
           </div>
 
           <div>
@@ -731,7 +771,7 @@ function QuickCreateBarangModal({
             />
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-3 gap-2">
             <div>
               <label
                 htmlFor="qc-barang-satuan"
@@ -745,9 +785,9 @@ function QuickCreateBarangModal({
                 disabled={loadingOptions}
                 value={satuanId}
                 onChange={(e) => setSatuanId(e.target.value)}
-                className="mt-1 w-full rounded-lg border border-[#2C2C2E] bg-[#121212] px-3 py-2 text-xs text-white focus:border-[#00E5FF] focus:outline-none disabled:opacity-50"
+                className="mt-1 w-full rounded-lg border border-[#2C2C2E] bg-[#121212] px-2.5 py-2 text-xs text-white focus:border-[#00E5FF] focus:outline-none disabled:opacity-50"
               >
-                <option value="">Pilih Satuan</option>
+                <option value="">Pilih</option>
                 {satuanList.map((s) => (
                   <option key={s.id} value={String(s.id)}>
                     {s.nama}
@@ -768,9 +808,9 @@ function QuickCreateBarangModal({
                 disabled={loadingOptions}
                 value={kategoriId}
                 onChange={(e) => setKategoriId(e.target.value)}
-                className="mt-1 w-full rounded-lg border border-[#2C2C2E] bg-[#121212] px-3 py-2 text-xs text-white focus:border-[#00E5FF] focus:outline-none disabled:opacity-50"
+                className="mt-1 w-full rounded-lg border border-[#2C2C2E] bg-[#121212] px-2.5 py-2 text-xs text-white focus:border-[#00E5FF] focus:outline-none disabled:opacity-50"
               >
-                <option value="">Tanpa Kategori</option>
+                <option value="">Tanpa</option>
                 {kategoriList.map((k) => (
                   <option key={k.id} value={String(k.id)}>
                     {k.nama}
@@ -778,6 +818,86 @@ function QuickCreateBarangModal({
                 ))}
               </select>
             </div>
+
+            <div>
+              <label
+                htmlFor="qc-barang-merek"
+                className="block text-xs font-medium text-[#98989D]"
+              >
+                Merek
+              </label>
+              <select
+                id="qc-barang-merek"
+                disabled={loadingOptions}
+                value={merekId}
+                onChange={(e) => setMerekId(e.target.value)}
+                className="mt-1 w-full rounded-lg border border-[#2C2C2E] bg-[#121212] px-2.5 py-2 text-xs text-white focus:border-[#00E5FF] focus:outline-none disabled:opacity-50"
+              >
+                <option value="">Tanpa</option>
+                {merekList.map((m) => (
+                  <option key={m.id} value={String(m.id)}>
+                    {m.nama}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label
+                htmlFor="qc-barang-harga-beli"
+                className="block text-xs font-medium text-[#98989D]"
+              >
+                Harga Beli (IDR)
+              </label>
+              <input
+                id="qc-barang-harga-beli"
+                type="number"
+                min="0"
+                step="0.01"
+                value={hargaBeliDefault}
+                onChange={(e) => setHargaBeliDefault(e.target.value)}
+                placeholder="Opsional"
+                className="mt-1 w-full rounded-lg border border-[#2C2C2E] bg-[#121212] px-3 py-2 font-mono text-xs text-white focus:border-[#00E5FF] focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor="qc-barang-harga-jual"
+                className="block text-xs font-medium text-[#98989D]"
+              >
+                Harga Jual (IDR)
+              </label>
+              <input
+                id="qc-barang-harga-jual"
+                type="number"
+                min="0"
+                step="0.01"
+                value={hargaJualDefault}
+                onChange={(e) => setHargaJualDefault(e.target.value)}
+                placeholder="Opsional"
+                className="mt-1 w-full rounded-lg border border-[#2C2C2E] bg-[#121212] px-3 py-2 font-mono text-xs text-white focus:border-[#00E5FF] focus:outline-none"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label
+              htmlFor="qc-barang-deskripsi"
+              className="block text-xs font-medium text-[#98989D]"
+            >
+              Deskripsi
+            </label>
+            <textarea
+              id="qc-barang-deskripsi"
+              rows={2}
+              value={deskripsi}
+              onChange={(e) => setDeskripsi(e.target.value)}
+              placeholder="Catatan singkat barang (opsional)"
+              className="mt-1 w-full rounded-lg border border-[#2C2C2E] bg-[#121212] px-3 py-2 text-xs text-white focus:border-[#00E5FF] focus:outline-none"
+            />
           </div>
 
           <div>

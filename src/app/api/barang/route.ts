@@ -1,9 +1,15 @@
-import { asc, count, eq, sql } from "drizzle-orm";
+import { and, asc, count, eq, isNotNull, sql } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { getDb } from "@/db";
-import { barang, kategori, satuan } from "@/db/schema";
+import { barang, kategori, merek, satuan } from "@/db/schema";
 import { authErrorResponse, requirePermission } from "@/lib/auth";
-import { barangCreateSchema, buildBarangFilters, getPgErrorCode } from "@/lib/master-data";
+import {
+  barangCreateSchema,
+  buildBarangFilters,
+  fetchStokPerGudangMap,
+  getPgConstraintName,
+  getPgErrorCode,
+} from "@/lib/master-data";
 
 export async function GET(req: Request) {
   try {
@@ -28,15 +34,21 @@ export async function GET(req: Request) {
       .from(barang)
       .where(whereClause);
 
-    const items = await db
+    const rows = await db
       .select({
         id: barang.id,
         kodeSku: barang.kodeSku,
         namaBarang: barang.namaBarang,
         kategoriId: barang.kategoriId,
         kategoriName: kategori.name,
+        merekId: barang.merekId,
+        merekName: merek.name,
         satuanId: barang.satuanId,
         satuanName: satuan.name,
+        barcode: barang.barcode,
+        deskripsi: barang.deskripsi,
+        hargaBeliDefault: barang.hargaBeliDefault,
+        hargaJualDefault: barang.hargaJualDefault,
         sisaStok: barang.sisaStok,
         stokMinimum: barang.stokMinimum,
         isArchived: barang.isArchived,
@@ -46,10 +58,20 @@ export async function GET(req: Request) {
       .from(barang)
       .innerJoin(satuan, eq(barang.satuanId, satuan.id))
       .leftJoin(kategori, eq(barang.kategoriId, kategori.id))
+      .leftJoin(merek, eq(barang.merekId, merek.id))
       .where(whereClause)
       .orderBy(asc(barang.namaBarang), asc(barang.id))
       .limit(pageSize)
       .offset((page - 1) * pageSize);
+
+    const stokMap = await fetchStokPerGudangMap(
+      db,
+      rows.map((r) => r.id)
+    );
+    const items = rows.map((row) => ({
+      ...row,
+      stokPerGudang: stokMap.get(row.id) ?? [],
+    }));
 
     const totalPages = Math.max(1, Math.ceil(total / pageSize));
 
@@ -98,6 +120,17 @@ export async function POST(req: Request) {
       }
     }
 
+    if (parsed.data.merekId !== null) {
+      const [mrk] = await db
+        .select({ id: merek.id })
+        .from(merek)
+        .where(eq(merek.id, parsed.data.merekId))
+        .limit(1);
+      if (!mrk) {
+        return NextResponse.json({ error: "Merek tidak ditemukan." }, { status: 400 });
+      }
+    }
+
     const [existingSku] = await db
       .select({ id: barang.id })
       .from(barang)
@@ -107,13 +140,34 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Kode SKU sudah digunakan." }, { status: 409 });
     }
 
+    if (parsed.data.barcode !== null) {
+      const [existingBarcode] = await db
+        .select({ id: barang.id })
+        .from(barang)
+        .where(
+          and(
+            isNotNull(barang.barcode),
+            eq(sql`lower(${barang.barcode})`, parsed.data.barcode.toLowerCase())
+          )
+        )
+        .limit(1);
+      if (existingBarcode) {
+        return NextResponse.json({ error: "Barcode sudah digunakan." }, { status: 409 });
+      }
+    }
+
     const [created] = await db
       .insert(barang)
       .values({
         kodeSku: parsed.data.kodeSku,
         namaBarang: parsed.data.namaBarang,
         kategoriId: parsed.data.kategoriId,
+        merekId: parsed.data.merekId,
         satuanId: parsed.data.satuanId,
+        barcode: parsed.data.barcode,
+        deskripsi: parsed.data.deskripsi,
+        hargaBeliDefault: parsed.data.hargaBeliDefault,
+        hargaJualDefault: parsed.data.hargaJualDefault,
         stokMinimum: parsed.data.stokMinimum,
         sisaStok: "0.00",
         isArchived: false,
@@ -125,6 +179,10 @@ export async function POST(req: Request) {
     const authRes = authErrorResponse(err);
     if (authRes) return authRes;
     if (getPgErrorCode(err) === "23505") {
+      const constraint = getPgConstraintName(err) ?? "";
+      if (constraint.includes("barcode")) {
+        return NextResponse.json({ error: "Barcode sudah digunakan." }, { status: 409 });
+      }
       return NextResponse.json({ error: "Kode SKU sudah digunakan." }, { status: 409 });
     }
     throw err;

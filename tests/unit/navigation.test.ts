@@ -66,15 +66,15 @@ describe("Navigation RBAC & Progressive Disclosure", () => {
     // Empty "Manajemen" section is auto-hidden in M1
     expect(nav.map((s) => s.id)).toEqual(["menu-utama", "administrasi-sistem"]);
 
-    // M2-M5 submenus inside active M1 parents are also hidden
-    expect(allSubmenuIds).not.toContain("merek");
+    // M2-M5 submenus inside active M1 parents are still hidden until shipped
     expect(allSubmenuIds).not.toContain("transfer-stok");
     expect(allSubmenuIds).not.toContain("valuasi-stok");
     expect(allSubmenuIds).not.toContain("cadangan-pemulihan");
 
-    // M1 submenus are present
+    // M1 + shipped M2 submenus are present
     expect(allSubmenuIds).toContain("semua-barang");
     expect(allSubmenuIds).toContain("kategori");
+    expect(allSubmenuIds).toContain("merek");
     expect(allSubmenuIds).toContain("satuan");
     expect(allSubmenuIds).toContain("mutasi-stok");
     expect(allSubmenuIds).toContain("semua-pengguna");
@@ -107,6 +107,7 @@ describe("Navigation RBAC & Progressive Disclosure", () => {
     expect(barang?.submenus.map((s) => s.id)).toEqual([
       "semua-barang",
       "kategori",
+      "merek",
       "satuan",
     ]);
   });
@@ -270,6 +271,7 @@ describe("Route RBAC authorization guards", () => {
     expect(canAccessRoute(staff, "/inventaris/mutasi")).toBe(true);
     expect(canAccessRoute(staff, "/akun/profil")).toBe(true);
     expect(canAccessRoute(staff, "/barang/kategori")).toBe(false);
+    expect(canAccessRoute(staff, "/barang/merek")).toBe(false);
     expect(canAccessRoute(staff, "/barang/satuan")).toBe(false);
     expect(canAccessRoute(staff, "/pemasok")).toBe(false);
     expect(canAccessRoute(staff, "/pelanggan")).toBe(false);
