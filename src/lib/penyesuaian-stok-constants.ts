@@ -63,6 +63,7 @@ export interface PenyesuaianLineDetail {
   namaBarang: string;
   satuanName: string;
   quantityDelta: string;
+  unitCost?: string | null;
   note: string | null;
   mutasiId: number | null;
   currentWarehouseStock: string;

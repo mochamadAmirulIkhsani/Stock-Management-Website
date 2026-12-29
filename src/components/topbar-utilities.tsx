@@ -467,7 +467,7 @@ function GlobalSearchModal({
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Cari Barang (SKU/Barcode), Merek, Pemasok, Pelanggan, Gudang, Nomor Dokumen (ADJ/TRF/OPN), atau Menu..."
+            placeholder="Cari Barang (SKU/Barcode), Merek, Pemasok, Pelanggan, Gudang, Nomor Dokumen (INB/OUT/ADJ/TRF/OPN), atau Menu..."
             className="w-full bg-transparent text-sm text-white placeholder-[#98989D] focus:outline-none"
           />
           {loading && (

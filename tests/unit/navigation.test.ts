@@ -41,11 +41,13 @@ describe("Navigation RBAC & Progressive Disclosure", () => {
       s.menus.flatMap((m) => m.submenus.map((sub) => sub.id))
     );
 
-    // M1 + M2.2 + M2.3 + M2.4 shipped modules are visible
+    // M1 + M2.2 + M2.3 + M2.4 + M3.2 + M3.3 shipped modules are visible
     expect(allMenuIds).toEqual([
       "beranda",
       "barang",
       "inventaris",
+      "barang-masuk",
+      "barang-keluar",
       "pemasok",
       "pelanggan",
       "gudang",
@@ -55,9 +57,7 @@ describe("Navigation RBAC & Progressive Disclosure", () => {
       "pengaturan",
     ]);
 
-    // Unshipped M2-M5 modules remain hidden (zero placeholder pages)
-    expect(allMenuIds).not.toContain("barang-masuk");
-    expect(allMenuIds).not.toContain("barang-keluar");
+    // Unshipped M3-M5 modules remain hidden (zero placeholder pages)
     expect(allMenuIds).not.toContain("pembelian");
     expect(allMenuIds).not.toContain("persetujuan");
     expect(allMenuIds).not.toContain("laporan");
@@ -66,11 +66,17 @@ describe("Navigation RBAC & Progressive Disclosure", () => {
     // Empty "Manajemen" section is auto-hidden
     expect(nav.map((s) => s.id)).toEqual(["menu-utama", "administrasi-sistem"]);
 
-    // Unshipped M2-M5 submenus inside active parents are still hidden until shipped
-    expect(allSubmenuIds).not.toContain("valuasi-stok");
+    // Unshipped M3-M5 submenus inside active parents are still hidden until shipped
     expect(allSubmenuIds).not.toContain("cadangan-pemulihan");
 
-    // M1 + shipped M2 submenus are present
+    // M1 + M2 + M3.1 + M3.2 + M3.3 shipped submenus are present
+    expect(allSubmenuIds).toContain("valuasi-stok");
+    expect(allSubmenuIds).toContain("semua-masuk");
+    expect(allSubmenuIds).toContain("catat-masuk");
+    expect(allSubmenuIds).toContain("riwayat-penerimaan");
+    expect(allSubmenuIds).toContain("semua-keluar");
+    expect(allSubmenuIds).toContain("catat-keluar");
+    expect(allSubmenuIds).toContain("riwayat-pengeluaran");
     expect(allSubmenuIds).toContain("semua-barang");
     expect(allSubmenuIds).toContain("kategori");
     expect(allSubmenuIds).toContain("merek");
@@ -108,6 +114,8 @@ describe("Navigation RBAC & Progressive Disclosure", () => {
       "beranda",
       "barang",
       "inventaris",
+      "barang-masuk",
+      "barang-keluar",
       "pemasok",
       "pelanggan",
       "gudang",
@@ -135,6 +143,8 @@ describe("Navigation RBAC & Progressive Disclosure", () => {
       "beranda",
       "barang",
       "inventaris",
+      "barang-masuk",
+      "barang-keluar",
     ]);
 
     const viewer = makeUser(
@@ -143,26 +153,34 @@ describe("Navigation RBAC & Progressive Disclosure", () => {
     );
     const viewerNav = getVisibleNavigation(viewer);
     expect(viewerNav.map((s) => s.id)).toEqual(["menu-utama"]);
-    // Viewer has stok:view -> sees Inventaris (Ringkasan Sisa Stok only), not Gudang
+    // Viewer has stok:view & valuasi_stok:view -> sees Inventaris (Ringkasan Sisa Stok & Valuasi Stok), not Gudang
     expect(viewerNav[0].menus.map((m) => m.id)).toEqual([
       "beranda",
       "barang",
       "inventaris",
     ]);
     const viewerInv = viewerNav[0].menus.find((m) => m.id === "inventaris");
-    expect(viewerInv?.submenus.map((s) => s.id)).toEqual(["sisa-stok"]);
+    expect(viewerInv?.submenus.map((s) => s.id)).toEqual([
+      "sisa-stok",
+      "valuasi-stok",
+    ]);
   });
 
-  it("filters mobile bottom bar items strictly by RBAC permissions", () => {
+  it("filters mobile bottom bar items strictly by RBAC permissions and routes + Masuk / - Keluar to M3 document forms", () => {
     const staff = makeUser(
       SYSTEM_ROLE_SLUGS.WAREHOUSE_STAFF,
       DEFAULT_ROLE_PERMISSIONS.warehouse_staff
     );
-    expect(getVisibleMobileBottomBarItems(staff).map((i) => i.id)).toEqual([
-      "beranda",
-      "masuk",
-      "keluar",
-      "barang",
+    expect(
+      getVisibleMobileBottomBarItems(staff).map((i) => ({
+        id: i.id,
+        href: i.href,
+      }))
+    ).toEqual([
+      { id: "beranda", href: "/" },
+      { id: "masuk", href: "/barang-masuk/catat" },
+      { id: "keluar", href: "/barang-keluar/catat" },
+      { id: "barang", href: "/barang" },
     ]);
 
     const viewer = makeUser(
@@ -178,10 +196,15 @@ describe("Navigation RBAC & Progressive Disclosure", () => {
       SYSTEM_ROLE_SLUGS.PURCHASING_STAFF,
       DEFAULT_ROLE_PERMISSIONS.purchasing_staff
     );
-    expect(getVisibleMobileBottomBarItems(purchasing).map((i) => i.id)).toEqual([
-      "beranda",
-      "masuk",
-      "barang",
+    expect(
+      getVisibleMobileBottomBarItems(purchasing).map((i) => ({
+        id: i.id,
+        href: i.href,
+      }))
+    ).toEqual([
+      { id: "beranda", href: "/" },
+      { id: "masuk", href: "/barang-masuk/catat" },
+      { id: "barang", href: "/barang" },
     ]);
   });
 });
@@ -289,6 +312,15 @@ describe("Route RBAC authorization guards", () => {
     expect(canAccessRoute(staff, "/inventaris/penyesuaian/1")).toBe(false);
     expect(canAccessRoute(staff, "/inventaris/opname")).toBe(true);
     expect(canAccessRoute(staff, "/inventaris/opname/123")).toBe(true);
+    expect(canAccessRoute(staff, "/inventaris/valuasi")).toBe(false);
+    expect(canAccessRoute(staff, "/barang-masuk")).toBe(true);
+    expect(canAccessRoute(staff, "/barang-masuk/catat")).toBe(true);
+    expect(canAccessRoute(staff, "/barang-masuk/riwayat")).toBe(true);
+    expect(canAccessRoute(staff, "/barang-masuk/123")).toBe(true);
+    expect(canAccessRoute(staff, "/barang-keluar")).toBe(true);
+    expect(canAccessRoute(staff, "/barang-keluar/catat")).toBe(true);
+    expect(canAccessRoute(staff, "/barang-keluar/riwayat")).toBe(true);
+    expect(canAccessRoute(staff, "/barang-keluar/123")).toBe(true);
     expect(canAccessRoute(staff, "/akun/profil")).toBe(true);
     expect(canAccessRoute(staff, "/barang/kategori")).toBe(false);
     expect(canAccessRoute(staff, "/barang/merek")).toBe(false);
@@ -305,6 +337,13 @@ describe("Route RBAC authorization guards", () => {
     expect(canAccessRoute(viewer, "/inventaris/mutasi")).toBe(false);
     expect(canAccessRoute(viewer, "/inventaris/opname")).toBe(false);
     expect(canAccessRoute(viewer, "/inventaris/opname/1")).toBe(false);
+    expect(canAccessRoute(viewer, "/inventaris/valuasi")).toBe(true);
+    expect(canAccessRoute(viewer, "/barang-masuk")).toBe(false);
+    expect(canAccessRoute(viewer, "/barang-masuk/catat")).toBe(false);
+    expect(canAccessRoute(viewer, "/barang-masuk/riwayat")).toBe(false);
+    expect(canAccessRoute(viewer, "/barang-keluar")).toBe(false);
+    expect(canAccessRoute(viewer, "/barang-keluar/catat")).toBe(false);
+    expect(canAccessRoute(viewer, "/barang-keluar/riwayat")).toBe(false);
     expect(canAccessRoute(viewer, "/pengguna")).toBe(false);
   });
 
@@ -353,16 +392,38 @@ describe("Hybrid Quick Create RBAC & Progressive Disclosure", () => {
     expect(getVisibleQuickCreateActions(viewer)).toEqual([]);
   });
 
-  it("shows only permitted Milestone 1 operational actions for Staf Gudang (navigate mode)", () => {
+  it("shows only permitted operational actions for Staf Gudang (navigate mode to M3 INB/OUT forms)", () => {
     const staff = makeUser(
       SYSTEM_ROLE_SLUGS.WAREHOUSE_STAFF,
       DEFAULT_ROLE_PERMISSIONS.warehouse_staff
     );
     const actions = getVisibleQuickCreateActions(staff);
-    expect(actions.map((a) => ({ id: a.id, mode: a.mode, href: a.href }))).toEqual([
-      { id: "barang-masuk", mode: "navigate", href: "/inventaris/mutasi?type=MASUK" },
-      { id: "barang-keluar", mode: "navigate", href: "/inventaris/mutasi?type=KELUAR" },
-      { id: "transfer-stok", mode: "navigate", href: "/inventaris/transfer/buat" },
+    expect(
+      actions.map((a) => ({
+        id: a.id,
+        featureId: a.featureId,
+        mode: a.mode,
+        href: a.href,
+      }))
+    ).toEqual([
+      {
+        id: "barang-masuk",
+        featureId: "barang-masuk.catat",
+        mode: "navigate",
+        href: "/barang-masuk/catat",
+      },
+      {
+        id: "barang-keluar",
+        featureId: "barang-keluar.catat",
+        mode: "navigate",
+        href: "/barang-keluar/catat",
+      },
+      {
+        id: "transfer-stok",
+        featureId: "inventaris.transfer",
+        mode: "navigate",
+        href: "/inventaris/transfer/buat",
+      },
     ]);
   });
 

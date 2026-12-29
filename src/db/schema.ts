@@ -19,6 +19,7 @@ export const mutasiTypeEnum = pgEnum("mutasi_type", [
   "PENYESUAIAN",
   "TRANSFER_KELUAR",
   "TRANSFER_MASUK",
+  "REVALUASI",
   "VOID",
 ]);
 
@@ -201,6 +202,12 @@ export const stokGudang = pgTable("stok_gudang", {
   sisaStok: numeric("sisa_stok", { precision: 12, scale: 2 })
     .notNull()
     .default("0.00"),
+  biayaRataRata: numeric("biaya_rata_rata", { precision: 18, scale: 4 })
+    .notNull()
+    .default("0.0000"),
+  nilaiPersediaan: numeric("nilai_persediaan", { precision: 18, scale: 2 })
+    .notNull()
+    .default("0.00"),
   stokMinimum: numeric("stok_minimum", { precision: 12, scale: 2 }),
   lokasiId: integer("lokasi_id").references(() => lokasiGudang.id, {
     onDelete: "set null",
@@ -289,6 +296,10 @@ export const mutasiStok = pgTable("mutasi_stok", {
   type: mutasiTypeEnum("type").notNull(),
   quantityDelta: numeric("quantity_delta", { precision: 12, scale: 2 }).notNull(),
   resultingBalance: numeric("resulting_balance", { precision: 12, scale: 2 }).notNull(),
+  unitCost: numeric("unit_cost", { precision: 18, scale: 4 }),
+  totalCostDelta: numeric("total_cost_delta", { precision: 18, scale: 2 }),
+  resultingUnitCost: numeric("resulting_unit_cost", { precision: 18, scale: 4 }),
+  resultingTotalValue: numeric("resulting_total_value", { precision: 18, scale: 2 }),
   note: text("note"),
   documentNumber: text("document_number"),
   documentType: text("document_type"),
@@ -338,6 +349,7 @@ export const penyesuaianStokItems = pgTable("penyesuaian_stok_items", {
     .notNull()
     .references(() => barang.id, { onDelete: "restrict" }),
   quantityDelta: numeric("quantity_delta", { precision: 12, scale: 2 }).notNull(),
+  unitCost: numeric("unit_cost", { precision: 18, scale: 4 }),
   note: text("note"),
   mutasiId: integer("mutasi_id").references(() => mutasiStok.id, {
     onDelete: "restrict",
@@ -390,6 +402,7 @@ export const transferStokItems = pgTable("transfer_stok_items", {
     .notNull()
     .references(() => barang.id, { onDelete: "restrict" }),
   quantity: numeric("quantity", { precision: 12, scale: 2 }).notNull(),
+  unitCost: numeric("unit_cost", { precision: 18, scale: 4 }),
   notes: text("notes"),
   mutasiKeluarId: integer("mutasi_keluar_id").references(() => mutasiStok.id, {
     onDelete: "restrict",
@@ -457,11 +470,131 @@ export const stokOpnameItems = pgTable("stok_opname_items", {
   snapshotLastMutasiId: integer("snapshot_last_mutasi_id"),
   countedStok: numeric("counted_stok", { precision: 12, scale: 2 }),
   variance: numeric("variance", { precision: 12, scale: 2 }),
+  unitCost: numeric("unit_cost", { precision: 18, scale: 4 }),
   notes: text("notes"),
   mutasiStokId: integer("mutasi_stok_id").references(() => mutasiStok.id, {
     onDelete: "set null",
   }),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const barangMasuk = pgTable("barang_masuk", {
+  id: serial("id").primaryKey(),
+  documentNumber: text("document_number").notNull().unique(),
+  gudangId: integer("gudang_id")
+    .notNull()
+    .references(() => gudang.id, { onDelete: "restrict" }),
+  sourceType: text("source_type").notNull().default("LANGSUNG"),
+  pesananPembelianId: integer("pesanan_pembelian_id"),
+  pemasokId: integer("pemasok_id").references(() => pemasok.id, {
+    onDelete: "restrict",
+  }),
+  receivedAt: timestamp("received_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+  externalRef: text("external_ref"),
+  notes: text("notes"),
+  status: text("status").notNull().default("DRAFT"),
+  createdBy: integer("created_by")
+    .notNull()
+    .references(() => users.id, { onDelete: "restrict" }),
+  postedBy: integer("posted_by").references(() => users.id, {
+    onDelete: "restrict",
+  }),
+  postedAt: timestamp("posted_at", { withTimezone: true }),
+  cancelledBy: integer("cancelled_by").references(() => users.id, {
+    onDelete: "restrict",
+  }),
+  cancelledAt: timestamp("cancelled_at", { withTimezone: true }),
+  cancelNote: text("cancel_note"),
+  voidedBy: integer("voided_by").references(() => users.id, {
+    onDelete: "restrict",
+  }),
+  voidedAt: timestamp("voided_at", { withTimezone: true }),
+  voidNote: text("void_note"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const barangMasukItems = pgTable("barang_masuk_items", {
+  id: serial("id").primaryKey(),
+  barangMasukId: integer("barang_masuk_id")
+    .notNull()
+    .references(() => barangMasuk.id, { onDelete: "cascade" }),
+  barangId: integer("barang_id")
+    .notNull()
+    .references(() => barang.id, { onDelete: "restrict" }),
+  lokasiId: integer("lokasi_id").references(() => lokasiGudang.id, {
+    onDelete: "set null",
+  }),
+  pesananPembelianItemId: integer("pesanan_pembelian_item_id"),
+  quantity: numeric("quantity", { precision: 12, scale: 2 }).notNull(),
+  hargaBeliSatuan: numeric("harga_beli_satuan", {
+    precision: 18,
+    scale: 4,
+  }).notNull(),
+  subtotal: numeric("subtotal", { precision: 18, scale: 2 }).notNull(),
+  notes: text("notes"),
+  mutasiId: integer("mutasi_id").references(() => mutasiStok.id, {
+    onDelete: "restrict",
+  }),
+});
+
+export const barangKeluar = pgTable("barang_keluar", {
+  id: serial("id").primaryKey(),
+  documentNumber: text("document_number").notNull().unique(),
+  gudangId: integer("gudang_id")
+    .notNull()
+    .references(() => gudang.id, { onDelete: "restrict" }),
+  reason: text("reason").notNull(),
+  pelangganId: integer("pelanggan_id").references(() => pelanggan.id, {
+    onDelete: "restrict",
+  }),
+  issuedAt: timestamp("issued_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+  externalRef: text("external_ref"),
+  notes: text("notes"),
+  status: text("status").notNull().default("DRAFT"),
+  createdBy: integer("created_by")
+    .notNull()
+    .references(() => users.id, { onDelete: "restrict" }),
+  postedBy: integer("posted_by").references(() => users.id, {
+    onDelete: "restrict",
+  }),
+  postedAt: timestamp("posted_at", { withTimezone: true }),
+  cancelledBy: integer("cancelled_by").references(() => users.id, {
+    onDelete: "restrict",
+  }),
+  cancelledAt: timestamp("cancelled_at", { withTimezone: true }),
+  cancelNote: text("cancel_note"),
+  voidedBy: integer("voided_by").references(() => users.id, {
+    onDelete: "restrict",
+  }),
+  voidedAt: timestamp("voided_at", { withTimezone: true }),
+  voidNote: text("void_note"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const barangKeluarItems = pgTable("barang_keluar_items", {
+  id: serial("id").primaryKey(),
+  barangKeluarId: integer("barang_keluar_id")
+    .notNull()
+    .references(() => barangKeluar.id, { onDelete: "cascade" }),
+  barangId: integer("barang_id")
+    .notNull()
+    .references(() => barang.id, { onDelete: "restrict" }),
+  lokasiId: integer("lokasi_id").references(() => lokasiGudang.id, {
+    onDelete: "set null",
+  }),
+  quantity: numeric("quantity", { precision: 12, scale: 2 }).notNull(),
+  hargaJualSatuan: numeric("harga_jual_satuan", { precision: 14, scale: 2 }),
+  subtotalJual: numeric("subtotal_jual", { precision: 18, scale: 2 }),
+  notes: text("notes"),
+  mutasiId: integer("mutasi_id").references(() => mutasiStok.id, {
+    onDelete: "restrict",
+  }),
 });
 
 export type Role = typeof roles.$inferSelect;
@@ -490,4 +623,8 @@ export type TransferStok = typeof transferStok.$inferSelect;
 export type TransferStokItem = typeof transferStokItems.$inferSelect;
 export type StokOpname = typeof stokOpname.$inferSelect;
 export type StokOpnameItem = typeof stokOpnameItems.$inferSelect;
+export type BarangMasuk = typeof barangMasuk.$inferSelect;
+export type BarangMasukItem = typeof barangMasukItems.$inferSelect;
+export type BarangKeluar = typeof barangKeluar.$inferSelect;
+export type BarangKeluarItem = typeof barangKeluarItems.$inferSelect;
 export type AuditLog = typeof auditLog.$inferSelect;

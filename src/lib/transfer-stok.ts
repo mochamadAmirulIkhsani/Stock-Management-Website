@@ -22,6 +22,7 @@ import {
   type LedgerTx,
 } from "@/lib/mutasi-stok";
 import { escapeIlike } from "@/lib/sql-utils";
+import { parseUnitCostToMicro } from "@/lib/valuasi-stok-constants";
 import {
   TRANSFER_MODES,
   TRANSFER_STATUSES,
@@ -306,7 +307,10 @@ async function dispatchInTx(
     const keluarMutasi = posted.mutasi[i]!;
     await tx
       .update(transferStokItems)
-      .set({ mutasiKeluarId: keluarMutasi.id })
+      .set({
+        mutasiKeluarId: keluarMutasi.id,
+        unitCost: keluarMutasi.unitCost,
+      })
       .where(eq(transferStokItems.id, lineItem.id));
   }
 
@@ -353,12 +357,14 @@ async function terimaLangsungInTx(
     const qtyCents = parseDecimalToCents(String(item.quantity));
     const note =
       item.notes ?? transfer.notes ?? `Transfer Stok ${transfer.documentNumber}`;
+    const transferCostKey = `trf-${transfer.id}-item-${item.id}`;
     return [
       {
         gudangId: transfer.sourceGudangId,
         barangId: item.barangId,
         type: "TRANSFER_KELUAR" as const,
         quantityDeltaCents: -qtyCents,
+        transferCostKey,
         note,
         documentNumber: transfer.documentNumber,
         documentType: "TRF",
@@ -369,6 +375,7 @@ async function terimaLangsungInTx(
         barangId: item.barangId,
         type: "TRANSFER_MASUK" as const,
         quantityDeltaCents: qtyCents,
+        transferCostKey,
         note,
         documentNumber: transfer.documentNumber,
         documentType: "TRF",
@@ -389,6 +396,7 @@ async function terimaLangsungInTx(
     await tx
       .update(transferStokItems)
       .set({
+        unitCost: keluarMutasi.unitCost,
         mutasiKeluarId: keluarMutasi.id,
         mutasiMasukId: masukMutasi.id,
       })
@@ -1017,6 +1025,7 @@ export async function receiveTransferStok(
         id: transferStokItems.id,
         barangId: transferStokItems.barangId,
         quantity: transferStokItems.quantity,
+        unitCost: transferStokItems.unitCost,
         notes: transferStokItems.notes,
       })
       .from(transferStokItems)
@@ -1035,6 +1044,10 @@ export async function receiveTransferStok(
       barangId: item.barangId,
       type: "TRANSFER_MASUK" as const,
       quantityDeltaCents: parseDecimalToCents(String(item.quantity)),
+      unitCostMicro:
+        item.unitCost !== null
+          ? parseUnitCostToMicro(String(item.unitCost))
+          : null,
       note:
         item.notes ?? existing.notes ?? `Penerimaan Transfer Stok ${existing.document_number}`,
       documentNumber: existing.document_number,

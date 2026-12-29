@@ -1,5 +1,10 @@
 import { NextResponse } from "next/server";
-import { authErrorResponse, requirePermission } from "@/lib/auth";
+import {
+  authErrorResponse,
+  ForbiddenError,
+  hasPermission,
+  requirePermission,
+} from "@/lib/auth";
 import { parsePositiveIntId } from "@/lib/master-data";
 import {
   createPenyesuaianDraft,
@@ -64,6 +69,15 @@ export async function POST(req: Request) {
             "Data penyesuaian stok tidak valid.",
         },
         { status: 400 }
+      );
+    }
+
+    if (
+      parsed.data.items.some((item) => item.unitCost !== null) &&
+      !hasPermission(actor, "valuasi_stok:manage")
+    ) {
+      throw new ForbiddenError(
+        "Hak akses valuasi_stok:manage diperlukan untuk mengatur biaya satuan pada penyesuaian stok."
       );
     }
 

@@ -92,6 +92,27 @@
       "when": 1799000000000,
       "tag": "0012_m2_stok_opname",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1799100000000,
+      "tag": "0013_m3_valuasi_mwa_foundation",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1799200000000,
+      "tag": "0014_m3_barang_masuk",
+      "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1799300000000,
+      "tag": "0015_m3_barang_keluar",
+      "breakpoints": true
     }
   ]
 }

@@ -25,6 +25,11 @@ import {
 } from "@/lib/mutasi-stok";
 import { escapeIlike } from "@/lib/sql-utils";
 import {
+  formatMicroToUnitCost,
+  MAX_UNIT_COST_MICRO,
+  parseUnitCostToMicro,
+} from "@/lib/valuasi-stok-constants";
+import {
   STOK_OPNAME_STATUSES,
   type StokOpnameConflictItem,
   type StokOpnameDetailView,
@@ -111,6 +116,39 @@ const countedStokValueSchema = z
     }
   );
 
+const patchUnitCostSchema = z
+  .union([z.string(), z.number(), z.null()])
+  .optional()
+  .transform((val) => {
+    if (val === undefined) return undefined;
+    if (val === null) return null;
+    const str = typeof val === "number" ? String(val) : val.trim();
+    return str === "" ? null : str;
+  })
+  .refine(
+    (val) =>
+      val === undefined || val === null || /^\d+(\.\d{1,4})?$/.test(val),
+    {
+      message:
+        "Biaya satuan harus berupa angka non-negatif (maksimal 4 angka desimal).",
+    }
+  )
+  .refine(
+    (val) =>
+      val === undefined ||
+      val === null ||
+      parseUnitCostToMicro(val) <= MAX_UNIT_COST_MICRO,
+    {
+      message: "Biaya satuan melebihi batas maksimum.",
+    }
+  )
+  .transform((val) => {
+    if (val === undefined) return undefined;
+    return val === null
+      ? null
+      : formatMicroToUnitCost(parseUnitCostToMicro(val));
+  });
+
 export const updateStokOpnameDraftSchema = z.object({
   notes: z
     .union([z.string(), z.null()])
@@ -132,6 +170,7 @@ export const updateStokOpnameDraftSchema = z.object({
           .int("ID barang tidak valid.")
           .positive("ID barang tidak valid."),
         countedStok: countedStokValueSchema,
+        unitCost: patchUnitCostSchema,
         notes: z
           .union([z.string(), z.null()])
           .optional()
@@ -300,6 +339,7 @@ export async function getStokOpnameDetail(
       snapshotLastMutasiId: stokOpnameItems.snapshotLastMutasiId,
       countedStok: stokOpnameItems.countedStok,
       variance: stokOpnameItems.variance,
+      unitCost: stokOpnameItems.unitCost,
       notes: stokOpnameItems.notes,
       mutasiStokId: stokOpnameItems.mutasiStokId,
       updatedAt: stokOpnameItems.updatedAt,
@@ -327,6 +367,7 @@ export async function getStokOpnameDetail(
     snapshotLastMutasiId: row.snapshotLastMutasiId ?? null,
     countedStok: row.countedStok !== null ? String(row.countedStok) : null,
     variance: row.variance !== null ? String(row.variance) : null,
+    unitCost: row.unitCost !== null ? String(row.unitCost) : null,
     notes: row.notes ?? null,
     mutasiStokId: row.mutasiStokId ?? null,
     updatedAt: row.updatedAt.toISOString(),
@@ -680,12 +721,16 @@ export async function updateStokOpnameDraft(
           countedStok: string | null;
           variance: string | null;
           updatedAt: Date;
+          unitCost?: string | null;
           notes?: string | null;
         } = {
           countedStok: countedFormatted,
           variance: varianceFormatted,
           updatedAt: now,
         };
+        if (patch.unitCost !== undefined) {
+          updatePayload.unitCost = patch.unitCost;
+        }
         if (patch.notes !== undefined) {
           updatePayload.notes = patch.notes;
         }
@@ -894,6 +939,7 @@ export async function finalizeStokOpnameSession(
           systemStokSnapshot: stokOpnameItems.systemStokSnapshot,
           snapshotLastMutasiId: stokOpnameItems.snapshotLastMutasiId,
           countedStok: stokOpnameItems.countedStok,
+          unitCost: stokOpnameItems.unitCost,
           notes: stokOpnameItems.notes,
           kodeSku: barang.kodeSku,
           namaBarang: barang.namaBarang,
@@ -1059,6 +1105,7 @@ export async function finalizeStokOpnameSession(
         barangId: number;
         lokasiId: number | null;
         varianceCents: number;
+        unitCost: string | null;
         note: string;
       }> = [];
 
@@ -1085,6 +1132,7 @@ export async function finalizeStokOpnameSession(
             barangId: item.barangId,
             lokasiId: item.lokasiId,
             varianceCents,
+            unitCost: item.unitCost !== null ? String(item.unitCost) : null,
             note:
               item.notes?.trim() ||
               opname.notes?.trim() ||
@@ -1103,6 +1151,10 @@ export async function finalizeStokOpnameSession(
             lokasiId: line.lokasiId,
             type: "OPNAME" as const,
             quantityDeltaCents: line.varianceCents,
+            unitCostMicro:
+              line.varianceCents > 0 && line.unitCost !== null
+                ? parseUnitCostToMicro(line.unitCost)
+                : null,
             note: line.note,
             documentNumber: opname.document_number,
             documentType: "OPN",

@@ -1,5 +1,10 @@
 import { NextResponse } from "next/server";
-import { authErrorResponse, requirePermission } from "@/lib/auth";
+import {
+  authErrorResponse,
+  ForbiddenError,
+  hasPermission,
+  requirePermission,
+} from "@/lib/auth";
 import { parsePositiveIntId } from "@/lib/master-data";
 import {
   getStokOpnameDetail,
@@ -47,7 +52,7 @@ export async function PATCH(
   context: { params: Promise<{ id: string }> }
 ) {
   try {
-    await requirePermission("stok_opname:create", req);
+    const actor = await requirePermission("stok_opname:create", req);
     const { id: rawId } = await context.params;
     const id = parsePositiveIntId(rawId);
     if (!id) {
@@ -63,6 +68,17 @@ export async function PATCH(
       return NextResponse.json(
         { error: parsed.error.issues[0]?.message ?? "Data tidak valid." },
         { status: 400 }
+      );
+    }
+
+    if (
+      parsed.data.items?.some(
+        (item) => item.unitCost !== undefined && item.unitCost !== null
+      ) &&
+      !hasPermission(actor, "valuasi_stok:manage")
+    ) {
+      throw new ForbiddenError(
+        "Hak akses valuasi_stok:manage diperlukan untuk mengatur biaya satuan pada stok opname."
       );
     }
 

@@ -188,13 +188,18 @@ test.describe("Dashboard, Mobile Nav & Barcode SKU E2E", () => {
     await page.getByRole("button", { name: "Buka menu navigasi" }).click();
     const drawer = page.getByRole("dialog", { name: "Menu navigasi mobile" });
     await expect(drawer).toBeVisible();
-    await expect(drawer.getByRole("button", { name: "Barang" })).toBeVisible();
+    await expect(
+      drawer.getByRole("button", { name: "Barang", exact: true })
+    ).toBeVisible();
     await expect(drawer.getByRole("link", { name: "Kategori" })).toHaveCount(0);
     await drawer.getByRole("button", { name: "Tutup menu navigasi" }).click();
     await expect(drawer).toBeHidden();
 
-    // 3. Navigate to + Masuk via mobile bottom nav & test keyboard-wedge barcode SKU entry
+    // 3. Navigate to + Masuk via mobile bottom nav (M3 Catat Barang Masuk), then test legacy Mutasi Stok barcode SKU entry
     await bottomNav.getByRole("link", { name: "+ Masuk" }).click();
+    await expect(page).toHaveURL(`${BASE_URL}/barang-masuk/catat`);
+
+    await page.goto(`${BASE_URL}/inventaris/mutasi?type=MASUK`);
     await expect(page).toHaveURL(`${BASE_URL}/inventaris/mutasi?type=MASUK`);
 
     const skuInput = page.getByLabel("Scan / Input Kode SKU");

@@ -12,6 +12,15 @@ import {
 } from "@/db/schema";
 import { recordAuditLog, type AuditAction } from "@/lib/audit";
 import { parsePositiveIntId } from "@/lib/master-data";
+import {
+  divValueCentsByQtyCentsToUnitCostMicro,
+  formatCentsBigIntToDecimal,
+  formatMicroToUnitCost,
+  MAX_UNIT_COST_MICRO,
+  mulQtyAndUnitCostToValueCents,
+  parseDecimalToCentsBigInt,
+  parseUnitCostToMicro,
+} from "@/lib/valuasi-stok-constants";
 
 export type LedgerTx = Pick<
   AppDatabase,
@@ -25,6 +34,7 @@ export type MutasiType =
   | "PENYESUAIAN"
   | "TRANSFER_KELUAR"
   | "TRANSFER_MASUK"
+  | "REVALUASI"
   | "VOID";
 
 const MAX_NUMERIC_12_2_CENTS = 999999999999; // 9,999,999,999.99 * 100
@@ -84,8 +94,12 @@ export interface StockMutationLineInput {
   gudangId: number;
   barangId: number;
   lokasiId?: number | null;
-  type: Exclude<MutasiType, "VOID">;
+  type: Exclude<MutasiType, "VOID" | "REVALUASI">;
   quantityDeltaCents: number;
+  /** Optional explicit unit cost (4-decimal fixed-point micro-units) for MASUK, TRANSFER_MASUK, or positive PENYESUAIAN/OPNAME. */
+  unitCostMicro?: bigint | null;
+  /** Optional pairing key inside a single postWarehouseMutationsInTx call so TRANSFER_MASUK inherits the exact cost locked by TRANSFER_KELUAR. */
+  transferCostKey?: string;
   note: string | null;
   documentNumber?: string | null;
   documentType?: string | null;
@@ -103,15 +117,147 @@ export interface PostWarehouseMutationsResult {
   updatedStokGudangCents: Map<string, number>;
 }
 
+interface WarehouseValuationState {
+  qtyCents: bigint;
+  unitCostMicro: bigint;
+  totalValueCents: bigint;
+}
+
+interface ValuationSnapshot {
+  unitCostMicro: bigint;
+  totalCostDeltaCents: bigint;
+  resultingUnitCostMicro: bigint;
+  resultingTotalValueCents: bigint;
+}
+
+function applyMwaAddition(
+  state: WarehouseValuationState,
+  deltaQtyCents: bigint,
+  resultingQtyCents: bigint,
+  unitCostMicro: bigint
+): ValuationSnapshot {
+  const totalCostDeltaCents = mulQtyAndUnitCostToValueCents(
+    deltaQtyCents,
+    unitCostMicro
+  );
+  const resultingTotalValueCents = state.totalValueCents + totalCostDeltaCents;
+  const resultingUnitCostMicro =
+    resultingQtyCents > 0n
+      ? divValueCentsByQtyCentsToUnitCostMicro(
+          resultingTotalValueCents,
+          resultingQtyCents
+        )
+      : 0n;
+  return {
+    unitCostMicro,
+    totalCostDeltaCents,
+    resultingUnitCostMicro,
+    resultingTotalValueCents,
+  };
+}
+
+function applyMwaDeduction(
+  state: WarehouseValuationState,
+  deltaQtyCents: bigint,
+  resultingQtyCents: bigint
+): ValuationSnapshot {
+  const unitCostMicro = state.unitCostMicro;
+  if (resultingQtyCents === 0n) {
+    return {
+      unitCostMicro,
+      totalCostDeltaCents: -state.totalValueCents,
+      resultingUnitCostMicro: 0n,
+      resultingTotalValueCents: 0n,
+    };
+  }
+  const deduct = mulQtyAndUnitCostToValueCents(-deltaQtyCents, unitCostMicro);
+  if (state.totalValueCents - deduct <= 0n) {
+    return {
+      unitCostMicro,
+      totalCostDeltaCents: -state.totalValueCents,
+      resultingUnitCostMicro: 0n,
+      resultingTotalValueCents: 0n,
+    };
+  }
+  return {
+    unitCostMicro,
+    totalCostDeltaCents: -deduct,
+    resultingUnitCostMicro: state.unitCostMicro,
+    resultingTotalValueCents: state.totalValueCents - deduct,
+  };
+}
+
+function computeVoidValuationSnapshot(
+  state: WarehouseValuationState,
+  resultingQtyCents: bigint,
+  origUnitCostRaw: string | null,
+  origTotalCostDeltaRaw: string | null
+): ValuationSnapshot {
+  if (origUnitCostRaw === null || origTotalCostDeltaRaw === null) {
+    // Legacy v1/M2 row with NULL valuation snapshot
+    const resultingTotalValueCents =
+      resultingQtyCents === 0n ? 0n : state.totalValueCents;
+    const resultingUnitCostMicro =
+      resultingQtyCents === 0n
+        ? 0n
+        : divValueCentsByQtyCentsToUnitCostMicro(
+            resultingTotalValueCents,
+            resultingQtyCents
+          );
+    return {
+      unitCostMicro: 0n,
+      totalCostDeltaCents: 0n,
+      resultingUnitCostMicro,
+      resultingTotalValueCents,
+    };
+  }
+
+  const unitCostMicro = parseUnitCostToMicro(String(origUnitCostRaw));
+  const totalCostDeltaCents = -parseDecimalToCentsBigInt(
+    String(origTotalCostDeltaRaw)
+  );
+
+  if (resultingQtyCents === 0n) {
+    return {
+      unitCostMicro,
+      totalCostDeltaCents,
+      resultingUnitCostMicro: 0n,
+      resultingTotalValueCents: 0n,
+    };
+  }
+
+  const rawNewValue = state.totalValueCents + totalCostDeltaCents;
+  if (rawNewValue <= 0n) {
+    // Non-negative valuation clamp when sisa_stok > 0
+    return {
+      unitCostMicro,
+      totalCostDeltaCents,
+      resultingUnitCostMicro: 0n,
+      resultingTotalValueCents: 0n,
+    };
+  }
+
+  return {
+    unitCostMicro,
+    totalCostDeltaCents,
+    resultingUnitCostMicro: divValueCentsByQtyCentsToUnitCostMicro(
+      rawNewValue,
+      resultingQtyCents
+    ),
+    resultingTotalValueCents: rawNewValue,
+  };
+}
+
 function pairKey(gudangId: number, barangId: number): string {
   return `${gudangId}:${barangId}`;
 }
 
 /**
- * Reusable multi-warehouse stock ledger engine.
+ * Reusable multi-warehouse stock ledger & MWA valuation engine.
  * Acquires deterministic FOR UPDATE locks in ascending `barang_id`, `gudang_id`,
  * and `(gudang_id, barang_id)` order, rejects any negative per-warehouse balance,
- * appends immutable `mutasi_stok` entries, updates `stok_gudang.sisa_stok`,
+ * appends immutable `mutasi_stok` entries with 4 valuation snapshot columns,
+ * updates `stok_gudang.sisa_stok`, `biaya_rata_rata`, and `nilai_persediaan`,
  * and atomically synchronizes global `barang.sisa_stok = SUM(stok_gudang.sisa_stok)`.
  */
 export async function postWarehouseMutationsInTx(
@@ -153,8 +299,9 @@ export async function postWarehouseMutationsInTx(
     kode_sku: string;
     nama_barang: string;
     is_archived: boolean;
+    harga_beli_default: string | null;
   }>(sql`
-    SELECT id, kode_sku, nama_barang, is_archived
+    SELECT id, kode_sku, nama_barang, is_archived, harga_beli_default
     FROM barang
     WHERE id IN (${sql.join(
       uniqueBarangIds.map((id) => sql`${id}`),
@@ -217,6 +364,8 @@ export async function postWarehouseMutationsInTx(
         gudangId: pair.gudangId,
         barangId: pair.barangId,
         sisaStok: "0.00",
+        biayaRataRata: "0.0000",
+        nilaiPersediaan: "0.00",
         updatedAt: new Date(),
       })
       .onConflictDoNothing();
@@ -234,27 +383,41 @@ export async function postWarehouseMutationsInTx(
     gudang_id: number;
     barang_id: number;
     sisa_stok: string;
+    biaya_rata_rata: string;
+    nilai_persediaan: string;
   }>(sql`
-    SELECT id, gudang_id, barang_id, sisa_stok
+    SELECT id, gudang_id, barang_id, sisa_stok, biaya_rata_rata, nilai_persediaan
     FROM stok_gudang
     WHERE ${pairCondition}
     ORDER BY gudang_id ASC, barang_id ASC
     FOR UPDATE
   `);
 
+  const runningState = new Map<string, WarehouseValuationState>();
   const runningCents = new Map<string, number>();
   for (const row of stokLockRes.rows) {
-    runningCents.set(
-      pairKey(row.gudang_id, row.barang_id),
-      parseDecimalToCents(String(row.sisa_stok))
-    );
+    const key = pairKey(row.gudang_id, row.barang_id);
+    const qtyCentsNum = parseDecimalToCents(String(row.sisa_stok));
+    runningCents.set(key, qtyCentsNum);
+    runningState.set(key, {
+      qtyCents: BigInt(qtyCentsNum),
+      unitCostMicro: parseUnitCostToMicro(String(row.biaya_rata_rata ?? "0.0000")),
+      totalValueCents: parseDecimalToCentsBigInt(String(row.nilai_persediaan ?? "0.00")),
+    });
   }
 
-  // 4. Validate and insert mutasi_stok rows
+  // 4. Validate, compute MWA snapshots, and insert mutasi_stok rows
   const createdMutasi: MutasiStok[] = [];
+  const transferCostByKey = new Map<string, bigint>();
+
   for (const line of input.lines) {
     const key = pairKey(line.gudangId, line.barangId);
-    const currentCents = runningCents.get(key) ?? 0;
+    const state = runningState.get(key) ?? {
+      qtyCents: 0n,
+      unitCostMicro: 0n,
+      totalValueCents: 0n,
+    };
+    const currentCents = Number(state.qtyCents);
     const resultingCents = currentCents + line.quantityDeltaCents;
 
     if (resultingCents < 0) {
@@ -273,7 +436,75 @@ export async function postWarehouseMutationsInTx(
       );
     }
 
+    const deltaQty = BigInt(line.quantityDeltaCents);
+    const resultingQty = BigInt(resultingCents);
+    const bRow = barangById.get(line.barangId);
+    const defaultBuyMicro =
+      bRow && bRow.harga_beli_default !== null
+        ? parseUnitCostToMicro(String(bRow.harga_beli_default))
+        : 0n;
+
+    let snapshot: ValuationSnapshot;
+
+    if (line.type === "MASUK") {
+      const unitCostMicro =
+        line.unitCostMicro !== undefined && line.unitCostMicro !== null
+          ? line.unitCostMicro
+          : defaultBuyMicro;
+      snapshot = applyMwaAddition(state, deltaQty, resultingQty, unitCostMicro);
+    } else if (line.type === "KELUAR" || line.type === "TRANSFER_KELUAR") {
+      snapshot = applyMwaDeduction(state, deltaQty, resultingQty);
+      if (line.type === "TRANSFER_KELUAR" && line.transferCostKey) {
+        transferCostByKey.set(line.transferCostKey, snapshot.unitCostMicro);
+      }
+    } else if (line.type === "TRANSFER_MASUK") {
+      const unitCostMicro =
+        line.unitCostMicro !== undefined && line.unitCostMicro !== null
+          ? line.unitCostMicro
+          : line.transferCostKey
+            ? (transferCostByKey.get(line.transferCostKey) ?? 0n)
+            : 0n;
+      snapshot = applyMwaAddition(state, deltaQty, resultingQty, unitCostMicro);
+    } else {
+      // PENYESUAIAN or OPNAME
+      if (deltaQty < 0n) {
+        snapshot = applyMwaDeduction(state, deltaQty, resultingQty);
+      } else if (deltaQty > 0n) {
+        const unitCostMicro =
+          line.unitCostMicro !== undefined && line.unitCostMicro !== null
+            ? line.unitCostMicro
+            : state.unitCostMicro > 0n
+              ? state.unitCostMicro
+              : defaultBuyMicro;
+        snapshot = applyMwaAddition(
+          state,
+          deltaQty,
+          resultingQty,
+          unitCostMicro
+        );
+      } else {
+        snapshot = {
+          unitCostMicro: state.unitCostMicro,
+          totalCostDeltaCents: 0n,
+          resultingUnitCostMicro: state.unitCostMicro,
+          resultingTotalValueCents: state.totalValueCents,
+        };
+      }
+    }
+
+    const {
+      unitCostMicro,
+      totalCostDeltaCents,
+      resultingUnitCostMicro,
+      resultingTotalValueCents,
+    } = snapshot;
+
     runningCents.set(key, resultingCents);
+    runningState.set(key, {
+      qtyCents: resultingQty,
+      unitCostMicro: resultingUnitCostMicro,
+      totalValueCents: resultingTotalValueCents,
+    });
 
     const [inserted] = await tx
       .insert(mutasiStok)
@@ -284,6 +515,10 @@ export async function postWarehouseMutationsInTx(
         type: line.type,
         quantityDelta: formatCentsToDecimal(line.quantityDeltaCents),
         resultingBalance: formatCentsToDecimal(resultingCents),
+        unitCost: formatMicroToUnitCost(unitCostMicro),
+        totalCostDelta: formatCentsBigIntToDecimal(totalCostDeltaCents),
+        resultingUnitCost: formatMicroToUnitCost(resultingUnitCostMicro),
+        resultingTotalValue: formatCentsBigIntToDecimal(resultingTotalValueCents),
         note: line.note,
         documentNumber: line.documentNumber ?? null,
         documentType: line.documentType ?? null,
@@ -295,15 +530,21 @@ export async function postWarehouseMutationsInTx(
     createdMutasi.push(inserted!);
   }
 
-  // 5. Update stok_gudang rows
+  // 5. Update stok_gudang rows (sisa_stok + biaya_rata_rata + nilai_persediaan)
   const now = new Date();
   for (const pair of uniquePairs) {
     const key = pairKey(pair.gudangId, pair.barangId);
-    const finalCents = runningCents.get(key) ?? 0;
+    const finalState = runningState.get(key) ?? {
+      qtyCents: 0n,
+      unitCostMicro: 0n,
+      totalValueCents: 0n,
+    };
     await tx
       .update(stokGudang)
       .set({
-        sisaStok: formatCentsToDecimal(finalCents),
+        sisaStok: formatCentsBigIntToDecimal(finalState.qtyCents),
+        biayaRataRata: formatMicroToUnitCost(finalState.unitCostMicro),
+        nilaiPersediaan: formatCentsBigIntToDecimal(finalState.totalValueCents),
         updatedAt: now,
       })
       .where(
@@ -375,11 +616,13 @@ export async function voidDocumentMutationsInTx(
     barang_id: number;
     type: string;
     quantity_delta: string;
+    unit_cost: string | null;
+    total_cost_delta: string | null;
     document_number: string | null;
     document_type: string | null;
     document_id: number | null;
   }>(sql`
-    SELECT id, gudang_id, lokasi_id, barang_id, type, quantity_delta, document_number, document_type, document_id
+    SELECT id, gudang_id, lokasi_id, barang_id, type, quantity_delta, unit_cost, total_cost_delta, document_number, document_type, document_id
     FROM mutasi_stok
     WHERE document_type = ${input.documentType}
       AND document_id = ${input.documentId}
@@ -515,20 +758,25 @@ export async function voidDocumentMutationsInTx(
     gudang_id: number;
     barang_id: number;
     sisa_stok: string;
+    biaya_rata_rata: string;
+    nilai_persediaan: string;
   }>(sql`
-    SELECT gudang_id, barang_id, sisa_stok
+    SELECT gudang_id, barang_id, sisa_stok, biaya_rata_rata, nilai_persediaan
     FROM stok_gudang
     WHERE ${pairCondition}
     ORDER BY gudang_id ASC, barang_id ASC
     FOR UPDATE
   `);
 
-  const runningCents = new Map<string, number>();
+  const runningState = new Map<string, WarehouseValuationState>();
   for (const row of stokLockRes.rows) {
-    runningCents.set(
-      pairKey(row.gudang_id, row.barang_id),
-      parseDecimalToCents(String(row.sisa_stok))
-    );
+    runningState.set(pairKey(row.gudang_id, row.barang_id), {
+      qtyCents: BigInt(parseDecimalToCents(String(row.sisa_stok))),
+      unitCostMicro: parseUnitCostToMicro(String(row.biaya_rata_rata ?? "0.0000")),
+      totalValueCents: parseDecimalToCentsBigInt(
+        String(row.nilai_persediaan ?? "0.00")
+      ),
+    });
   }
 
   // Apply positive reversals first so multi-line reversals on the same (gudang, barang)
@@ -544,7 +792,12 @@ export async function voidDocumentMutationsInTx(
   const voidMutasi: MutasiStok[] = [];
   for (const row of orderedReversals) {
     const key = pairKey(row.gudang_id, row.barang_id);
-    const currentCents = runningCents.get(key) ?? 0;
+    const state = runningState.get(key) ?? {
+      qtyCents: 0n,
+      unitCostMicro: 0n,
+      totalValueCents: 0n,
+    };
+    const currentCents = Number(state.qtyCents);
     const reversalCents = -parseDecimalToCents(String(row.quantity_delta));
     const resultingCents = currentCents + reversalCents;
 
@@ -560,7 +813,19 @@ export async function voidDocumentMutationsInTx(
       throw new MutasiStokError("Hasil sisa stok melebihi batas maksimum.", 400);
     }
 
-    runningCents.set(key, resultingCents);
+    const resultingQty = BigInt(resultingCents);
+    const snapshot = computeVoidValuationSnapshot(
+      state,
+      resultingQty,
+      row.unit_cost,
+      row.total_cost_delta
+    );
+
+    runningState.set(key, {
+      qtyCents: resultingQty,
+      unitCostMicro: snapshot.resultingUnitCostMicro,
+      totalValueCents: snapshot.resultingTotalValueCents,
+    });
 
     const [createdVoid] = await tx
       .insert(mutasiStok)
@@ -571,6 +836,12 @@ export async function voidDocumentMutationsInTx(
         type: "VOID",
         quantityDelta: formatCentsToDecimal(reversalCents),
         resultingBalance: formatCentsToDecimal(resultingCents),
+        unitCost: formatMicroToUnitCost(snapshot.unitCostMicro),
+        totalCostDelta: formatCentsBigIntToDecimal(snapshot.totalCostDeltaCents),
+        resultingUnitCost: formatMicroToUnitCost(snapshot.resultingUnitCostMicro),
+        resultingTotalValue: formatCentsBigIntToDecimal(
+          snapshot.resultingTotalValueCents
+        ),
         note: input.note,
         documentNumber: row.document_number,
         documentType: row.document_type,
@@ -586,11 +857,17 @@ export async function voidDocumentMutationsInTx(
   const now = new Date();
   for (const pair of uniquePairs) {
     const key = pairKey(pair.gudangId, pair.barangId);
-    const finalCents = runningCents.get(key) ?? 0;
+    const finalState = runningState.get(key) ?? {
+      qtyCents: 0n,
+      unitCostMicro: 0n,
+      totalValueCents: 0n,
+    };
     await tx
       .update(stokGudang)
       .set({
-        sisaStok: formatCentsToDecimal(finalCents),
+        sisaStok: formatCentsBigIntToDecimal(finalState.qtyCents),
+        biayaRataRata: formatMicroToUnitCost(finalState.unitCostMicro),
+        nilaiPersediaan: formatCentsBigIntToDecimal(finalState.totalValueCents),
         updatedAt: now,
       })
       .where(
@@ -641,6 +918,25 @@ export async function voidDocumentMutationsInTx(
   };
 }
 
+export const optionalUnitCostSchema = z
+  .union([z.string(), z.number(), z.null()])
+  .optional()
+  .transform((val) => {
+    if (val === undefined || val === null) return null;
+    const str = typeof val === "number" ? String(val) : val.trim();
+    return str === "" ? null : str;
+  })
+  .refine((val) => val === null || /^\d+(\.\d{1,4})?$/.test(val), {
+    message:
+      "Biaya satuan harus berupa angka non-negatif (maksimal 4 angka desimal).",
+  })
+  .refine((val) => val === null || parseUnitCostToMicro(val) <= MAX_UNIT_COST_MICRO, {
+    message: "Biaya satuan melebihi batas maksimum.",
+  })
+  .transform((val) =>
+    val === null ? null : formatMicroToUnitCost(parseUnitCostToMicro(val))
+  );
+
 export const mutasiCreateSchema = z.object({
   barangId: z
     .number({ required_error: "Barang wajib dipilih." })
@@ -666,6 +962,7 @@ export const mutasiCreateSchema = z.object({
     .refine((val) => parseDecimalToCents(val) <= MAX_NUMERIC_12_2_CENTS, {
       message: "Jumlah melebihi batas maksimum.",
     }),
+  unitCost: optionalUnitCostSchema,
   note: z
     .union([z.string(), z.null()])
     .optional()
@@ -684,6 +981,7 @@ export interface RecordStockMutationInput {
   gudangId?: number;
   type: "MASUK" | "KELUAR";
   quantity: string;
+  unitCost?: string | null;
   note: string | null;
   userId: number;
 }
@@ -699,6 +997,10 @@ export async function recordStockMutation(
 ): Promise<RecordStockMutationResult> {
   const qtyCents = parseDecimalToCents(input.quantity);
   const deltaCents = input.type === "MASUK" ? qtyCents : -qtyCents;
+  const unitCostMicro =
+    input.type === "MASUK" && input.unitCost !== undefined && input.unitCost !== null
+      ? parseUnitCostToMicro(input.unitCost)
+      : null;
 
   return db.transaction(async (tx) => {
     const targetGudangId =
@@ -712,6 +1014,7 @@ export async function recordStockMutation(
           barangId: input.barangId,
           type: input.type,
           quantityDeltaCents: deltaCents,
+          unitCostMicro,
           note: input.note,
         },
       ],
@@ -836,48 +1139,22 @@ export async function recordStockOpname(
 
     const quantityDeltaStr = formatCentsToDecimal(deltaCents);
     const resultingBalanceStr = formatCentsToDecimal(actualCents);
-    const now = new Date();
 
-    const [createdMutasi] = await tx
-      .insert(mutasiStok)
-      .values({
-        gudangId: targetGudangId,
-        barangId: input.barangId,
-        type: "OPNAME",
-        quantityDelta: quantityDeltaStr,
-        resultingBalance: resultingBalanceStr,
-        note: input.note,
-        dibuatOleh: input.userId,
-      })
-      .returning();
+    const posted = await postWarehouseMutationsInTx(tx, {
+      userId: input.userId,
+      lines: [
+        {
+          gudangId: targetGudangId,
+          barangId: input.barangId,
+          type: "OPNAME",
+          quantityDeltaCents: deltaCents,
+          note: input.note,
+        },
+      ],
+    });
 
-    await tx
-      .update(stokGudang)
-      .set({
-        sisaStok: resultingBalanceStr,
-        updatedAt: now,
-      })
-      .where(
-        and(
-          eq(stokGudang.gudangId, targetGudangId),
-          eq(stokGudang.barangId, input.barangId)
-        )
-      );
-
-    const sumRes = await tx.execute<{ total: string }>(sql`
-      SELECT COALESCE(SUM(sisa_stok), 0)::numeric(12, 2)::text AS total
-      FROM stok_gudang
-      WHERE barang_id = ${input.barangId}
-    `);
-
-    const [updatedBarang] = await tx
-      .update(barang)
-      .set({
-        sisaStok: sumRes.rows[0]?.total ?? "0.00",
-        updatedAt: now,
-      })
-      .where(eq(barang.id, input.barangId))
-      .returning();
+    const createdMutasi = posted.mutasi[0]!;
+    const updatedBarang = posted.updatedBarangById.get(input.barangId)!;
 
     await recordAuditLog(
       {
@@ -890,8 +1167,8 @@ export async function recordStockOpname(
     );
 
     return {
-      mutasi: createdMutasi!,
-      barang: updatedBarang!,
+      mutasi: createdMutasi,
+      barang: updatedBarang,
     };
   });
 }
@@ -924,11 +1201,13 @@ export async function voidStockMutation(
         barang_id: number;
         type: string;
         quantity_delta: string;
+        unit_cost: string | null;
+        total_cost_delta: string | null;
         document_number: string | null;
         document_type: string | null;
         document_id: number | null;
       }>(
-        sql`SELECT id, gudang_id, lokasi_id, barang_id, type, quantity_delta, document_number, document_type, document_id FROM mutasi_stok WHERE id = ${input.mutasiId} FOR UPDATE`
+        sql`SELECT id, gudang_id, lokasi_id, barang_id, type, quantity_delta, unit_cost, total_cost_delta, document_number, document_type, document_id FROM mutasi_stok WHERE id = ${input.mutasiId} FOR UPDATE`
       );
 
       const targetRow = targetResult.rows[0];
@@ -1008,8 +1287,12 @@ export async function voidStockMutation(
         })
         .onConflictDoNothing();
 
-      const stokLockRes = await tx.execute<{ sisa_stok: string }>(sql`
-        SELECT sisa_stok FROM stok_gudang
+      const stokLockRes = await tx.execute<{
+        sisa_stok: string;
+        biaya_rata_rata: string;
+        nilai_persediaan: string;
+      }>(sql`
+        SELECT sisa_stok, biaya_rata_rata, nilai_persediaan FROM stok_gudang
         WHERE gudang_id = ${targetRow.gudang_id} AND barang_id = ${targetRow.barang_id}
         FOR UPDATE
       `);
@@ -1017,6 +1300,15 @@ export async function voidStockMutation(
       const currentCents = parseDecimalToCents(
         String(stokLockRes.rows[0]?.sisa_stok ?? "0.00")
       );
+      const currentState: WarehouseValuationState = {
+        qtyCents: BigInt(currentCents),
+        unitCostMicro: parseUnitCostToMicro(
+          String(stokLockRes.rows[0]?.biaya_rata_rata ?? "0.0000")
+        ),
+        totalValueCents: parseDecimalToCentsBigInt(
+          String(stokLockRes.rows[0]?.nilai_persediaan ?? "0.00")
+        ),
+      };
       const reversalDeltaCents = -parseDecimalToCents(
         String(targetRow.quantity_delta)
       );
@@ -1036,6 +1328,13 @@ export async function voidStockMutation(
         );
       }
 
+      const snapshot = computeVoidValuationSnapshot(
+        currentState,
+        BigInt(resultingCents),
+        targetRow.unit_cost,
+        targetRow.total_cost_delta
+      );
+
       const quantityDeltaStr = formatCentsToDecimal(reversalDeltaCents);
       const resultingBalanceStr = formatCentsToDecimal(resultingCents);
       const now = new Date();
@@ -1049,6 +1348,14 @@ export async function voidStockMutation(
           type: "VOID",
           quantityDelta: quantityDeltaStr,
           resultingBalance: resultingBalanceStr,
+          unitCost: formatMicroToUnitCost(snapshot.unitCostMicro),
+          totalCostDelta: formatCentsBigIntToDecimal(snapshot.totalCostDeltaCents),
+          resultingUnitCost: formatMicroToUnitCost(
+            snapshot.resultingUnitCostMicro
+          ),
+          resultingTotalValue: formatCentsBigIntToDecimal(
+            snapshot.resultingTotalValueCents
+          ),
           note: input.note,
           referenceMutasiId: input.mutasiId,
           dibuatOleh: input.userId,
@@ -1059,6 +1366,10 @@ export async function voidStockMutation(
         .update(stokGudang)
         .set({
           sisaStok: resultingBalanceStr,
+          biayaRataRata: formatMicroToUnitCost(snapshot.resultingUnitCostMicro),
+          nilaiPersediaan: formatCentsBigIntToDecimal(
+            snapshot.resultingTotalValueCents
+          ),
           updatedAt: now,
         })
         .where(
@@ -1111,6 +1422,215 @@ export async function voidStockMutation(
   }
 }
 
+export const revaluasiBiayaSchema = z.object({
+  gudangId: z
+    .number({ required_error: "Gudang wajib dipilih." })
+    .int("ID gudang tidak valid.")
+    .positive("ID gudang tidak valid."),
+  barangId: z
+    .number({ required_error: "Barang wajib dipilih." })
+    .int("ID barang tidak valid.")
+    .positive("ID barang tidak valid."),
+  newUnitCost: z
+    .union([z.string(), z.number()])
+    .transform((val) => (typeof val === "number" ? String(val) : val.trim()))
+    .refine((val) => val !== "" && /^\d+(\.\d{1,4})?$/.test(val), {
+      message:
+        "Biaya rata-rata satuan baru harus berupa angka non-negatif (maksimal 4 angka desimal).",
+    })
+    .refine((val) => parseUnitCostToMicro(val) <= MAX_UNIT_COST_MICRO, {
+      message: "Biaya rata-rata satuan melebihi batas maksimum.",
+    })
+    .transform((val) => formatMicroToUnitCost(parseUnitCostToMicro(val))),
+  note: z
+    .string({ required_error: "Catatan alasan revaluasi biaya wajib diisi." })
+    .trim()
+    .min(1, "Catatan alasan revaluasi biaya wajib diisi.")
+    .max(500, "Catatan maksimal 500 karakter."),
+});
+
+export interface RevalueWarehouseStockInput {
+  gudangId: number;
+  barangId: number;
+  newUnitCost: string;
+  note: string;
+  userId: number;
+  username: string;
+}
+
+export interface RevalueWarehouseStockResult {
+  mutasi: MutasiStok;
+  stokGudang: {
+    gudangId: number;
+    barangId: number;
+    sisaStok: string;
+    biayaRataRata: string;
+    nilaiPersediaan: string;
+  };
+}
+
+/**
+ * Controlled Revaluasi Biaya (ADR-0004):
+ * Updates `biaya_rata_rata` and `nilai_persediaan` for `(gudangId, barangId)`
+ * without changing `sisa_stok` (`quantity_delta = 0.00`), appending an immutable
+ * `REVALUASI` row to `mutasi_stok` and recording an audit log entry.
+ */
+export async function revalueWarehouseStockInTx(
+  tx: LedgerTx,
+  input: RevalueWarehouseStockInput
+): Promise<RevalueWarehouseStockResult> {
+  const trimmedNote = input.note.trim();
+  if (!trimmedNote) {
+    throw new MutasiStokError(
+      "Catatan alasan revaluasi biaya wajib diisi.",
+      400
+    );
+  }
+
+  // 1. Lock barang
+  const barangLockRes = await tx.execute<{
+    id: number;
+    kode_sku: string;
+    nama_barang: string;
+    is_archived: boolean;
+  }>(sql`
+    SELECT id, kode_sku, nama_barang, is_archived
+    FROM barang
+    WHERE id = ${input.barangId}
+    FOR UPDATE
+  `);
+  const lockedBarang = barangLockRes.rows[0];
+  if (!lockedBarang) {
+    throw new MutasiStokError("Barang tidak ditemukan.", 404);
+  }
+  if (lockedBarang.is_archived) {
+    throw new MutasiStokError(
+      `Barang [${lockedBarang.kode_sku}] sudah diarsipkan dan tidak dapat direvaluasi.`,
+      409
+    );
+  }
+
+  // 2. Lock gudang
+  const gudangLockRes = await tx.execute<{
+    id: number;
+    kode_gudang: string;
+    nama_gudang: string;
+    is_archived: boolean;
+  }>(sql`
+    SELECT id, kode_gudang, nama_gudang, is_archived
+    FROM gudang
+    WHERE id = ${input.gudangId}
+    FOR UPDATE
+  `);
+  const lockedGudang = gudangLockRes.rows[0];
+  if (!lockedGudang) {
+    throw new MutasiStokError("Gudang tidak ditemukan.", 404);
+  }
+  if (lockedGudang.is_archived) {
+    throw new MutasiStokError(
+      `Gudang [${lockedGudang.kode_gudang}] sudah diarsipkan dan tidak dapat direvaluasi.`,
+      409
+    );
+  }
+
+  // 3. Lock stok_gudang and require sisa_stok > 0
+  const stokLockRes = await tx.execute<{
+    id: number;
+    sisa_stok: string;
+    biaya_rata_rata: string;
+    nilai_persediaan: string;
+    lokasi_id: number | null;
+  }>(sql`
+    SELECT id, sisa_stok, biaya_rata_rata, nilai_persediaan, lokasi_id
+    FROM stok_gudang
+    WHERE gudang_id = ${input.gudangId} AND barang_id = ${input.barangId}
+    FOR UPDATE
+  `);
+  const lockedStok = stokLockRes.rows[0];
+  const currentQtyCents = lockedStok
+    ? BigInt(parseDecimalToCents(String(lockedStok.sisa_stok)))
+    : 0n;
+
+  if (!lockedStok || currentQtyCents <= 0n) {
+    throw new MutasiStokError(
+      `Revaluasi biaya tidak dapat dilakukan karena sisa stok [${lockedBarang.kode_sku}] di ${lockedGudang.nama_gudang} adalah 0.`,
+      409
+    );
+  }
+
+  const oldUnitCostStr = String(lockedStok.biaya_rata_rata ?? "0.0000");
+  const oldValueCents = parseDecimalToCentsBigInt(
+    String(lockedStok.nilai_persediaan ?? "0.00")
+  );
+  const newUnitCostMicro = parseUnitCostToMicro(input.newUnitCost);
+  const newTotalValueCents = mulQtyAndUnitCostToValueCents(
+    currentQtyCents,
+    newUnitCostMicro
+  );
+  const totalCostDeltaCents = newTotalValueCents - oldValueCents;
+
+  const sisaStokStr = formatCentsBigIntToDecimal(currentQtyCents);
+  const newUnitCostStr = formatMicroToUnitCost(newUnitCostMicro);
+  const newTotalValueStr = formatCentsBigIntToDecimal(newTotalValueCents);
+  const totalCostDeltaStr = formatCentsBigIntToDecimal(totalCostDeltaCents);
+  const now = new Date();
+
+  const [createdMutasi] = await tx
+    .insert(mutasiStok)
+    .values({
+      gudangId: input.gudangId,
+      lokasiId: lockedStok.lokasi_id,
+      barangId: input.barangId,
+      type: "REVALUASI",
+      quantityDelta: "0.00",
+      resultingBalance: sisaStokStr,
+      unitCost: newUnitCostStr,
+      totalCostDelta: totalCostDeltaStr,
+      resultingUnitCost: newUnitCostStr,
+      resultingTotalValue: newTotalValueStr,
+      note: trimmedNote,
+      dibuatOleh: input.userId,
+    })
+    .returning();
+
+  await tx
+    .update(stokGudang)
+    .set({
+      biayaRataRata: newUnitCostStr,
+      nilaiPersediaan: newTotalValueStr,
+      updatedAt: now,
+    })
+    .where(eq(stokGudang.id, lockedStok.id));
+
+  await recordAuditLog(
+    {
+      actorUserId: input.userId,
+      actorUsername: input.username,
+      action: "VALUASI_REVALUASI",
+      details: `Revaluasi Biaya [${lockedBarang.kode_sku}] ${lockedBarang.nama_barang} di ${lockedGudang.nama_gudang}: biaya satuan ${oldUnitCostStr} -> ${newUnitCostStr} (stok ${sisaStokStr}, nilai persediaan ${formatCentsBigIntToDecimal(oldValueCents)} -> ${newTotalValueStr}). Catatan: ${trimmedNote}`,
+    },
+    tx
+  );
+
+  return {
+    mutasi: createdMutasi!,
+    stokGudang: {
+      gudangId: input.gudangId,
+      barangId: input.barangId,
+      sisaStok: sisaStokStr,
+      biayaRataRata: newUnitCostStr,
+      nilaiPersediaan: newTotalValueStr,
+    },
+  };
+}
+
+export async function revalueWarehouseStock(
+  db: AppDatabase,
+  input: RevalueWarehouseStockInput
+): Promise<RevalueWarehouseStockResult> {
+  return db.transaction(async (tx) => revalueWarehouseStockInTx(tx, input));
+}
+
 const ALLOWED_MUTASI_TYPES = new Set<MutasiType>([
   "MASUK",
   "KELUAR",
@@ -1118,6 +1638,7 @@ const ALLOWED_MUTASI_TYPES = new Set<MutasiType>([
   "PENYESUAIAN",
   "TRANSFER_KELUAR",
   "TRANSFER_MASUK",
+  "REVALUASI",
   "VOID",
 ]);
 const DATE_ONLY_RE = /^\d{4}-\d{2}-\d{2}$/;

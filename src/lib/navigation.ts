@@ -118,9 +118,9 @@ export const NAV_SECTIONS: readonly NavSectionDefinition[] = [
 ];
 
 /**
- * Progressive Disclosure Active-Feature Registry (#33 / Spec #34 / Spec #43).
- * Milestone 1 and Milestone 2 shipped modules and submenus are active.
- * Milestone 3-5 modules remain registered in NAV_MENUS but hidden until shipped.
+ * Progressive Disclosure Active-Feature Registry (#33 / Spec #34 / Spec #43 / Spec #52).
+ * Milestone 1, Milestone 2, and Milestone 3 shipped modules and submenus are active.
+ * Milestone 4-5 modules remain registered in NAV_MENUS but hidden until shipped.
  */
 export const ACTIVE_FEATURE_IDS: ReadonlySet<string> = new Set([
   // Seksi 1 — Menu Utama (M1 + M2.2 + M2.3 + M2.4)
@@ -136,6 +136,15 @@ export const ACTIVE_FEATURE_IDS: ReadonlySet<string> = new Set([
   "inventaris.penyesuaian",
   "inventaris.transfer",
   "inventaris.opname",
+  "inventaris.valuasi",
+  "barang-masuk",
+  "barang-masuk.semua",
+  "barang-masuk.catat",
+  "barang-masuk.riwayat",
+  "barang-keluar",
+  "barang-keluar.semua",
+  "barang-keluar.catat",
+  "barang-keluar.riwayat",
   "pemasok",
   "pemasok.semua",
   "pelanggan",
@@ -288,6 +297,20 @@ export const NAV_MENUS: readonly NavMenuDefinition[] = [
         href: "/barang-masuk",
         requiredPermissions: ["barang_masuk:view"],
       },
+      {
+        id: "catat-masuk",
+        featureId: "barang-masuk.catat",
+        label: "Catat Barang Masuk",
+        href: "/barang-masuk/catat",
+        requiredPermissions: ["barang_masuk:create"],
+      },
+      {
+        id: "riwayat-penerimaan",
+        featureId: "barang-masuk.riwayat",
+        label: "Riwayat Penerimaan",
+        href: "/barang-masuk/riwayat",
+        requiredPermissions: ["barang_masuk:view"],
+      },
     ],
   },
   {
@@ -303,6 +326,20 @@ export const NAV_MENUS: readonly NavMenuDefinition[] = [
         featureId: "barang-keluar.semua",
         label: "Semua Barang Keluar",
         href: "/barang-keluar",
+        requiredPermissions: ["barang_keluar:view"],
+      },
+      {
+        id: "catat-keluar",
+        featureId: "barang-keluar.catat",
+        label: "Catat Barang Keluar",
+        href: "/barang-keluar/catat",
+        requiredPermissions: ["barang_keluar:create"],
+      },
+      {
+        id: "riwayat-pengeluaran",
+        featureId: "barang-keluar.riwayat",
+        label: "Riwayat Pengeluaran",
+        href: "/barang-keluar/riwayat",
         requiredPermissions: ["barang_keluar:view"],
       },
     ],
@@ -597,14 +634,14 @@ const MOBILE_BOTTOM_BAR_ITEMS: readonly MobileBottomBarItem[] = [
   {
     id: "masuk",
     label: "+ Masuk",
-    href: "/inventaris/mutasi?type=MASUK",
+    href: "/barang-masuk/catat",
     tone: "positive",
     requiredPermissions: ["barang_masuk:create"],
   },
   {
     id: "keluar",
     label: "- Keluar",
-    href: "/inventaris/mutasi?type=KELUAR",
+    href: "/barang-keluar/catat",
     tone: "negative",
     requiredPermissions: ["barang_keluar:create"],
   },
@@ -618,24 +655,24 @@ const MOBILE_BOTTOM_BAR_ITEMS: readonly MobileBottomBarItem[] = [
 ];
 
 export const QUICK_CREATE_ACTIONS: readonly QuickCreateAction[] = [
-  // Milestone 1 — Operational Stock Entry (navigate to full form)
+  // Milestone 3 — Operational Stock Document Entry (navigate to full INB/OUT form)
   {
     id: "barang-masuk",
-    featureId: "inventaris.mutasi",
+    featureId: "barang-masuk.catat",
     label: "Barang Masuk",
     category: "Dokumen Operasional",
     mode: "navigate",
-    href: "/inventaris/mutasi?type=MASUK",
+    href: "/barang-masuk/catat",
     accent: "text-[#32D74B]",
     requiredPermissions: ["barang_masuk:create"],
   },
   {
     id: "barang-keluar",
-    featureId: "inventaris.mutasi",
+    featureId: "barang-keluar.catat",
     label: "Barang Keluar",
     category: "Dokumen Operasional",
     mode: "navigate",
-    href: "/inventaris/mutasi?type=KELUAR",
+    href: "/barang-keluar/catat",
     accent: "text-[#FF453A]",
     requiredPermissions: ["barang_keluar:create"],
   },
@@ -1009,6 +1046,42 @@ const ROUTE_PERMISSION_RULES: readonly RoutePermissionRule[] = [
   {
     pattern: /^\/inventaris\/opname\/[^/]+$/,
     requiredPermissions: ["stok_opname:view"],
+  },
+  {
+    pattern: /^\/inventaris\/valuasi$/,
+    requiredPermissions: ["valuasi_stok:view"],
+  },
+  {
+    pattern: /^\/barang-masuk$/,
+    requiredPermissions: ["barang_masuk:view"],
+  },
+  {
+    pattern: /^\/barang-masuk\/catat$/,
+    requiredPermissions: ["barang_masuk:create"],
+  },
+  {
+    pattern: /^\/barang-masuk\/riwayat$/,
+    requiredPermissions: ["barang_masuk:view"],
+  },
+  {
+    pattern: /^\/barang-masuk\/[^/]+$/,
+    requiredPermissions: ["barang_masuk:view"],
+  },
+  {
+    pattern: /^\/barang-keluar$/,
+    requiredPermissions: ["barang_keluar:view"],
+  },
+  {
+    pattern: /^\/barang-keluar\/catat$/,
+    requiredPermissions: ["barang_keluar:create"],
+  },
+  {
+    pattern: /^\/barang-keluar\/riwayat$/,
+    requiredPermissions: ["barang_keluar:view"],
+  },
+  {
+    pattern: /^\/barang-keluar\/[^/]+$/,
+    requiredPermissions: ["barang_keluar:view"],
   },
   { pattern: /^\/pemasok$/, requiredPermissions: ["pemasok:view"] },
   { pattern: /^\/pelanggan$/, requiredPermissions: ["pelanggan:view"] },

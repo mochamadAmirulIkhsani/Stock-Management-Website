@@ -55,6 +55,10 @@ export async function GET(req: Request) {
         type: mutasiStok.type,
         quantityDelta: mutasiStok.quantityDelta,
         resultingBalance: mutasiStok.resultingBalance,
+        unitCost: mutasiStok.unitCost,
+        totalCostDelta: mutasiStok.totalCostDelta,
+        resultingUnitCost: mutasiStok.resultingUnitCost,
+        resultingTotalValue: mutasiStok.resultingTotalValue,
         note: mutasiStok.note,
         documentNumber: mutasiStok.documentNumber,
         documentType: mutasiStok.documentType,
@@ -114,6 +118,7 @@ export async function POST(req: Request) {
       gudangId: parsed.data.gudangId,
       type: parsed.data.type,
       quantity: parsed.data.quantity,
+      unitCost: parsed.data.unitCost,
       note: parsed.data.note,
       userId: user.id,
     });
