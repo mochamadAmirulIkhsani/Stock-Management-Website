@@ -20,7 +20,10 @@ import {
   pelanggan,
   pemasok,
   penyesuaianStok,
+  permintaanPembelian,
+  pesananPembelian,
   permissions,
+  returPembelian,
   rolePermissions,
   roles,
   satuan,
@@ -59,6 +62,9 @@ describe("Global Search, Lightweight Lookups, and Help Info Integration", () => 
   let opnDocId: number;
   let inbDocId: number;
   let outDocId: number;
+  let prDocId: number;
+  let poDocId: number;
+  let retDocId: number;
 
   beforeAll(async () => {
     testDb = await startTestDatabase();
@@ -430,6 +436,50 @@ describe("Global Search, Lightweight Lookups, and Help Info Integration", () => 
       .returning();
     outDocId = outRow.id;
 
+    const [prRow] = await db
+      .insert(permintaanPembelian)
+      .values({
+        documentNumber: "PR-202612-0001",
+        gudangId: defaultGudang.id,
+        suggestedPemasokId: pemasokAlpha.id,
+        notes: "Permintaan pembelian Alpha batch 1",
+        status: "DISETUJUI",
+        createdBy: superAdmin.id,
+      })
+      .returning();
+    prDocId = prRow.id;
+
+    const [poRow] = await db
+      .insert(pesananPembelian)
+      .values({
+        documentNumber: "PO-202612-0001",
+        pemasokId: pemasokAlpha.id,
+        gudangId: defaultGudang.id,
+        expectedDate: new Date("2026-12-31T00:00:00.000Z"),
+        notes: "Pesanan pembelian Alpha batch 1",
+        status: "DITERBITKAN",
+        createdBy: superAdmin.id,
+      })
+      .returning();
+    poDocId = poRow.id;
+
+    const [retRow] = await db
+      .insert(returPembelian)
+      .values({
+        documentNumber: "RET-202612-0001",
+        gudangId: defaultGudang.id,
+        pemasokId: pemasokAlpha.id,
+        sourceType: "LANGSUNG",
+        reason: "RUSAK_SAAT_TERIMA",
+        notes: "Retur pembelian Alpha batch 1",
+        status: "TERPOSTING",
+        createdBy: superAdmin.id,
+        postedBy: superAdmin.id,
+        postedAt: new Date(),
+      })
+      .returning();
+    retDocId = retRow.id;
+
     await db.insert(mutasiStok).values({
       gudangId: defaultGudang.id,
       barangId: insertedBarang[0].id,
@@ -754,6 +804,76 @@ describe("Global Search, Lightweight Lookups, and Help Info Integration", () => 
       );
       expect(masukOnlyIds).not.toContain("barang_masuk");
       expect(masukOnlyIds).not.toContain("barang_keluar");
+    });
+
+    it("returns M4 purchasing documents (PR, PO, RET) by Nomor Dokumen or Pemasok and enforces RBAC", async () => {
+      // Direct Nomor Dokumen lookups for Super Admin
+      for (const [docNum, expectedGroup, expectedHref, expectedSeeAll] of [
+        [
+          "PR-202612-0001",
+          "permintaan_pembelian",
+          `/pembelian/permintaan/${prDocId}`,
+          "/pembelian/permintaan",
+        ],
+        [
+          "PO-202612-0001",
+          "pesanan_pembelian",
+          `/pembelian/pesanan/${poDocId}`,
+          "/pembelian/pesanan",
+        ],
+        [
+          "RET-202612-0001",
+          "retur_pembelian",
+          `/pembelian/retur/${retDocId}`,
+          "/pembelian/retur",
+        ],
+      ] as const) {
+        const res = await searchGet(
+          authedReq(
+            `http://localhost:3000/api/search?q=${encodeURIComponent(docNum)}`,
+            superAdminCookie
+          )
+        );
+        expect(res.status).toBe(200);
+        const data = await res.json();
+        const grp = data.groups.find(
+          (g: { id: string }) => g.id === expectedGroup
+        );
+        expect(grp).toBeDefined();
+        expect(grp.seeAllHref).toBe(expectedSeeAll);
+        expect(grp.items[0].href).toBe(expectedHref);
+        expect(grp.items[0].title).toContain(docNum);
+      }
+
+      // Search by Pemasok name ("PT Pemasok Alpha Sentosa") returns PR, PO, and RET for Staf Pembelian
+      const purchBySupRes = await searchGet(
+        authedReq(
+          `http://localhost:3000/api/search?q=${encodeURIComponent("Pemasok Alpha Sentosa")}`,
+          purchasingCookie
+        )
+      );
+      expect(purchBySupRes.status).toBe(200);
+      const purchGroupIds = (await purchBySupRes.json()).groups.map(
+        (g: { id: string }) => g.id
+      );
+      expect(purchGroupIds).toContain("permintaan_pembelian");
+      expect(purchGroupIds).toContain("pesanan_pembelian");
+      expect(purchGroupIds).toContain("retur_pembelian");
+
+      // Staf Gudang & Pemantau lack PR/PO/RET view permissions -> omit all 3 groups
+      for (const cookie of [staffCookie, viewerCookie]) {
+        const res = await searchGet(
+          authedReq(
+            `http://localhost:3000/api/search?q=${encodeURIComponent("Pemasok Alpha Sentosa")}`,
+            cookie
+          )
+        );
+        expect(res.status).toBe(200);
+        const ids = (await res.json()).groups.map((g: { id: string }) => g.id);
+        expect(ids).not.toContain("permintaan_pembelian");
+        expect(ids).not.toContain("pesanan_pembelian");
+        expect(ids).not.toContain("retur_pembelian");
+      }
     });
 
     it("escapes ILIKE wildcard characters (% and _) safely", async () => {

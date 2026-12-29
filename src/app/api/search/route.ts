@@ -14,6 +14,9 @@ import {
   pelanggan,
   pemasok,
   penyesuaianStok,
+  permintaanPembelian,
+  pesananPembelian,
+  returPembelian,
   roles,
   satuan,
   stokOpname,
@@ -53,6 +56,9 @@ export interface GlobalSearchGroup {
     | "gudang"
     | "barang_masuk"
     | "barang_keluar"
+    | "permintaan_pembelian"
+    | "pesanan_pembelian"
+    | "retur_pembelian"
     | "penyesuaian_stok"
     | "transfer_stok"
     | "stok_opname"
@@ -437,6 +443,157 @@ export async function GET(req: Request) {
               href: `/barang-keluar/${row.id}`,
             };
           }),
+        });
+      }
+    }
+
+    // 7b. Permintaan Pembelian — PR (requires permintaan_pembelian:view)
+    if (hasPermission(session, "permintaan_pembelian:view")) {
+      const prRows = await db
+        .select({
+          id: permintaanPembelian.id,
+          documentNumber: permintaanPembelian.documentNumber,
+          status: permintaanPembelian.status,
+          notes: permintaanPembelian.notes,
+          namaGudang: gudang.namaGudang,
+          namaPemasok: pemasok.namaPemasok,
+        })
+        .from(permintaanPembelian)
+        .innerJoin(gudang, eq(permintaanPembelian.gudangId, gudang.id))
+        .leftJoin(
+          pemasok,
+          eq(permintaanPembelian.suggestedPemasokId, pemasok.id)
+        )
+        .where(
+          pattern
+            ? or(
+                ilike(permintaanPembelian.documentNumber, pattern),
+                ilike(permintaanPembelian.notes, pattern),
+                ilike(gudang.namaGudang, pattern),
+                ilike(gudang.kodeGudang, pattern),
+                ilike(pemasok.namaPemasok, pattern),
+                ilike(pemasok.kodePemasok, pattern)
+              )
+            : undefined
+        )
+        .orderBy(
+          desc(permintaanPembelian.createdAt),
+          desc(permintaanPembelian.id)
+        )
+        .limit(MAX_ITEMS_PER_GROUP);
+
+      if (prRows.length > 0) {
+        groups.push({
+          id: "permintaan_pembelian",
+          label: "Permintaan Pembelian (PR)",
+          seeAllHref: "/pembelian/permintaan",
+          items: prRows.map((row) => ({
+            id: `pr-${row.id}`,
+            title: row.namaPemasok
+              ? `${row.documentNumber} · ${row.namaPemasok}`
+              : `${row.documentNumber} · ${row.namaGudang}`,
+            code: row.status,
+            meta: [row.namaGudang, row.notes?.trim() || null]
+              .filter(Boolean)
+              .join(" · "),
+            href: `/pembelian/permintaan/${row.id}`,
+          })),
+        });
+      }
+    }
+
+    // 7c. Pesanan Pembelian — PO (requires pesanan_pembelian:view)
+    if (hasPermission(session, "pesanan_pembelian:view")) {
+      const poRows = await db
+        .select({
+          id: pesananPembelian.id,
+          documentNumber: pesananPembelian.documentNumber,
+          status: pesananPembelian.status,
+          notes: pesananPembelian.notes,
+          namaGudang: gudang.namaGudang,
+          namaPemasok: pemasok.namaPemasok,
+        })
+        .from(pesananPembelian)
+        .innerJoin(gudang, eq(pesananPembelian.gudangId, gudang.id))
+        .innerJoin(pemasok, eq(pesananPembelian.pemasokId, pemasok.id))
+        .where(
+          pattern
+            ? or(
+                ilike(pesananPembelian.documentNumber, pattern),
+                ilike(pesananPembelian.notes, pattern),
+                ilike(gudang.namaGudang, pattern),
+                ilike(gudang.kodeGudang, pattern),
+                ilike(pemasok.namaPemasok, pattern),
+                ilike(pemasok.kodePemasok, pattern)
+              )
+            : undefined
+        )
+        .orderBy(desc(pesananPembelian.createdAt), desc(pesananPembelian.id))
+        .limit(MAX_ITEMS_PER_GROUP);
+
+      if (poRows.length > 0) {
+        groups.push({
+          id: "pesanan_pembelian",
+          label: "Pesanan Pembelian (PO)",
+          seeAllHref: "/pembelian/pesanan",
+          items: poRows.map((row) => ({
+            id: `po-${row.id}`,
+            title: `${row.documentNumber} · ${row.namaPemasok}`,
+            code: row.status,
+            meta: [row.namaGudang, row.notes?.trim() || null]
+              .filter(Boolean)
+              .join(" · "),
+            href: `/pembelian/pesanan/${row.id}`,
+          })),
+        });
+      }
+    }
+
+    // 7d. Retur Pembelian — RET (requires retur_pembelian:view)
+    if (hasPermission(session, "retur_pembelian:view")) {
+      const retRows = await db
+        .select({
+          id: returPembelian.id,
+          documentNumber: returPembelian.documentNumber,
+          status: returPembelian.status,
+          reason: returPembelian.reason,
+          notes: returPembelian.notes,
+          namaGudang: gudang.namaGudang,
+          namaPemasok: pemasok.namaPemasok,
+        })
+        .from(returPembelian)
+        .innerJoin(gudang, eq(returPembelian.gudangId, gudang.id))
+        .innerJoin(pemasok, eq(returPembelian.pemasokId, pemasok.id))
+        .where(
+          pattern
+            ? or(
+                ilike(returPembelian.documentNumber, pattern),
+                ilike(returPembelian.reason, pattern),
+                ilike(returPembelian.notes, pattern),
+                ilike(gudang.namaGudang, pattern),
+                ilike(gudang.kodeGudang, pattern),
+                ilike(pemasok.namaPemasok, pattern),
+                ilike(pemasok.kodePemasok, pattern)
+              )
+            : undefined
+        )
+        .orderBy(desc(returPembelian.createdAt), desc(returPembelian.id))
+        .limit(MAX_ITEMS_PER_GROUP);
+
+      if (retRows.length > 0) {
+        groups.push({
+          id: "retur_pembelian",
+          label: "Retur Pembelian (RET)",
+          seeAllHref: "/pembelian/retur",
+          items: retRows.map((row) => ({
+            id: `ret-${row.id}`,
+            title: `${row.documentNumber} · ${row.namaPemasok}`,
+            code: row.status,
+            meta: [row.namaGudang, row.reason, row.notes?.trim() || null]
+              .filter(Boolean)
+              .join(" · "),
+            href: `/pembelian/retur/${row.id}`,
+          })),
         });
       }
     }

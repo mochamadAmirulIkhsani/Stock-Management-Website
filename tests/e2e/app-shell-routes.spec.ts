@@ -160,18 +160,21 @@ test.describe("Unified 2-Level App Shell, Canonical Routes, 308 Redirects & 403 
     // Breadcrumbs hidden on /
     await expect(page.getByTestId("desktop-breadcrumbs")).toBeEmpty();
 
-    // Progressive disclosure: M1+M2 modules visible, M3-M5 modules hidden even for Super Admin
+    // Progressive disclosure: M1-M4 modules visible, M5 modules hidden even for Super Admin
     await expect(page.getByTestId("sidebar-section-menu-utama")).toBeVisible();
+    await expect(page.getByTestId("sidebar-section-manajemen")).toBeVisible();
     await expect(
       page.getByTestId("sidebar-section-administrasi-sistem")
     ).toBeVisible();
     await expect(page.getByTestId("sidebar-menu-gudang")).toBeVisible();
     await expect(page.getByTestId("sidebar-menu-pemasok")).toBeVisible();
     await expect(page.getByTestId("sidebar-menu-pelanggan")).toBeVisible();
-    await expect(page.getByTestId("sidebar-section-manajemen")).toHaveCount(0);
-    await expect(page.getByTestId("sidebar-menu-pembelian")).toHaveCount(0);
+    await expect(page.getByTestId("sidebar-menu-pembelian")).toBeVisible();
+    await expect(page.getByTestId("sidebar-menu-persetujuan")).toBeVisible();
     await expect(page.getByTestId("sidebar-menu-barang-masuk")).toBeVisible();
     await expect(page.getByTestId("sidebar-menu-barang-keluar")).toBeVisible();
+    await expect(page.getByTestId("sidebar-menu-laporan")).toHaveCount(0);
+    await expect(page.getByTestId("sidebar-menu-notifikasi")).toHaveCount(0);
 
     // Single-accordion: expanding Barang then Inventaris closes Barang
     await page.getByTestId("sidebar-menu-barang").click();
@@ -232,7 +235,7 @@ test.describe("Unified 2-Level App Shell, Canonical Routes, 308 Redirects & 403 
     await expect(bottomBar.getByTestId("mobile-bottom-barang")).toBeVisible();
     await expect(bottomBar.getByTestId("mobile-drawer-open-btn")).toBeVisible();
 
-    // Open section-tabbed mobile drawer: Utama & Sistem visible, Manajemen auto-hidden
+    // Open section-tabbed mobile drawer: Utama, Manajemen (M4 Persetujuan), & Sistem visible
     await page.getByTestId("mobile-drawer-open-btn").click();
     const drawer = page.getByTestId("mobile-drawer");
     await expect(drawer).toBeVisible();
@@ -240,11 +243,11 @@ test.describe("Unified 2-Level App Shell, Canonical Routes, 308 Redirects & 403 
       drawer.getByTestId("mobile-drawer-tab-menu-utama")
     ).toBeVisible();
     await expect(
-      drawer.getByTestId("mobile-drawer-tab-administrasi-sistem")
+      drawer.getByTestId("mobile-drawer-tab-manajemen")
     ).toBeVisible();
     await expect(
-      drawer.getByTestId("mobile-drawer-tab-manajemen")
-    ).toHaveCount(0);
+      drawer.getByTestId("mobile-drawer-tab-administrasi-sistem")
+    ).toBeVisible();
 
     // Switch to Sistem tab and navigate to Log Aktivitas -> Aktivitas Pengguna
     await drawer.getByTestId("mobile-drawer-tab-administrasi-sistem").click();

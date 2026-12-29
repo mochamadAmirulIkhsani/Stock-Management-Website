@@ -72,6 +72,7 @@ describe("Navigation RBAC & Progressive Disclosure", () => {
 
     // Unshipped M5 submenus inside active parents are still hidden until shipped
     expect(allSubmenuIds).not.toContain("cadangan-pemulihan");
+    expect(allSubmenuIds).not.toContain("log-inventaris");
 
     // M4.1 + M4.2 + M4.4 + M4.5 Persetujuan, Pengaturan Pembelian, Pembelian, & Kinerja Pemasok submenus are present
     expect(allSubmenuIds).toContain("permintaan-pembelian");
@@ -456,7 +457,7 @@ describe("Hybrid Quick Create RBAC & Progressive Disclosure", () => {
     ]);
   });
 
-  it("shows hybrid inline modal for Tambah Barang and navigate actions for Admin & Super Admin", () => {
+  it("shows hybrid inline modal for Tambah Barang and navigate actions for Admin, Staf Pembelian, & Super Admin", () => {
     const admin = makeUser(
       SYSTEM_ROLE_SLUGS.ADMIN,
       DEFAULT_ROLE_PERMISSIONS.admin
@@ -465,10 +466,30 @@ describe("Hybrid Quick Create RBAC & Progressive Disclosure", () => {
     expect(adminActions.map((a) => ({ id: a.id, mode: a.mode }))).toEqual([
       { id: "barang-masuk", mode: "navigate" },
       { id: "barang-keluar", mode: "navigate" },
+      { id: "permintaan-pembelian", mode: "navigate" },
+      { id: "pesanan-pembelian", mode: "navigate" },
+      { id: "retur-pembelian", mode: "navigate" },
       { id: "tambah-barang", mode: "modal" },
       { id: "transfer-stok", mode: "navigate" },
       { id: "tambah-pemasok", mode: "modal" },
       { id: "tambah-pelanggan", mode: "modal" },
+    ]);
+
+    const purchasing = makeUser(
+      SYSTEM_ROLE_SLUGS.PURCHASING_STAFF,
+      DEFAULT_ROLE_PERMISSIONS.purchasing_staff
+    );
+    expect(
+      getVisibleQuickCreateActions(purchasing).map((a) => ({
+        id: a.id,
+        href: a.href,
+      }))
+    ).toEqual([
+      { id: "barang-masuk", href: "/barang-masuk/catat" },
+      { id: "permintaan-pembelian", href: "/pembelian/permintaan/buat" },
+      { id: "pesanan-pembelian", href: "/pembelian/pesanan/buat" },
+      { id: "retur-pembelian", href: "/pembelian/retur/buat" },
+      { id: "tambah-pemasok", href: "/pemasok" },
     ]);
 
     const superAdmin = makeUser(
@@ -480,6 +501,9 @@ describe("Hybrid Quick Create RBAC & Progressive Disclosure", () => {
     expect(superActions.map((a) => a.id)).toEqual([
       "barang-masuk",
       "barang-keluar",
+      "permintaan-pembelian",
+      "pesanan-pembelian",
+      "retur-pembelian",
       "tambah-barang",
       "tambah-pengguna",
       "buat-peran",

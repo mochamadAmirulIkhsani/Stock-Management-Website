@@ -213,9 +213,9 @@ test.describe("Milestone 3 End-to-End Workflows (Desktop 1280px, Mobile 390px, R
       sidebar.getByRole("link", { name: "Valuasi Stok" })
     ).toBeVisible();
 
-    // M4-M5 modules remain hidden
-    await expect(sidebar).not.toContainText("Pembelian");
-    await expect(sidebar).not.toContainText("Persetujuan");
+    // M4 active; M5 modules remain hidden
+    await expect(sidebar).toContainText("Pembelian");
+    await expect(sidebar).toContainText("Persetujuan");
     await expect(sidebar).not.toContainText("Laporan & Analitik");
     await expect(sidebar).not.toContainText("Notifikasi");
 
