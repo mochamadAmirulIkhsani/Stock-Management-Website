@@ -16,6 +16,9 @@ export const mutasiTypeEnum = pgEnum("mutasi_type", [
   "MASUK",
   "KELUAR",
   "OPNAME",
+  "PENYESUAIAN",
+  "TRANSFER_KELUAR",
+  "TRANSFER_MASUK",
   "VOID",
 ]);
 
@@ -102,14 +105,25 @@ export const kategori = pgTable("kategori", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
+export const merek = pgTable("merek", {
+  id: serial("id").primaryKey(),
+  name: text("name").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
 export const barang = pgTable("barang", {
   id: serial("id").primaryKey(),
   kodeSku: text("kode_sku").notNull().unique(),
   namaBarang: text("nama_barang").notNull(),
   kategoriId: integer("kategori_id").references(() => kategori.id, { onDelete: "restrict" }),
+  merekId: integer("merek_id").references(() => merek.id, { onDelete: "restrict" }),
   satuanId: integer("satuan_id")
     .notNull()
     .references(() => satuan.id, { onDelete: "restrict" }),
+  barcode: text("barcode"),
+  deskripsi: text("deskripsi"),
+  hargaBeliDefault: numeric("harga_beli_default", { precision: 14, scale: 2 }),
+  hargaJualDefault: numeric("harga_jual_default", { precision: 14, scale: 2 }),
   sisaStok: numeric("sisa_stok", { precision: 12, scale: 2 }).notNull().default("0.00"),
   stokMinimum: numeric("stok_minimum", { precision: 12, scale: 2 }).notNull().default("0.00"),
   isArchived: boolean("is_archived").notNull().default(false),
@@ -132,8 +146,143 @@ export const auditLog = pgTable("audit_log", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
+export const gudang = pgTable("gudang", {
+  id: serial("id").primaryKey(),
+  kodeGudang: text("kode_gudang").notNull(),
+  namaGudang: text("nama_gudang").notNull(),
+  alamat: text("alamat"),
+  kapasitasMaksUnit: numeric("kapasitas_maks_unit", { precision: 12, scale: 2 }),
+  kapasitasMaksSlot: integer("kapasitas_maks_slot"),
+  isDefault: boolean("is_default").notNull().default(false),
+  isArchived: boolean("is_archived").notNull().default(false),
+  notes: text("notes"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const zonaGudang = pgTable("zona_gudang", {
+  id: serial("id").primaryKey(),
+  gudangId: integer("gudang_id")
+    .notNull()
+    .references(() => gudang.id, { onDelete: "restrict" }),
+  kodeZona: text("kode_zona").notNull(),
+  namaZona: text("nama_zona").notNull(),
+  kapasitasMaksUnit: numeric("kapasitas_maks_unit", { precision: 12, scale: 2 }),
+  kapasitasMaksSlot: integer("kapasitas_maks_slot"),
+  notes: text("notes"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const lokasiGudang = pgTable("lokasi_gudang", {
+  id: serial("id").primaryKey(),
+  gudangId: integer("gudang_id")
+    .notNull()
+    .references(() => gudang.id, { onDelete: "restrict" }),
+  zonaId: integer("zona_id").references(() => zonaGudang.id, {
+    onDelete: "set null",
+  }),
+  kodeLokasi: text("kode_lokasi").notNull(),
+  namaLokasi: text("nama_lokasi").notNull(),
+  kapasitasMaksUnit: numeric("kapasitas_maks_unit", { precision: 12, scale: 2 }),
+  notes: text("notes"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const stokGudang = pgTable("stok_gudang", {
+  id: serial("id").primaryKey(),
+  gudangId: integer("gudang_id")
+    .notNull()
+    .references(() => gudang.id, { onDelete: "restrict" }),
+  barangId: integer("barang_id")
+    .notNull()
+    .references(() => barang.id, { onDelete: "restrict" }),
+  sisaStok: numeric("sisa_stok", { precision: 12, scale: 2 })
+    .notNull()
+    .default("0.00"),
+  stokMinimum: numeric("stok_minimum", { precision: 12, scale: 2 }),
+  lokasiId: integer("lokasi_id").references(() => lokasiGudang.id, {
+    onDelete: "set null",
+  }),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const documentNumberingConfig = pgTable("document_numbering_config", {
+  docType: text("doc_type").primaryKey(),
+  prefix: text("prefix").notNull(),
+  separator: text("separator").notNull().default("-"),
+  dateToken: text("date_token").notNull(),
+  seqPadding: integer("seq_padding").notNull().default(4),
+  resetCadence: text("reset_cadence").notNull(),
+  allowManual: boolean("allow_manual").notNull().default(false),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedBy: integer("updated_by").references(() => users.id, {
+    onDelete: "set null",
+  }),
+});
+
+export const documentNumberingCounters = pgTable(
+  "document_numbering_counters",
+  {
+    docType: text("doc_type")
+      .notNull()
+      .references(() => documentNumberingConfig.docType, { onDelete: "cascade" }),
+    periodKey: text("period_key").notNull(),
+    lastSeq: integer("last_seq").notNull().default(0),
+  },
+  (table) => [primaryKey({ columns: [table.docType, table.periodKey] })]
+);
+
+export const adjustmentReasons = pgTable("adjustment_reasons", {
+  id: serial("id").primaryKey(),
+  code: text("code").notNull(),
+  name: text("name").notNull(),
+  isSystem: boolean("is_system").notNull().default(false),
+  isActive: boolean("is_active").notNull().default(true),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const pemasok = pgTable("pemasok", {
+  id: serial("id").primaryKey(),
+  kodePemasok: text("kode_pemasok").notNull(),
+  namaPemasok: text("nama_pemasok").notNull(),
+  contactPerson: text("contact_person"),
+  phone: text("phone"),
+  email: text("email"),
+  address: text("address"),
+  npwp: text("npwp"),
+  paymentTermsDays: integer("payment_terms_days"),
+  notes: text("notes"),
+  isArchived: boolean("is_archived").notNull().default(false),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const pelanggan = pgTable("pelanggan", {
+  id: serial("id").primaryKey(),
+  kodePelanggan: text("kode_pelanggan").notNull(),
+  namaPelanggan: text("nama_pelanggan").notNull(),
+  tipePelanggan: text("tipe_pelanggan"),
+  contactPerson: text("contact_person"),
+  phone: text("phone"),
+  email: text("email"),
+  address: text("address"),
+  npwp: text("npwp"),
+  notes: text("notes"),
+  isArchived: boolean("is_archived").notNull().default(false),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
 export const mutasiStok = pgTable("mutasi_stok", {
   id: serial("id").primaryKey(),
+  gudangId: integer("gudang_id")
+    .notNull()
+    .references(() => gudang.id, { onDelete: "restrict" }),
+  lokasiId: integer("lokasi_id").references(() => lokasiGudang.id, {
+    onDelete: "set null",
+  }),
   barangId: integer("barang_id")
     .notNull()
     .references(() => barang.id, { onDelete: "restrict" }),
@@ -141,6 +290,9 @@ export const mutasiStok = pgTable("mutasi_stok", {
   quantityDelta: numeric("quantity_delta", { precision: 12, scale: 2 }).notNull(),
   resultingBalance: numeric("resulting_balance", { precision: 12, scale: 2 }).notNull(),
   note: text("note"),
+  documentNumber: text("document_number"),
+  documentType: text("document_type"),
+  documentId: integer("document_id"),
   referenceMutasiId: integer("reference_mutasi_id")
     .references((): AnyPgColumn => mutasiStok.id, { onDelete: "restrict" })
     .unique(),
@@ -148,6 +300,168 @@ export const mutasiStok = pgTable("mutasi_stok", {
     .notNull()
     .references(() => users.id, { onDelete: "restrict" }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const penyesuaianStok = pgTable("penyesuaian_stok", {
+  id: serial("id").primaryKey(),
+  documentNumber: text("document_number").notNull().unique(),
+  gudangId: integer("gudang_id")
+    .notNull()
+    .references(() => gudang.id, { onDelete: "restrict" }),
+  reasonId: integer("reason_id")
+    .notNull()
+    .references(() => adjustmentReasons.id, { onDelete: "restrict" }),
+  note: text("note").notNull(),
+  status: text("status").notNull().default("DRAFT"),
+  postedAt: timestamp("posted_at", { withTimezone: true }),
+  postedBy: integer("posted_by").references(() => users.id, {
+    onDelete: "restrict",
+  }),
+  voidNote: text("void_note"),
+  voidedAt: timestamp("voided_at", { withTimezone: true }),
+  voidedBy: integer("voided_by").references(() => users.id, {
+    onDelete: "restrict",
+  }),
+  createdBy: integer("created_by")
+    .notNull()
+    .references(() => users.id, { onDelete: "restrict" }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const penyesuaianStokItems = pgTable("penyesuaian_stok_items", {
+  id: serial("id").primaryKey(),
+  penyesuaianId: integer("penyesuaian_id")
+    .notNull()
+    .references(() => penyesuaianStok.id, { onDelete: "cascade" }),
+  barangId: integer("barang_id")
+    .notNull()
+    .references(() => barang.id, { onDelete: "restrict" }),
+  quantityDelta: numeric("quantity_delta", { precision: 12, scale: 2 }).notNull(),
+  note: text("note"),
+  mutasiId: integer("mutasi_id").references(() => mutasiStok.id, {
+    onDelete: "restrict",
+  }),
+});
+
+export const transferStok = pgTable("transfer_stok", {
+  id: serial("id").primaryKey(),
+  documentNumber: text("document_number").notNull().unique(),
+  sourceGudangId: integer("source_gudang_id")
+    .notNull()
+    .references(() => gudang.id, { onDelete: "restrict" }),
+  destGudangId: integer("dest_gudang_id")
+    .notNull()
+    .references(() => gudang.id, { onDelete: "restrict" }),
+  mode: text("mode").notNull().default("DUA_TAHAP"),
+  status: text("status").notNull().default("DRAFT"),
+  notes: text("notes"),
+  createdBy: integer("created_by")
+    .notNull()
+    .references(() => users.id, { onDelete: "restrict" }),
+  dispatchedBy: integer("dispatched_by").references(() => users.id, {
+    onDelete: "restrict",
+  }),
+  dispatchedAt: timestamp("dispatched_at", { withTimezone: true }),
+  receivedBy: integer("received_by").references(() => users.id, {
+    onDelete: "restrict",
+  }),
+  receivedAt: timestamp("received_at", { withTimezone: true }),
+  cancelledBy: integer("cancelled_by").references(() => users.id, {
+    onDelete: "restrict",
+  }),
+  cancelledAt: timestamp("cancelled_at", { withTimezone: true }),
+  cancelNote: text("cancel_note"),
+  voidedBy: integer("voided_by").references(() => users.id, {
+    onDelete: "restrict",
+  }),
+  voidedAt: timestamp("voided_at", { withTimezone: true }),
+  voidNote: text("void_note"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const transferStokItems = pgTable("transfer_stok_items", {
+  id: serial("id").primaryKey(),
+  transferStokId: integer("transfer_stok_id")
+    .notNull()
+    .references(() => transferStok.id, { onDelete: "cascade" }),
+  barangId: integer("barang_id")
+    .notNull()
+    .references(() => barang.id, { onDelete: "restrict" }),
+  quantity: numeric("quantity", { precision: 12, scale: 2 }).notNull(),
+  notes: text("notes"),
+  mutasiKeluarId: integer("mutasi_keluar_id").references(() => mutasiStok.id, {
+    onDelete: "restrict",
+  }),
+  mutasiMasukId: integer("mutasi_masuk_id").references(() => mutasiStok.id, {
+    onDelete: "restrict",
+  }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const stokOpname = pgTable("stok_opname", {
+  id: serial("id").primaryKey(),
+  documentNumber: text("document_number").notNull().unique(),
+  gudangId: integer("gudang_id")
+    .notNull()
+    .references(() => gudang.id, { onDelete: "restrict" }),
+  zonaId: integer("zona_id").references(() => zonaGudang.id, {
+    onDelete: "set null",
+  }),
+  kategoriId: integer("kategori_id").references(() => kategori.id, {
+    onDelete: "set null",
+  }),
+  status: text("status").notNull().default("DRAFT"),
+  notes: text("notes"),
+  voidNote: text("void_note"),
+  dibuatOleh: integer("dibuat_oleh")
+    .notNull()
+    .references(() => users.id, { onDelete: "restrict" }),
+  difinalisasiOleh: integer("difinalisasi_oleh").references(() => users.id, {
+    onDelete: "set null",
+  }),
+  dibatalkanOleh: integer("dibatalkan_oleh").references(() => users.id, {
+    onDelete: "set null",
+  }),
+  divoidOleh: integer("divoid_oleh").references(() => users.id, {
+    onDelete: "set null",
+  }),
+  snapshotAt: timestamp("snapshot_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+  finalizedAt: timestamp("finalized_at", { withTimezone: true }),
+  cancelledAt: timestamp("cancelled_at", { withTimezone: true }),
+  voidedAt: timestamp("voided_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const stokOpnameItems = pgTable("stok_opname_items", {
+  id: serial("id").primaryKey(),
+  stokOpnameId: integer("stok_opname_id")
+    .notNull()
+    .references(() => stokOpname.id, { onDelete: "cascade" }),
+  barangId: integer("barang_id")
+    .notNull()
+    .references(() => barang.id, { onDelete: "restrict" }),
+  lokasiId: integer("lokasi_id").references(() => lokasiGudang.id, {
+    onDelete: "set null",
+  }),
+  systemStokSnapshot: numeric("system_stok_snapshot", {
+    precision: 12,
+    scale: 2,
+  })
+    .notNull()
+    .default("0.00"),
+  snapshotLastMutasiId: integer("snapshot_last_mutasi_id"),
+  countedStok: numeric("counted_stok", { precision: 12, scale: 2 }),
+  variance: numeric("variance", { precision: 12, scale: 2 }),
+  notes: text("notes"),
+  mutasiStokId: integer("mutasi_stok_id").references(() => mutasiStok.id, {
+    onDelete: "set null",
+  }),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
 export type Role = typeof roles.$inferSelect;
@@ -158,6 +472,22 @@ export type SystemSetting = typeof systemSettings.$inferSelect;
 export type User = typeof users.$inferSelect;
 export type Satuan = typeof satuan.$inferSelect;
 export type Kategori = typeof kategori.$inferSelect;
+export type Merek = typeof merek.$inferSelect;
 export type Barang = typeof barang.$inferSelect;
+export type Gudang = typeof gudang.$inferSelect;
+export type ZonaGudang = typeof zonaGudang.$inferSelect;
+export type LokasiGudang = typeof lokasiGudang.$inferSelect;
+export type StokGudang = typeof stokGudang.$inferSelect;
+export type DocumentNumberingConfig = typeof documentNumberingConfig.$inferSelect;
+export type DocumentNumberingCounter = typeof documentNumberingCounters.$inferSelect;
+export type AdjustmentReason = typeof adjustmentReasons.$inferSelect;
+export type Pemasok = typeof pemasok.$inferSelect;
+export type Pelanggan = typeof pelanggan.$inferSelect;
 export type MutasiStok = typeof mutasiStok.$inferSelect;
+export type PenyesuaianStok = typeof penyesuaianStok.$inferSelect;
+export type PenyesuaianStokItem = typeof penyesuaianStokItems.$inferSelect;
+export type TransferStok = typeof transferStok.$inferSelect;
+export type TransferStokItem = typeof transferStokItems.$inferSelect;
+export type StokOpname = typeof stokOpname.$inferSelect;
+export type StokOpnameItem = typeof stokOpnameItems.$inferSelect;
 export type AuditLog = typeof auditLog.$inferSelect;

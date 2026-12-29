@@ -160,14 +160,18 @@ test.describe("Unified 2-Level App Shell, Canonical Routes, 308 Redirects & 403 
     // Breadcrumbs hidden on /
     await expect(page.getByTestId("desktop-breadcrumbs")).toBeEmpty();
 
-    // Progressive disclosure: M2-M5 modules hidden even for Super Admin
+    // Progressive disclosure: M1+M2 modules visible, M3-M5 modules hidden even for Super Admin
     await expect(page.getByTestId("sidebar-section-menu-utama")).toBeVisible();
     await expect(
       page.getByTestId("sidebar-section-administrasi-sistem")
     ).toBeVisible();
+    await expect(page.getByTestId("sidebar-menu-gudang")).toBeVisible();
+    await expect(page.getByTestId("sidebar-menu-pemasok")).toBeVisible();
+    await expect(page.getByTestId("sidebar-menu-pelanggan")).toBeVisible();
     await expect(page.getByTestId("sidebar-section-manajemen")).toHaveCount(0);
     await expect(page.getByTestId("sidebar-menu-pembelian")).toHaveCount(0);
-    await expect(page.getByTestId("sidebar-menu-gudang")).toHaveCount(0);
+    await expect(page.getByTestId("sidebar-menu-barang-masuk")).toHaveCount(0);
+    await expect(page.getByTestId("sidebar-menu-barang-keluar")).toHaveCount(0);
 
     // Single-accordion: expanding Barang then Inventaris closes Barang
     await page.getByTestId("sidebar-menu-barang").click();
@@ -298,13 +302,17 @@ test.describe("Unified 2-Level App Shell, Canonical Routes, 308 Redirects & 403 
       "Akses Ditolak"
     );
 
-    // 3. Pemantau (Viewer): Inventaris hidden, mobile +Masuk/-Keluar hidden, 403 on /inventaris/mutasi
+    // 3. Pemantau (Viewer): sees Inventaris (Ringkasan Sisa Stok only), Gudang hidden, mobile +Masuk/-Keluar hidden, 403 on /inventaris/mutasi
     await page.goto(`${BASE_URL}/`);
     await page.getByTestId("sidebar-logout-btn").click();
     await expect(page).toHaveURL(`${BASE_URL}/login`);
 
     await loginAs(page, "viewer_shell", "ViewerSandi123!");
-    await expect(page.getByTestId("sidebar-menu-inventaris")).toHaveCount(0);
+    await expect(page.getByTestId("sidebar-menu-gudang")).toHaveCount(0);
+    await expect(page.getByTestId("sidebar-menu-inventaris")).toBeVisible();
+    await page.getByTestId("sidebar-menu-inventaris").click();
+    await expect(page.getByTestId("sidebar-sub-sisa-stok")).toBeVisible();
+    await expect(page.getByTestId("sidebar-sub-mutasi-stok")).toHaveCount(0);
 
     const viewerMutasiRes = await page.goto(`${BASE_URL}/inventaris/mutasi`);
     expect(viewerMutasiRes?.status()).toBe(403);

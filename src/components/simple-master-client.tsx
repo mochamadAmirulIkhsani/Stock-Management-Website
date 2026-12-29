@@ -12,7 +12,7 @@ interface SimpleMasterClientProps {
   title: string;
   description: string;
   singularLabel: string;
-  endpoint: "/api/kategori" | "/api/satuan";
+  endpoint: "/api/kategori" | "/api/satuan" | "/api/merek";
   placeholder: string;
   emptyMessage: string;
   isAdmin: boolean;

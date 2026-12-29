@@ -1,7 +1,7 @@
 import { and, asc, count, eq, ne, sql } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { getDb } from "@/db";
-import { barang, kategori, satuan } from "@/db/schema";
+import { barang, kategori, merek, satuan } from "@/db/schema";
 import {
   authErrorResponse,
   requireAnyPermission,
@@ -11,10 +11,10 @@ import type { PermissionCode } from "@/lib/rbac";
 import { getPgErrorCode, masterNameSchema, parsePositiveIntId } from "@/lib/master-data";
 
 export interface LookupTableConfig {
-  table: typeof kategori | typeof satuan;
-  barangFk: typeof barang.kategoriId | typeof barang.satuanId;
-  labelCapitalized: "Kategori" | "Satuan";
-  labelLower: "kategori" | "satuan";
+  table: typeof kategori | typeof satuan | typeof merek;
+  barangFk: typeof barang.kategoriId | typeof barang.satuanId | typeof barang.merekId;
+  labelCapitalized: "Kategori" | "Satuan" | "Merek";
+  labelLower: "kategori" | "satuan" | "merek";
   managePermission: PermissionCode;
 }
 
@@ -32,6 +32,14 @@ export const SATUAN_LOOKUP_CONFIG: LookupTableConfig = {
   labelCapitalized: "Satuan",
   labelLower: "satuan",
   managePermission: "satuan:manage",
+};
+
+export const MEREK_LOOKUP_CONFIG: LookupTableConfig = {
+  table: merek,
+  barangFk: barang.merekId,
+  labelCapitalized: "Merek",
+  labelLower: "merek",
+  managePermission: "merek:manage",
 };
 
 /**

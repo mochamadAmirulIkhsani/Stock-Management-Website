@@ -118,21 +118,34 @@ export const NAV_SECTIONS: readonly NavSectionDefinition[] = [
 ];
 
 /**
- * Progressive Disclosure Active-Feature Registry (#33 / Spec #34).
- * Only Milestone 1 shipped modules and submenus are active.
- * Milestone 2-5 modules remain registered in NAV_MENUS but hidden until shipped.
+ * Progressive Disclosure Active-Feature Registry (#33 / Spec #34 / Spec #43).
+ * Milestone 1 and Milestone 2 shipped modules and submenus are active.
+ * Milestone 3-5 modules remain registered in NAV_MENUS but hidden until shipped.
  */
 export const ACTIVE_FEATURE_IDS: ReadonlySet<string> = new Set([
-  // Seksi 1 — Menu Utama (M1)
+  // Seksi 1 — Menu Utama (M1 + M2.2 + M2.3 + M2.4)
   "beranda",
   "barang",
   "barang.semua",
   "barang.kategori",
+  "barang.merek",
   "barang.satuan",
   "inventaris",
+  "inventaris.sisa-stok",
   "inventaris.mutasi",
+  "inventaris.penyesuaian",
+  "inventaris.transfer",
+  "inventaris.opname",
+  "pemasok",
+  "pemasok.semua",
+  "pelanggan",
+  "pelanggan.semua",
+  "gudang",
+  "gudang.daftar",
+  "gudang.zona-lokasi",
+  "gudang.kapasitas",
 
-  // Seksi 3 — Administrasi Sistem (M1)
+  // Seksi 3 — Administrasi Sistem (M1 + M2.1 + M2.4)
   "manajemen-pengguna",
   "manajemen-pengguna.semua",
   "manajemen-pengguna.tambah",
@@ -147,6 +160,9 @@ export const ACTIVE_FEATURE_IDS: ReadonlySet<string> = new Set([
   "pengaturan.umum",
   "pengaturan.profil-usaha",
   "pengaturan.keamanan",
+  "pengaturan.gudang",
+  "pengaturan.penomoran-dokumen",
+  "pengaturan.inventaris",
 ]);
 
 export function isFeatureActive(featureId: string): boolean {
@@ -356,6 +372,20 @@ export const NAV_MENUS: readonly NavMenuDefinition[] = [
         href: "/gudang",
         requiredPermissions: ["gudang:view"],
       },
+      {
+        id: "zona-lokasi",
+        featureId: "gudang.zona-lokasi",
+        label: "Zona & Lokasi",
+        href: "/gudang/zona-lokasi",
+        requiredPermissions: ["gudang:view", "lokasi_gudang:manage"],
+      },
+      {
+        id: "kapasitas-gudang",
+        featureId: "gudang.kapasitas",
+        label: "Kapasitas Gudang",
+        href: "/gudang/kapasitas",
+        requiredPermissions: ["gudang:view"],
+      },
     ],
   },
 
@@ -525,6 +555,27 @@ export const NAV_MENUS: readonly NavMenuDefinition[] = [
         requiredPermissions: ["pengaturan:view"],
       },
       {
+        id: "pengaturan-gudang",
+        featureId: "pengaturan.gudang",
+        label: "Gudang",
+        href: "/pengaturan/gudang",
+        requiredPermissions: ["pengaturan:view"],
+      },
+      {
+        id: "penomoran-dokumen",
+        featureId: "pengaturan.penomoran-dokumen",
+        label: "Penomoran Dokumen",
+        href: "/pengaturan/penomoran-dokumen",
+        requiredPermissions: ["pengaturan:view"],
+      },
+      {
+        id: "pengaturan-inventaris",
+        featureId: "pengaturan.inventaris",
+        label: "Inventaris",
+        href: "/pengaturan/inventaris",
+        requiredPermissions: ["pengaturan:view"],
+      },
+      {
         id: "cadangan-pemulihan",
         featureId: "pengaturan.cadangan",
         label: "Cadangan & Pemulihan",
@@ -617,7 +668,7 @@ export const QUICK_CREATE_ACTIONS: readonly QuickCreateAction[] = [
     href: "/peran/buat",
     requiredPermissions: ["peran:manage"],
   },
-  // Milestone 2-5 (hidden via progressive disclosure until shipped)
+  // Milestone 2 — Active operational & master data actions
   {
     id: "transfer-stok",
     featureId: "inventaris.transfer",
@@ -920,7 +971,9 @@ const ROUTE_PERMISSION_RULES: readonly RoutePermissionRule[] = [
   { pattern: /^\/$/, requiredPermissions: ["beranda:view"] },
   { pattern: /^\/barang$/, requiredPermissions: ["barang:view"] },
   { pattern: /^\/barang\/kategori$/, requiredPermissions: ["kategori:manage"] },
+  { pattern: /^\/barang\/merek$/, requiredPermissions: ["merek:manage"] },
   { pattern: /^\/barang\/satuan$/, requiredPermissions: ["satuan:manage"] },
+  { pattern: /^\/inventaris\/sisa-stok$/, requiredPermissions: ["stok:view"] },
   {
     pattern: /^\/inventaris\/mutasi$/,
     requiredPermissions: [
@@ -929,6 +982,42 @@ const ROUTE_PERMISSION_RULES: readonly RoutePermissionRule[] = [
       "barang_keluar:view",
     ],
   },
+  {
+    pattern: /^\/inventaris\/penyesuaian$/,
+    requiredPermissions: ["penyesuaian_stok:view"],
+  },
+  {
+    pattern: /^\/inventaris\/penyesuaian\/[^/]+$/,
+    requiredPermissions: ["penyesuaian_stok:view"],
+  },
+  {
+    pattern: /^\/inventaris\/transfer$/,
+    requiredPermissions: ["transfer_stok:view"],
+  },
+  {
+    pattern: /^\/inventaris\/transfer\/buat$/,
+    requiredPermissions: ["transfer_stok:create"],
+  },
+  {
+    pattern: /^\/inventaris\/transfer\/[^/]+$/,
+    requiredPermissions: ["transfer_stok:view"],
+  },
+  {
+    pattern: /^\/inventaris\/opname$/,
+    requiredPermissions: ["stok_opname:view"],
+  },
+  {
+    pattern: /^\/inventaris\/opname\/[^/]+$/,
+    requiredPermissions: ["stok_opname:view"],
+  },
+  { pattern: /^\/pemasok$/, requiredPermissions: ["pemasok:view"] },
+  { pattern: /^\/pelanggan$/, requiredPermissions: ["pelanggan:view"] },
+  { pattern: /^\/gudang$/, requiredPermissions: ["gudang:view"] },
+  {
+    pattern: /^\/gudang\/zona-lokasi$/,
+    requiredPermissions: ["gudang:view", "lokasi_gudang:manage"],
+  },
+  { pattern: /^\/gudang\/kapasitas$/, requiredPermissions: ["gudang:view"] },
   { pattern: /^\/pengguna$/, requiredPermissions: ["pengguna:view"] },
   { pattern: /^\/pengguna\/tambah$/, requiredPermissions: ["pengguna:create"] },
   {

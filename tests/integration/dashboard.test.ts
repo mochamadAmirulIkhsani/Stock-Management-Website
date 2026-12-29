@@ -2,6 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { closePool, getDb } from "@/db";
 import { runMigrations } from "@/db/migrate";
 import { barang, mutasiStok, satuan, storeSettings, users } from "@/db/schema";
+import { resolveDefaultGudang } from "@/lib/mutasi-stok";
 import { hashPassword } from "@/lib/password";
 import { startTestDatabase, type TestDatabase } from "../helpers/pg-test-harness";
 import { getSystemRoleIds } from "../helpers/rbac-test-helper";
@@ -131,8 +132,10 @@ describe("Dashboard Metrics & Priority Lists (/api/dashboard)", () => {
     const now = new Date();
     const twoDaysAgo = new Date(now.getTime() - 48 * 60 * 60 * 1000);
 
+    const defaultGudang = await resolveDefaultGudang(db);
     await db.insert(mutasiStok).values([
       {
+        gudangId: defaultGudang.id,
         barangId: bAman.id,
         type: "MASUK",
         quantityDelta: "10.00",
@@ -142,6 +145,7 @@ describe("Dashboard Metrics & Priority Lists (/api/dashboard)", () => {
         createdAt: now,
       },
       {
+        gudangId: defaultGudang.id,
         barangId: bMenipis.id,
         type: "MASUK",
         quantityDelta: "5.50",
@@ -151,6 +155,7 @@ describe("Dashboard Metrics & Priority Lists (/api/dashboard)", () => {
         createdAt: now,
       },
       {
+        gudangId: defaultGudang.id,
         barangId: bMenipis.id,
         type: "KELUAR",
         quantityDelta: "-5.50",
@@ -160,6 +165,7 @@ describe("Dashboard Metrics & Priority Lists (/api/dashboard)", () => {
         createdAt: now,
       },
       {
+        gudangId: defaultGudang.id,
         barangId: bHabis.id,
         type: "KELUAR",
         quantityDelta: "-3.00",
@@ -230,8 +236,10 @@ describe("Dashboard Metrics & Priority Lists (/api/dashboard)", () => {
       ])
       .returning();
 
+    const defaultGudang = await resolveDefaultGudang(db);
     const baseTime = new Date("2026-12-27T01:00:00Z").getTime();
     const mutasiRows = Array.from({ length: 12 }, (_, idx) => ({
+      gudangId: defaultGudang.id,
       barangId: idx % 2 === 0 ? bSafe.id : bLow.id,
       type: (idx % 2 === 0 ? "MASUK" : "KELUAR") as "MASUK" | "KELUAR",
       quantityDelta: idx % 2 === 0 ? "2.00" : "-1.00",

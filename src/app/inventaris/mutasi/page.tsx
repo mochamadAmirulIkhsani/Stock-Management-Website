@@ -1,10 +1,10 @@
-import { asc } from "drizzle-orm";
+import { asc, desc, eq } from "drizzle-orm";
 import { redirect } from "next/navigation";
 import { MutasiClient } from "@/app/mutasi/mutasi-client";
 import { AppShell } from "@/components/app-shell";
 import { ForbiddenView } from "@/components/forbidden-view";
 import { getDb } from "@/db";
-import { users } from "@/db/schema";
+import { gudang, users } from "@/db/schema";
 import {
   getSession,
   hasAllPermissions,
@@ -60,12 +60,22 @@ export default async function InventarisMutasiPage({
   const initialBarangId = params.barangId ?? "";
 
   const db = getDb();
-  const [businessName, usersList] = await Promise.all([
+  const [businessName, usersList, gudangList] = await Promise.all([
     getShellBusinessName(),
     db
       .select({ id: users.id, username: users.username })
       .from(users)
       .orderBy(asc(users.username)),
+    db
+      .select({
+        id: gudang.id,
+        kode: gudang.kodeGudang,
+        nama: gudang.namaGudang,
+        isDefault: gudang.isDefault,
+      })
+      .from(gudang)
+      .where(eq(gudang.isArchived, false))
+      .orderBy(desc(gudang.isDefault), asc(gudang.namaGudang), asc(gudang.id)),
   ]);
 
   return (
@@ -82,6 +92,7 @@ export default async function InventarisMutasiPage({
           canVoid={canVoid}
           canExport={canExport}
           usersList={usersList}
+          gudangList={gudangList}
         />
       </main>
     </AppShell>

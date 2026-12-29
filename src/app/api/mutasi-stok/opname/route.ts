@@ -22,6 +22,7 @@ export async function POST(req: Request) {
     const db = getDb();
     const result = await recordStockOpname(db, {
       barangId: parsed.data.barangId,
+      gudangId: parsed.data.gudangId,
       actualQuantity: parsed.data.actualQuantity,
       note: parsed.data.note,
       userId: user.id,
