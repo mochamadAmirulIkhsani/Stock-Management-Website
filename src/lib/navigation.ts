@@ -148,6 +148,7 @@ export const ACTIVE_FEATURE_IDS: ReadonlySet<string> = new Set([
   "pembelian",
   "pembelian.permintaan",
   "pembelian.pesanan",
+  "pembelian.retur",
   "pemasok",
   "pemasok.semua",
   "pelanggan",
@@ -375,6 +376,13 @@ export const NAV_MENUS: readonly NavMenuDefinition[] = [
         label: "Pesanan Pembelian",
         href: "/pembelian/pesanan",
         requiredPermissions: ["pesanan_pembelian:view"],
+      },
+      {
+        id: "retur-pembelian",
+        featureId: "pembelian.retur",
+        label: "Retur Pembelian",
+        href: "/pembelian/retur",
+        requiredPermissions: ["retur_pembelian:view"],
       },
     ],
   },
@@ -1152,6 +1160,18 @@ const ROUTE_PERMISSION_RULES: readonly RoutePermissionRule[] = [
   {
     pattern: /^\/pembelian\/pesanan\/[^/]+$/,
     requiredPermissions: ["pesanan_pembelian:view"],
+  },
+  {
+    pattern: /^\/pembelian\/retur$/,
+    requiredPermissions: ["retur_pembelian:view"],
+  },
+  {
+    pattern: /^\/pembelian\/retur\/buat$/,
+    requiredPermissions: ["retur_pembelian:create"],
+  },
+  {
+    pattern: /^\/pembelian\/retur\/[^/]+$/,
+    requiredPermissions: ["retur_pembelian:view"],
   },
   { pattern: /^\/pemasok$/, requiredPermissions: ["pemasok:view"] },
   { pattern: /^\/pelanggan$/, requiredPermissions: ["pelanggan:view"] },

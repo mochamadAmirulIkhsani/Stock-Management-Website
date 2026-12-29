@@ -20,6 +20,7 @@ export const mutasiTypeEnum = pgEnum("mutasi_type", [
   "TRANSFER_KELUAR",
   "TRANSFER_MASUK",
   "REVALUASI",
+  "RETUR_PEMBELIAN",
   "VOID",
 ]);
 
@@ -858,6 +859,85 @@ export const prPoConversions = pgTable("pr_po_conversions", {
     .defaultNow(),
 });
 
+export const returPembelian = pgTable("retur_pembelian", {
+  id: serial("id").primaryKey(),
+  documentNumber: text("document_number").notNull().unique(),
+  gudangId: integer("gudang_id")
+    .notNull()
+    .references(() => gudang.id, { onDelete: "restrict" }),
+  pemasokId: integer("pemasok_id")
+    .notNull()
+    .references(() => pemasok.id, { onDelete: "restrict" }),
+  sourceType: text("source_type").notNull().default("LANGSUNG"),
+  barangMasukId: integer("barang_masuk_id").references(() => barangMasuk.id, {
+    onDelete: "restrict",
+  }),
+  pesananPembelianId: integer("pesanan_pembelian_id").references(
+    () => pesananPembelian.id,
+    { onDelete: "restrict" }
+  ),
+  returnedAt: timestamp("returned_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+  reason: text("reason").notNull(),
+  notes: text("notes"),
+  status: text("status").notNull().default("DRAFT"),
+  createdBy: integer("created_by")
+    .notNull()
+    .references(() => users.id, { onDelete: "restrict" }),
+  postedBy: integer("posted_by").references(() => users.id, {
+    onDelete: "restrict",
+  }),
+  postedAt: timestamp("posted_at", { withTimezone: true }),
+  cancelledBy: integer("cancelled_by").references(() => users.id, {
+    onDelete: "restrict",
+  }),
+  cancelledAt: timestamp("cancelled_at", { withTimezone: true }),
+  cancelNote: text("cancel_note"),
+  voidedBy: integer("voided_by").references(() => users.id, {
+    onDelete: "restrict",
+  }),
+  voidedAt: timestamp("voided_at", { withTimezone: true }),
+  voidNote: text("void_note"),
+  createdAt: timestamp("created_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+});
+
+export const returPembelianItems = pgTable("retur_pembelian_items", {
+  id: serial("id").primaryKey(),
+  returPembelianId: integer("retur_pembelian_id")
+    .notNull()
+    .references(() => returPembelian.id, { onDelete: "cascade" }),
+  barangId: integer("barang_id")
+    .notNull()
+    .references(() => barang.id, { onDelete: "restrict" }),
+  lokasiId: integer("lokasi_id").references(() => lokasiGudang.id, {
+    onDelete: "set null",
+  }),
+  barangMasukItemId: integer("barang_masuk_item_id").references(
+    () => barangMasukItems.id,
+    { onDelete: "restrict" }
+  ),
+  pesananPembelianItemId: integer("pesanan_pembelian_item_id").references(
+    () => pesananPembelianItems.id,
+    { onDelete: "restrict" }
+  ),
+  quantity: numeric("quantity", { precision: 12, scale: 2 }).notNull(),
+  unitCostSnapshot: numeric("unit_cost_snapshot", { precision: 18, scale: 4 }),
+  totalCostSnapshot: numeric("total_cost_snapshot", {
+    precision: 18,
+    scale: 2,
+  }),
+  notes: text("notes"),
+  mutasiId: integer("mutasi_id").references(() => mutasiStok.id, {
+    onDelete: "restrict",
+  }),
+});
+
 export type Role = typeof roles.$inferSelect;
 export type Permission = typeof permissions.$inferSelect;
 export type RolePermission = typeof rolePermissions.$inferSelect;
@@ -895,4 +975,6 @@ export type PermintaanPembelianItem = typeof permintaanPembelianItems.$inferSele
 export type PesananPembelian = typeof pesananPembelian.$inferSelect;
 export type PesananPembelianItem = typeof pesananPembelianItems.$inferSelect;
 export type PrPoConversion = typeof prPoConversions.$inferSelect;
+export type ReturPembelian = typeof returPembelian.$inferSelect;
+export type ReturPembelianItem = typeof returPembelianItems.$inferSelect;
 export type AuditLog = typeof auditLog.$inferSelect;

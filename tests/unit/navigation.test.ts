@@ -73,9 +73,10 @@ describe("Navigation RBAC & Progressive Disclosure", () => {
     // Unshipped M5 submenus inside active parents are still hidden until shipped
     expect(allSubmenuIds).not.toContain("cadangan-pemulihan");
 
-    // M4.1 + M4.2 Persetujuan, Pengaturan Pembelian, & Pembelian submenus are present
+    // M4.1 + M4.2 + M4.4 Persetujuan, Pengaturan Pembelian, & Pembelian submenus are present
     expect(allSubmenuIds).toContain("permintaan-pembelian");
     expect(allSubmenuIds).toContain("pesanan-pembelian");
+    expect(allSubmenuIds).toContain("retur-pembelian");
     expect(allSubmenuIds).toContain("persetujuan-menunggu");
     expect(allSubmenuIds).toContain("persetujuan-disetujui");
     expect(allSubmenuIds).toContain("persetujuan-ditolak");

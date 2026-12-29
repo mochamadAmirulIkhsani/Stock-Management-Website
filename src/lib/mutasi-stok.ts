@@ -35,6 +35,7 @@ export type MutasiType =
   | "TRANSFER_KELUAR"
   | "TRANSFER_MASUK"
   | "REVALUASI"
+  | "RETUR_PEMBELIAN"
   | "VOID";
 
 const MAX_NUMERIC_12_2_CENTS = 999999999999; // 9,999,999,999.99 * 100
@@ -452,7 +453,11 @@ export async function postWarehouseMutationsInTx(
           ? line.unitCostMicro
           : defaultBuyMicro;
       snapshot = applyMwaAddition(state, deltaQty, resultingQty, unitCostMicro);
-    } else if (line.type === "KELUAR" || line.type === "TRANSFER_KELUAR") {
+    } else if (
+      line.type === "KELUAR" ||
+      line.type === "TRANSFER_KELUAR" ||
+      line.type === "RETUR_PEMBELIAN"
+    ) {
       snapshot = applyMwaDeduction(state, deltaQty, resultingQty);
       if (line.type === "TRANSFER_KELUAR" && line.transferCostKey) {
         transferCostByKey.set(line.transferCostKey, snapshot.unitCostMicro);
@@ -1639,6 +1644,7 @@ const ALLOWED_MUTASI_TYPES = new Set<MutasiType>([
   "TRANSFER_KELUAR",
   "TRANSFER_MASUK",
   "REVALUASI",
+  "RETUR_PEMBELIAN",
   "VOID",
 ]);
 const DATE_ONLY_RE = /^\d{4}-\d{2}-\d{2}$/;
