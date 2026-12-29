@@ -1,0 +1,27 @@
+@import "tailwindcss";
+
+@theme inline {
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, monospace;
+}
+
+:root {
+  --bg-primary: #121212;
+  --bg-card: #1e1e1e;
+  --bg-hover: #252525;
+  --border-subtle: #2c2c2e;
+  --accent-primary: #00e5ff;
+  --accent-alert: #ff453a;
+  --accent-secondary: #32d74b;
+  --text-primary: #ffffff;
+  --text-secondary: #98989d;
+}
+
+body {
+  background-color: var(--bg-primary);
+  color: var(--text-primary);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}

@@ -1,0 +1,118 @@
+{
+  "version": "7",
+  "dialect": "postgresql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "7",
+      "when": 1798365001116,
+      "tag": "0000_colossal_slyde",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1798365818293,
+      "tag": "0001_wonderful_leo",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798366125815,
+      "tag": "0002_bumpy_vin_gonzales",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1798366388308,
+      "tag": "0003_slippery_miek",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1798366847986,
+      "tag": "0004_high_ender_wiggin",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1798388165982,
+      "tag": "0005_rbac_foundation",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798400000000,
+      "tag": "0006_base_settings_security",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1798500000000,
+      "tag": "0007_m2_multi_warehouse_numbering",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1798600000000,
+      "tag": "0008_m2_merek_barang_expansion",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1798700000000,
+      "tag": "0009_m2_pemasok_pelanggan",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1798800000000,
+      "tag": "0010_m2_penyesuaian_stok",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1798900000000,
+      "tag": "0011_m2_transfer_stok",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1799000000000,
+      "tag": "0012_m2_stok_opname",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1799100000000,
+      "tag": "0013_m3_valuasi_mwa_foundation",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1799200000000,
+      "tag": "0014_m3_barang_masuk",
+      "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1799300000000,
+      "tag": "0015_m3_barang_keluar",
+      "breakpoints": true
+    }
+  ]
+}

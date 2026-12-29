@@ -1,0 +1,87 @@
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-stok_app}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD harus diisi}
+      POSTGRES_DB: ${POSTGRES_DB:-stok_db}
+      TZ: ${TZ:-Asia/Jakarta}
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-stok_app} -d ${POSTGRES_DB:-stok_db}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  app:
+    image: ${APP_IMAGE:-ghcr.io/mochamadAmirulIkhsani/stock-management-website}:${APP_VERSION:-v0.1.0}
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: ${DATABASE_URL:?DATABASE_URL harus diisi}
+      AUTH_SECRET: ${AUTH_SECRET:?AUTH_SECRET harus diisi}
+      UPLOADS_DIR: /app/uploads
+      NODE_ENV: production
+      PORT: 3000
+      HOSTNAME: 0.0.0.0
+      TZ: ${TZ:-Asia/Jakarta}
+    ports:
+      - "127.0.0.1:${APP_DIRECT_PORT:-3000}:3000"
+    volumes:
+      - uploads_data:/app/uploads
+
+  caddy:
+    image: caddy:2-alpine
+    profiles: ["caddy"]
+    restart: unless-stopped
+    depends_on:
+      - app
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      DOMAIN: ${DOMAIN:-localhost}
+      CADDY_EMAIL: ${CADDY_EMAIL:-}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+  backup:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-stok_app}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD harus diisi}
+      POSTGRES_DB: ${POSTGRES_DB:-stok_db}
+      PGHOST: db
+      PGUSER: ${POSTGRES_USER:-stok_app}
+      PGPASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD harus diisi}
+      PGDATABASE: ${POSTGRES_DB:-stok_db}
+      BACKUP_DIR: /backups
+      UPLOADS_DIR: /uploads
+      BACKUP_RETENTION_DAYS: ${BACKUP_RETENTION_DAYS:-14}
+      TZ: ${TZ:-Asia/Jakarta}
+    volumes:
+      - ./backups:/backups
+      - uploads_data:/uploads:ro
+      - ./scripts/backup.sh:/usr/local/bin/backup.sh:ro
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        chmod +x /usr/local/bin/backup.sh 2>/dev/null || true
+        echo "0 2 * * * /bin/sh /usr/local/bin/backup.sh >> /var/log/backup.log 2>&1" > /etc/crontabs/root
+        crond -f -l 2
+
+volumes:
+  pg_data:
+  uploads_data:
+  caddy_data:
+  caddy_config:
