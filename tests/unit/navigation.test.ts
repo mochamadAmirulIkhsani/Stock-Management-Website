@@ -73,10 +73,12 @@ describe("Navigation RBAC & Progressive Disclosure", () => {
     // Unshipped M5 submenus inside active parents are still hidden until shipped
     expect(allSubmenuIds).not.toContain("cadangan-pemulihan");
 
-    // M4.1 + M4.2 + M4.4 Persetujuan, Pengaturan Pembelian, & Pembelian submenus are present
+    // M4.1 + M4.2 + M4.4 + M4.5 Persetujuan, Pengaturan Pembelian, Pembelian, & Kinerja Pemasok submenus are present
     expect(allSubmenuIds).toContain("permintaan-pembelian");
     expect(allSubmenuIds).toContain("pesanan-pembelian");
     expect(allSubmenuIds).toContain("retur-pembelian");
+    expect(allSubmenuIds).toContain("riwayat-pembelian");
+    expect(allSubmenuIds).toContain("kinerja-pemasok");
     expect(allSubmenuIds).toContain("persetujuan-menunggu");
     expect(allSubmenuIds).toContain("persetujuan-disetujui");
     expect(allSubmenuIds).toContain("persetujuan-ditolak");
@@ -342,6 +344,8 @@ describe("Route RBAC authorization guards", () => {
     expect(canAccessRoute(staff, "/barang/merek")).toBe(false);
     expect(canAccessRoute(staff, "/barang/satuan")).toBe(false);
     expect(canAccessRoute(staff, "/pemasok")).toBe(false);
+    expect(canAccessRoute(staff, "/pemasok/kinerja")).toBe(false);
+    expect(canAccessRoute(staff, "/pembelian/riwayat")).toBe(false);
     expect(canAccessRoute(staff, "/pelanggan")).toBe(false);
     expect(canAccessRoute(staff, "/pengguna")).toBe(false);
     expect(canAccessRoute(staff, "/peran")).toBe(false);
@@ -361,6 +365,15 @@ describe("Route RBAC authorization guards", () => {
     expect(canAccessRoute(viewer, "/barang-keluar/catat")).toBe(false);
     expect(canAccessRoute(viewer, "/barang-keluar/riwayat")).toBe(false);
     expect(canAccessRoute(viewer, "/pengguna")).toBe(false);
+    expect(canAccessRoute(viewer, "/pemasok/kinerja")).toBe(false);
+    expect(canAccessRoute(viewer, "/pembelian/riwayat")).toBe(false);
+
+    const purchasing = makeUser(
+      SYSTEM_ROLE_SLUGS.PURCHASING_STAFF,
+      DEFAULT_ROLE_PERMISSIONS.purchasing_staff
+    );
+    expect(canAccessRoute(purchasing, "/pemasok/kinerja")).toBe(true);
+    expect(canAccessRoute(purchasing, "/pembelian/riwayat")).toBe(true);
   });
 
   it("aligns /peran and /peran/hak-akses for both peran:view-only and peran:manage-only users", () => {

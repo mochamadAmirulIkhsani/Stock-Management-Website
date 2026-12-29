@@ -149,8 +149,10 @@ export const ACTIVE_FEATURE_IDS: ReadonlySet<string> = new Set([
   "pembelian.permintaan",
   "pembelian.pesanan",
   "pembelian.retur",
+  "pembelian.riwayat",
   "pemasok",
   "pemasok.semua",
+  "pemasok.kinerja",
   "pelanggan",
   "pelanggan.semua",
   "gudang",
@@ -384,6 +386,16 @@ export const NAV_MENUS: readonly NavMenuDefinition[] = [
         href: "/pembelian/retur",
         requiredPermissions: ["retur_pembelian:view"],
       },
+      {
+        id: "riwayat-pembelian",
+        featureId: "pembelian.riwayat",
+        label: "Riwayat Pembelian",
+        href: "/pembelian/riwayat",
+        requiredPermissions: [
+          "pesanan_pembelian:view",
+          "retur_pembelian:view",
+        ],
+      },
     ],
   },
   {
@@ -400,6 +412,13 @@ export const NAV_MENUS: readonly NavMenuDefinition[] = [
         label: "Semua Pemasok",
         href: "/pemasok",
         requiredPermissions: ["pemasok:view"],
+      },
+      {
+        id: "kinerja-pemasok",
+        featureId: "pemasok.kinerja",
+        label: "Kinerja Pemasok",
+        href: "/pemasok/kinerja",
+        requiredPermissions: ["kinerja_pemasok:view"],
       },
     ],
   },
@@ -1173,7 +1192,15 @@ const ROUTE_PERMISSION_RULES: readonly RoutePermissionRule[] = [
     pattern: /^\/pembelian\/retur\/[^/]+$/,
     requiredPermissions: ["retur_pembelian:view"],
   },
+  {
+    pattern: /^\/pembelian\/riwayat$/,
+    requiredPermissions: ["pesanan_pembelian:view", "retur_pembelian:view"],
+  },
   { pattern: /^\/pemasok$/, requiredPermissions: ["pemasok:view"] },
+  {
+    pattern: /^\/pemasok\/kinerja$/,
+    requiredPermissions: ["kinerja_pemasok:view"],
+  },
   { pattern: /^\/pelanggan$/, requiredPermissions: ["pelanggan:view"] },
   { pattern: /^\/gudang$/, requiredPermissions: ["gudang:view"] },
   {
