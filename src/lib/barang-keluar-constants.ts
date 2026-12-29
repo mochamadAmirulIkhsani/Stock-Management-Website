@@ -21,6 +21,8 @@ export const BARANG_KELUAR_REASON_LABELS: Record<BarangKeluarReason, string> = {
 
 export const BARANG_KELUAR_STATUSES = [
   "DRAFT",
+  "MENUNGGU_PERSETUJUAN",
+  "DITOLAK",
   "TERPOSTING",
   "DIBATALKAN",
   "DI_VOID",
@@ -30,6 +32,8 @@ export type BarangKeluarStatus = (typeof BARANG_KELUAR_STATUSES)[number];
 
 export const BARANG_KELUAR_STATUS_LABELS: Record<BarangKeluarStatus, string> = {
   DRAFT: "Draft",
+  MENUNGGU_PERSETUJUAN: "Menunggu Persetujuan",
+  DITOLAK: "Ditolak",
   TERPOSTING: "Terposting",
   DIBATALKAN: "Dibatalkan",
   DI_VOID: "Di-VOID",
@@ -40,6 +44,8 @@ export const BARANG_KELUAR_STATUS_BADGE_CLASSES: Record<
   string
 > = {
   DRAFT: "border-[#FF9F0A]/40 bg-[#FF9F0A]/15 text-[#FF9F0A]",
+  MENUNGGU_PERSETUJUAN: "border-[#00E5FF]/40 bg-[#00E5FF]/15 text-[#00E5FF]",
+  DITOLAK: "border-[#FF453A]/40 bg-[#FF453A]/15 text-[#FF453A]",
   TERPOSTING: "border-[#32D74B]/40 bg-[#32D74B]/15 text-[#32D74B]",
   DIBATALKAN: "border-[#98989D]/40 bg-[#252525] text-[#98989D]",
   DI_VOID: "border-[#FF453A]/40 bg-[#FF453A]/15 text-[#FF453A]",
@@ -101,6 +107,10 @@ export interface BarangKeluarDetail {
   externalRef: string | null;
   notes: string | null;
   status: BarangKeluarStatus;
+  submittedBy?: number | null;
+  submittedAt?: string | null;
+  rejectedReason?: string | null;
+  revisionCount?: number;
   createdBy: number;
   createdByUsername: string;
   postedBy: number | null;

@@ -1,19 +1,27 @@
 import { eq } from "drizzle-orm";
 import { z } from "zod";
-import { getDb } from "@/db";
+import { getDb, type AppDatabase } from "@/db";
 import { systemSettings } from "@/db/schema";
 import { recordAuditLog } from "@/lib/audit";
 import {
+  DEFAULT_INVENTARIS_APPROVAL_SETTINGS,
+  DEFAULT_PEMBELIAN_SETTINGS,
   SUPPORTED_CURRENCIES,
   SUPPORTED_DATE_FORMATS,
   SUPPORTED_TIMEZONES,
+  type InventarisApprovalSettings,
+  type PembelianSettings,
   type UmumSettings,
 } from "@/lib/system-settings-constants";
 
 export {
+  DEFAULT_INVENTARIS_APPROVAL_SETTINGS,
+  DEFAULT_PEMBELIAN_SETTINGS,
   SUPPORTED_CURRENCIES,
   SUPPORTED_DATE_FORMATS,
   SUPPORTED_TIMEZONES,
+  type InventarisApprovalSettings,
+  type PembelianSettings,
   type UmumSettings,
 };
 
@@ -151,8 +159,9 @@ const KEAMANAN_FIELD_LABELS: Record<keyof KeamananSettings, string> = {
   idleTimeoutMinutes: "Batas diam sesi (menit)",
 };
 
-export async function getUmumSettings(): Promise<UmumSettings> {
-  const db = getDb();
+export async function getUmumSettings(
+  db: Pick<AppDatabase, "select"> = getDb()
+): Promise<UmumSettings> {
   const [row] = await db
     .select({ value: systemSettings.value })
     .from(systemSettings)
@@ -325,4 +334,204 @@ export async function validatePasswordWithCurrentPolicy(
 ): Promise<{ valid: true } | { valid: false; message: string }> {
   const policy = await getKeamananSettings();
   return validatePasswordAgainstPolicy(password, policy);
+}
+
+const MAX_APPROVAL_THRESHOLD_IDR = 1_000_000_000_000;
+
+export const pembelianSettingsSchema = z.object({
+  defaultPpnPercent: z
+    .number({ invalid_type_error: "PPN bawaan harus berupa angka." })
+    .min(0, "PPN bawaan minimal 0%.")
+    .max(100, "PPN bawaan maksimal 100%.")
+    .transform((v) => Math.round(v * 100) / 100),
+  defaultPaymentTermsDays: z
+    .number({ invalid_type_error: "Termin pembayaran bawaan harus berupa angka." })
+    .int("Termin pembayaran bawaan harus bilangan bulat.")
+    .min(0, "Termin pembayaran minimal 0 hari.")
+    .max(365, "Termin pembayaran maksimal 365 hari."),
+  requirePrApproval: z.boolean(),
+  requirePoApproval: z.boolean(),
+  poApprovalThresholdIdr: z
+    .number({ invalid_type_error: "Ambang batas persetujuan PO harus berupa angka." })
+    .min(0, "Ambang batas persetujuan PO tidak boleh negatif.")
+    .max(
+      MAX_APPROVAL_THRESHOLD_IDR,
+      "Ambang batas persetujuan PO melebihi batas maksimum."
+    )
+    .transform((v) => Math.round(v * 100) / 100),
+  overduePoGraceDays: z
+    .number({ invalid_type_error: "Masa tenggang keterlambatan PO harus berupa angka." })
+    .int("Masa tenggang keterlambatan PO harus bilangan bulat.")
+    .min(0, "Masa tenggang minimal 0 hari.")
+    .max(90, "Masa tenggang maksimal 90 hari."),
+});
+
+export const inventarisApprovalSettingsSchema = z.object({
+  requireAdjApproval: z.boolean(),
+  requireOpnameApproval: z.boolean(),
+  requireTransferApproval: z.boolean(),
+  requireOutboundApproval: z.boolean(),
+  outboundApprovalThresholdIdr: z
+    .number({
+      invalid_type_error:
+        "Ambang batas persetujuan Barang Keluar harus berupa angka.",
+    })
+    .min(0, "Ambang batas persetujuan Barang Keluar tidak boleh negatif.")
+    .max(
+      MAX_APPROVAL_THRESHOLD_IDR,
+      "Ambang batas persetujuan Barang Keluar melebihi batas maksimum."
+    )
+    .transform((v) => Math.round(v * 100) / 100),
+});
+
+const PEMBELIAN_FIELD_LABELS: Record<keyof PembelianSettings, string> = {
+  defaultPpnPercent: "PPN bawaan (%)",
+  defaultPaymentTermsDays: "Termin pembayaran bawaan (hari)",
+  requirePrApproval: "Persetujuan Permintaan Pembelian (PR)",
+  requirePoApproval: "Persetujuan Pesanan Pembelian (PO)",
+  poApprovalThresholdIdr: "Ambang batas persetujuan PO (IDR)",
+  overduePoGraceDays: "Masa tenggang PO terlambat (hari)",
+};
+
+const INVENTARIS_APPROVAL_FIELD_LABELS: Record<
+  keyof InventarisApprovalSettings,
+  string
+> = {
+  requireAdjApproval: "Persetujuan Penyesuaian Stok (ADJ)",
+  requireOpnameApproval: "Persetujuan Stok Opname (OPN)",
+  requireTransferApproval: "Persetujuan Transfer Stok (TRF)",
+  requireOutboundApproval: "Persetujuan Barang Keluar (OUT)",
+  outboundApprovalThresholdIdr: "Ambang batas persetujuan Barang Keluar (IDR)",
+};
+
+export async function getPembelianSettings(
+  db: Pick<AppDatabase, "select"> = getDb()
+): Promise<PembelianSettings> {
+  const [row] = await db
+    .select({ value: systemSettings.value })
+    .from(systemSettings)
+    .where(eq(systemSettings.key, "pembelian"))
+    .limit(1);
+
+  if (!row) {
+    return { ...DEFAULT_PEMBELIAN_SETTINGS };
+  }
+
+  const parsed = pembelianSettingsSchema.safeParse({
+    ...DEFAULT_PEMBELIAN_SETTINGS,
+    ...(typeof row.value === "object" && row.value !== null ? row.value : {}),
+  });
+
+  return parsed.success ? parsed.data : { ...DEFAULT_PEMBELIAN_SETTINGS };
+}
+
+export async function updatePembelianSettings(
+  input: PembelianSettings,
+  actor: { id: number; username: string },
+  db: AppDatabase = getDb()
+): Promise<PembelianSettings> {
+  const previous = await getPembelianSettings(db);
+
+  await db.transaction(async (tx) => {
+    await tx
+      .insert(systemSettings)
+      .values({
+        key: "pembelian",
+        value: input,
+        updatedAt: new Date(),
+        updatedBy: actor.id,
+      })
+      .onConflictDoUpdate({
+        target: systemSettings.key,
+        set: {
+          value: input,
+          updatedAt: new Date(),
+          updatedBy: actor.id,
+        },
+      });
+
+    await recordAuditLog(
+      {
+        actorUserId: actor.id,
+        actorUsername: actor.username,
+        action: "SETTINGS_UPDATE",
+        details: formatSettingsDiff(
+          "Pengaturan Pembelian",
+          previous,
+          input,
+          PEMBELIAN_FIELD_LABELS
+        ),
+      },
+      tx
+    );
+  });
+
+  return input;
+}
+
+export async function getInventarisApprovalSettings(
+  db: Pick<AppDatabase, "select"> = getDb()
+): Promise<InventarisApprovalSettings> {
+  const [row] = await db
+    .select({ value: systemSettings.value })
+    .from(systemSettings)
+    .where(eq(systemSettings.key, "inventaris"))
+    .limit(1);
+
+  if (!row) {
+    return { ...DEFAULT_INVENTARIS_APPROVAL_SETTINGS };
+  }
+
+  const parsed = inventarisApprovalSettingsSchema.safeParse({
+    ...DEFAULT_INVENTARIS_APPROVAL_SETTINGS,
+    ...(typeof row.value === "object" && row.value !== null ? row.value : {}),
+  });
+
+  return parsed.success
+    ? parsed.data
+    : { ...DEFAULT_INVENTARIS_APPROVAL_SETTINGS };
+}
+
+export async function updateInventarisApprovalSettings(
+  input: InventarisApprovalSettings,
+  actor: { id: number; username: string },
+  db: AppDatabase = getDb()
+): Promise<InventarisApprovalSettings> {
+  const previous = await getInventarisApprovalSettings(db);
+
+  await db.transaction(async (tx) => {
+    await tx
+      .insert(systemSettings)
+      .values({
+        key: "inventaris",
+        value: input,
+        updatedAt: new Date(),
+        updatedBy: actor.id,
+      })
+      .onConflictDoUpdate({
+        target: systemSettings.key,
+        set: {
+          value: input,
+          updatedAt: new Date(),
+          updatedBy: actor.id,
+        },
+      });
+
+    await recordAuditLog(
+      {
+        actorUserId: actor.id,
+        actorUsername: actor.username,
+        action: "SETTINGS_UPDATE",
+        details: formatSettingsDiff(
+          "Pengaturan Persetujuan Inventaris",
+          previous,
+          input,
+          INVENTARIS_APPROVAL_FIELD_LABELS
+        ),
+      },
+      tx
+    );
+  });
+
+  return input;
 }

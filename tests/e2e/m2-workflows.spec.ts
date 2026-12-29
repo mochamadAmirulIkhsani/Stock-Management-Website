@@ -96,6 +96,13 @@ test.describe("Milestone 2 End-to-End Workflows (Desktop 1280px, Mobile 390px, R
     await db.insert(satuan).values([{ name: "pcs" }, { name: "dus" }]);
     await db.insert(kategori).values([{ name: "Minuman" }, { name: "Sembako" }]);
 
+    // M2 direct ADJ/OPN workflow test disables M4 default approval gates
+    await testDb.pool.query(
+      `UPDATE system_settings
+       SET value = '{"requireAdjApproval":false,"requireOpnameApproval":false,"requireTransferApproval":false,"requireOutboundApproval":false,"outboundApprovalThresholdIdr":0}'::jsonb
+       WHERE key = 'inventaris'`
+    );
+
     const nextBin = path.resolve(
       process.cwd(),
       "node_modules",
@@ -150,9 +157,9 @@ test.describe("Milestone 2 End-to-End Workflows (Desktop 1280px, Mobile 390px, R
     await expect(sidebar).toContainText("Pemasok");
     await expect(sidebar).toContainText("Pelanggan");
     await expect(sidebar).toContainText("Gudang");
-    // M3-M5 hidden
-    await expect(sidebar).not.toContainText("Pembelian");
-    await expect(sidebar).not.toContainText("Persetujuan");
+    // M4 active; M5 hidden
+    await expect(sidebar).toContainText("Pembelian");
+    await expect(sidebar).toContainText("Persetujuan");
     await expect(sidebar).not.toContainText("Laporan & Analitik");
     await expect(sidebar).not.toContainText("Notifikasi");
 
@@ -269,7 +276,7 @@ test.describe("Milestone 2 End-to-End Workflows (Desktop 1280px, Mobile 390px, R
     await expect(page).toHaveURL(/\/inventaris\/penyesuaian\/\d+$/);
     createdAdjNumber = (await page.locator("h1").innerText()).trim();
     expect(createdAdjNumber).toMatch(/^ADJ-/);
-    await page.getByRole("button", { name: "Posting Penyesuaian" }).click();
+    await page.getByRole("button", { name: "Ajukan / Posting" }).click();
     await expect(page.getByText("Selesai").first()).toBeVisible();
 
     // 9. Transfer Stok (TRF) via Quick Create: 2-step Dispatch -> Receive (10 pcs)
@@ -322,7 +329,7 @@ test.describe("Milestone 2 End-to-End Workflows (Desktop 1280px, Mobile 390px, R
     await page.getByRole("button", { name: "Simpan Draf" }).click();
     await expect(page.getByText(/berhasil disimpan/i)).toBeVisible();
 
-    await page.getByRole("button", { name: "Finalisasi Stok Opname" }).click();
+    await page.getByRole("button", { name: "Ajukan / Finalisasi" }).click();
     await expect(page.getByText("Selesai").first()).toBeVisible();
 
     // 11. Expanded Global Search (Ctrl+K): barcode, M2 master data, and ADJ/TRF/OPN documents

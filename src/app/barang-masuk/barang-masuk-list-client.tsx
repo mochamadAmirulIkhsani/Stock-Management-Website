@@ -311,7 +311,18 @@ export function BarangMasukListClient({
                         )}
                       </td>
                       <td className="px-4 py-3 text-xs text-[#98989D]">
-                        {BARANG_MASUK_SOURCE_TYPE_LABEL[doc.sourceType]}
+                        <div>
+                          {BARANG_MASUK_SOURCE_TYPE_LABEL[doc.sourceType]}
+                        </div>
+                        {doc.pesananPembelianId &&
+                          doc.pesananPembelianNumber && (
+                            <Link
+                              href={`/pembelian/pesanan/${doc.pesananPembelianId}`}
+                              className="mt-0.5 inline-block font-mono text-[#00E5FF] hover:underline"
+                            >
+                              {doc.pesananPembelianNumber}
+                            </Link>
+                          )}
                       </td>
                       <td className="px-4 py-3 text-right text-[#E5E5EA]">
                         {doc.lineCount}

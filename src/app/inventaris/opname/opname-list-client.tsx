@@ -49,6 +49,10 @@ function statusBadgeClass(status: StokOpnameStatus): string {
   switch (status) {
     case "DRAFT":
       return "border-[#FF9F0A]/40 bg-[#FF9F0A]/10 text-[#FF9F0A]";
+    case "MENUNGGU_PERSETUJUAN":
+      return "border-[#00E5FF]/40 bg-[#00E5FF]/10 text-[#00E5FF]";
+    case "DITOLAK":
+      return "border-[#FF453A]/40 bg-[#FF453A]/15 text-[#FF453A]";
     case "SELESAI":
       return "border-[#32D74B]/40 bg-[#32D74B]/10 text-[#32D74B]";
     case "DIBATALKAN":

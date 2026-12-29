@@ -19,6 +19,7 @@ export async function GET(req: Request) {
     const to = url.searchParams.get("to") ?? undefined;
     const gudangIdRaw = url.searchParams.get("gudangId");
     const pemasokIdRaw = url.searchParams.get("pemasokId");
+    const pesananPembelianIdRaw = url.searchParams.get("pesananPembelianId");
     const pageRaw = url.searchParams.get("page");
     const pageSizeRaw = url.searchParams.get("pageSize");
 
@@ -27,6 +28,9 @@ export async function GET(req: Request) {
       : undefined;
     const pemasokId = pemasokIdRaw
       ? (parsePositiveIntId(pemasokIdRaw) ?? undefined)
+      : undefined;
+    const pesananPembelianId = pesananPembelianIdRaw
+      ? (parsePositiveIntId(pesananPembelianIdRaw) ?? undefined)
       : undefined;
     const page = pageRaw ? (parsePositiveIntId(pageRaw) ?? 1) : 1;
     const pageSize = pageSizeRaw ? (parsePositiveIntId(pageSizeRaw) ?? 20) : 20;
@@ -37,6 +41,7 @@ export async function GET(req: Request) {
       sourceType,
       gudangId,
       pemasokId,
+      pesananPembelianId,
       from,
       to,
       page,

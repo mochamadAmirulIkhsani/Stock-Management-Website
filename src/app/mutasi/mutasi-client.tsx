@@ -44,6 +44,7 @@ interface MutasiItem {
     | "TRANSFER_KELUAR"
     | "TRANSFER_MASUK"
     | "REVALUASI"
+    | "RETUR_PEMBELIAN"
     | "VOID";
   quantityDelta: string;
   resultingBalance: string;
@@ -798,6 +799,7 @@ export function MutasiClient({
                 <option value="TRANSFER_KELUAR">TRANSFER_KELUAR</option>
                 <option value="TRANSFER_MASUK">TRANSFER_MASUK</option>
                 <option value="REVALUASI">REVALUASI</option>
+                <option value="RETUR_PEMBELIAN">RETUR_PEMBELIAN</option>
                 <option value="VOID">VOID</option>
               </select>
             </div>
@@ -890,7 +892,9 @@ export function MutasiClient({
                     const dotColor =
                       row.type === "MASUK" || row.type === "TRANSFER_MASUK"
                         ? "bg-[#32D74B]"
-                        : row.type === "KELUAR" || row.type === "TRANSFER_KELUAR"
+                        : row.type === "KELUAR" ||
+                            row.type === "TRANSFER_KELUAR" ||
+                            row.type === "RETUR_PEMBELIAN"
                           ? "bg-[#FF453A]"
                           : row.type === "OPNAME" || row.type === "PENYESUAIAN"
                             ? "bg-[#FF9F0A]"

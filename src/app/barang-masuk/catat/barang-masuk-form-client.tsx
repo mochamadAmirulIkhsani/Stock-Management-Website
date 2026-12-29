@@ -47,10 +47,39 @@ interface StockDefaultRow {
   sisaStok: string;
 }
 
+interface ReceivablePoItemOption {
+  poItemId: number;
+  barangId: number;
+  kodeSku: string;
+  namaBarang: string;
+  satuanName: string;
+  quantityOrdered: string;
+  quantityReceived: string;
+  quantityRemaining: string;
+  netUnitPrice: string;
+}
+
+interface ReceivablePoOption {
+  id: number;
+  documentNumber: string;
+  gudangId: number;
+  gudangKode: string;
+  gudangNama: string;
+  pemasokId: number;
+  pemasokKode: string;
+  pemasokNama: string;
+  status: string;
+  items: ReceivablePoItemOption[];
+}
+
 interface LineDraft {
   key: string;
   barangId: string;
   lokasiId: string;
+  pesananPembelianItemId: number | null;
+  poOrdered?: string;
+  poReceived?: string;
+  poRemaining?: string;
   quantity: string;
   hargaBeliSatuan: string;
   notes: string;
@@ -62,6 +91,8 @@ interface Props {
   locations: LocationOption[];
   barangOptions: BarangOption[];
   stockDefaults: StockDefaultRow[];
+  receivablePos?: ReceivablePoOption[];
+  initialPoId?: number | null;
 }
 
 function toLocalDateTimeInput(date = new Date()): string {
@@ -89,15 +120,65 @@ export function BarangMasukFormClient({
   locations,
   barangOptions,
   stockDefaults,
+  receivablePos = [],
+  initialPoId = null,
 }: Props) {
   const router = useRouter();
   const defaultWarehouse =
     warehouses.find((w) => w.isDefault) ?? warehouses[0] ?? null;
 
-  const [gudangId, setGudangId] = useState<string>(
-    defaultWarehouse ? String(defaultWarehouse.id) : ""
+  const matchedInitialPo =
+    initialPoId !== null
+      ? (receivablePos.find((p) => p.id === initialPoId) ?? null)
+      : null;
+
+  const stockDefaultMap = useMemo(() => {
+    const map = new Map<string, StockDefaultRow>();
+    for (const row of stockDefaults) {
+      map.set(`${row.gudangId}:${row.barangId}`, row);
+    }
+    return map;
+  }, [stockDefaults]);
+
+  const buildLinesFromPo = (po: ReceivablePoOption): LineDraft[] =>
+    po.items.map((item, idx) => {
+      const stockRec = stockDefaults.find(
+        (r) => r.gudangId === po.gudangId && r.barangId === item.barangId
+      );
+      return {
+        key: `po-${po.id}-item-${item.poItemId}-${idx}`,
+        barangId: String(item.barangId),
+        lokasiId:
+          stockRec && stockRec.lokasiId !== null
+            ? String(stockRec.lokasiId)
+            : "",
+        pesananPembelianItemId: item.poItemId,
+        poOrdered: item.quantityOrdered,
+        poReceived: item.quantityReceived,
+        poRemaining: item.quantityRemaining,
+        quantity: item.quantityRemaining,
+        hargaBeliSatuan: item.netUnitPrice,
+        notes: "",
+      };
+    });
+
+  const [sourceType, setSourceType] = useState<
+    "LANGSUNG" | "PESANAN_PEMBELIAN"
+  >(matchedInitialPo ? "PESANAN_PEMBELIAN" : "LANGSUNG");
+  const [selectedPoId, setSelectedPoId] = useState<string>(
+    matchedInitialPo ? String(matchedInitialPo.id) : ""
   );
-  const [pemasokId, setPemasokId] = useState<string>("");
+
+  const [gudangId, setGudangId] = useState<string>(
+    matchedInitialPo
+      ? String(matchedInitialPo.gudangId)
+      : defaultWarehouse
+        ? String(defaultWarehouse.id)
+        : ""
+  );
+  const [pemasokId, setPemasokId] = useState<string>(
+    matchedInitialPo ? String(matchedInitialPo.pemasokId) : ""
+  );
   const [receivedAt, setReceivedAt] = useState<string>(() =>
     toLocalDateTimeInput()
   );
@@ -108,32 +189,39 @@ export function BarangMasukFormClient({
   const [scanFeedback, setScanFeedback] = useState<string | null>(null);
   const scanRef = useRef<HTMLInputElement>(null);
 
-  const [lines, setLines] = useState<LineDraft[]>([
-    {
-      key: "line-1",
-      barangId: "",
-      lokasiId: "",
-      quantity: "1",
-      hargaBeliSatuan: "0",
-      notes: "",
-    },
-  ]);
+  const [lines, setLines] = useState<LineDraft[]>(() =>
+    matchedInitialPo
+      ? buildLinesFromPo(matchedInitialPo)
+      : [
+          {
+            key: "line-1",
+            barangId: "",
+            lokasiId: "",
+            pesananPembelianItemId: null,
+            quantity: "1",
+            hargaBeliSatuan: "0",
+            notes: "",
+          },
+        ]
+  );
 
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const selectedPo = useMemo(
+    () =>
+      selectedPoId
+        ? (receivablePos.find((p) => String(p.id) === selectedPoId) ?? null)
+        : null,
+    [receivablePos, selectedPoId]
+  );
+
+  const isPoMode = sourceType === "PESANAN_PEMBELIAN";
 
   const warehouseLocations = useMemo(() => {
     const gId = Number(gudangId);
     return locations.filter((l) => l.gudangId === gId);
   }, [locations, gudangId]);
-
-  const stockDefaultMap = useMemo(() => {
-    const map = new Map<string, StockDefaultRow>();
-    for (const row of stockDefaults) {
-      map.set(`${row.gudangId}:${row.barangId}`, row);
-    }
-    return map;
-  }, [stockDefaults]);
 
   const barangById = useMemo(
     () => new Map(barangOptions.map((b) => [b.id, b])),
@@ -148,6 +236,51 @@ export function BarangMasukFormClient({
     const defaultLokasi =
       stockRec && stockRec.lokasiId !== null ? String(stockRec.lokasiId) : "";
     return { defaultPrice, defaultLokasi };
+  };
+
+  const handleSourceTypeChange = (
+    nextSource: "LANGSUNG" | "PESANAN_PEMBELIAN"
+  ) => {
+    setError(null);
+    setSourceType(nextSource);
+    if (nextSource === "LANGSUNG") {
+      setSelectedPoId("");
+      setLines([
+        {
+          key: `line-${Date.now()}`,
+          barangId: "",
+          lokasiId: "",
+          pesananPembelianItemId: null,
+          quantity: "1",
+          hargaBeliSatuan: "0",
+          notes: "",
+        },
+      ]);
+    } else {
+      const firstPo = receivablePos[0] ?? null;
+      if (firstPo) {
+        setSelectedPoId(String(firstPo.id));
+        setGudangId(String(firstPo.gudangId));
+        setPemasokId(String(firstPo.pemasokId));
+        setLines(buildLinesFromPo(firstPo));
+      } else {
+        setSelectedPoId("");
+        setLines([]);
+      }
+    }
+  };
+
+  const handleSelectPo = (nextPoId: string) => {
+    setError(null);
+    setSelectedPoId(nextPoId);
+    const po = receivablePos.find((p) => String(p.id) === nextPoId) ?? null;
+    if (!po) {
+      setLines([]);
+      return;
+    }
+    setGudangId(String(po.gudangId));
+    setPemasokId(String(po.pemasokId));
+    setLines(buildLinesFromPo(po));
   };
 
   const handleWarehouseChange = (nextGudangId: string) => {
@@ -247,6 +380,7 @@ export function BarangMasukFormClient({
           key: `line-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
           barangId: String(matched.id),
           lokasiId: defaultLokasi,
+          pesananPembelianItemId: null,
           quantity: "1",
           hargaBeliSatuan: defaultPrice,
           notes: "",
@@ -268,6 +402,7 @@ export function BarangMasukFormClient({
         key: `line-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
         barangId: "",
         lokasiId: "",
+        pesananPembelianItemId: null,
         quantity: "1",
         hargaBeliSatuan: "0",
         notes: "",
@@ -311,6 +446,11 @@ export function BarangMasukFormClient({
       return;
     }
 
+    if (isPoMode && !selectedPoId) {
+      setError("Pesanan Pembelian wajib dipilih.");
+      return;
+    }
+
     const validItems = lines.filter((l) => l.barangId !== "");
     if (validItems.length === 0) {
       setError("Minimal satu baris barang wajib dipilih.");
@@ -321,7 +461,8 @@ export function BarangMasukFormClient({
     try {
       const payload = {
         gudangId: Number(gudangId),
-        sourceType: "LANGSUNG",
+        sourceType,
+        pesananPembelianId: isPoMode ? Number(selectedPoId) : null,
         pemasokId: pemasokId ? Number(pemasokId) : null,
         receivedAt: receivedAt ? new Date(receivedAt).toISOString() : null,
         externalRef: externalRef.trim() || null,
@@ -330,6 +471,7 @@ export function BarangMasukFormClient({
         items: validItems.map((l) => ({
           barangId: Number(l.barangId),
           lokasiId: l.lokasiId ? Number(l.lokasiId) : null,
+          pesananPembelianItemId: isPoMode ? l.pesananPembelianItemId : null,
           quantity: l.quantity.trim(),
           hargaBeliSatuan: l.hargaBeliSatuan.trim(),
           notes: l.notes.trim() || null,
@@ -364,8 +506,9 @@ export function BarangMasukFormClient({
             Catat Barang Masuk
           </h1>
           <p className="mt-1 text-sm text-[#98989D]">
-            Buat dokumen penerimaan barang multi-baris (Penerimaan Langsung)
-            untuk memperbarui Sisa Stok dan Biaya Rata-Rata Satuan.
+            Buat dokumen penerimaan barang multi-baris (Penerimaan Langsung atau
+            Dari Pesanan Pembelian) untuk memperbarui Sisa Stok dan Biaya
+            Rata-Rata Satuan.
           </p>
         </div>
         <Link
@@ -387,6 +530,75 @@ export function BarangMasukFormClient({
         <h2 className="mb-4 text-sm font-semibold uppercase tracking-wider text-[#98989D]">
           Informasi Dokumen
         </h2>
+
+        {/* Source Type Toggle */}
+        <div className="mb-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <div>
+            <label className="mb-1.5 block text-xs font-medium text-[#E5E5EA]">
+              Sumber Penerimaan <span className="text-[#FF453A]">*</span>
+            </label>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => handleSourceTypeChange("LANGSUNG")}
+                className={`flex-1 rounded-lg border px-3 py-2 text-sm font-medium transition ${
+                  !isPoMode
+                    ? "border-[#00E5FF] bg-[#00E5FF]/15 text-[#00E5FF]"
+                    : "border-[#2C2C2E] bg-[#121212] text-[#98989D] hover:text-white"
+                }`}
+              >
+                Penerimaan Langsung
+              </button>
+              <button
+                type="button"
+                onClick={() => handleSourceTypeChange("PESANAN_PEMBELIAN")}
+                className={`flex-1 rounded-lg border px-3 py-2 text-sm font-medium transition ${
+                  isPoMode
+                    ? "border-[#00E5FF] bg-[#00E5FF]/15 text-[#00E5FF]"
+                    : "border-[#2C2C2E] bg-[#121212] text-[#98989D] hover:text-white"
+                }`}
+              >
+                Dari Pesanan Pembelian
+              </button>
+            </div>
+          </div>
+
+          {isPoMode && (
+            <div>
+              <div className="mb-1.5 flex items-center justify-between">
+                <label className="block text-xs font-medium text-[#E5E5EA]">
+                  Pilih Pesanan Pembelian (PO){" "}
+                  <span className="text-[#FF453A]">*</span>
+                </label>
+                {selectedPo && (
+                  <Link
+                    href={`/pembelian/pesanan/${selectedPo.id}`}
+                    className="font-mono text-xs text-[#00E5FF] hover:underline"
+                  >
+                    Lihat {selectedPo.documentNumber} →
+                  </Link>
+                )}
+              </div>
+              <select
+                value={selectedPoId}
+                onChange={(e) => handleSelectPo(e.target.value)}
+                className="w-full rounded-lg border border-[#00E5FF]/50 bg-[#121212] px-3 py-2 text-sm text-white focus:border-[#00E5FF] focus:outline-none"
+              >
+                <option value="">
+                  {receivablePos.length === 0
+                    ? "Tidak ada PO yang siap diterima"
+                    : "Pilih PO (Diterbitkan / Diterima Sebagian)..."}
+                </option>
+                {receivablePos.map((po) => (
+                  <option key={po.id} value={po.id}>
+                    {po.documentNumber} — {po.pemasokNama} ({po.gudangKode})
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+        </div>
+
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
           <div>
             <label className="mb-1.5 block text-xs font-medium text-[#E5E5EA]">
@@ -394,8 +606,9 @@ export function BarangMasukFormClient({
             </label>
             <select
               value={gudangId}
+              disabled={isPoMode}
               onChange={(e) => handleWarehouseChange(e.target.value)}
-              className="w-full rounded-lg border border-[#2C2C2E] bg-[#121212] px-3 py-2 text-sm text-white focus:border-[#00E5FF] focus:outline-none"
+              className="w-full rounded-lg border border-[#2C2C2E] bg-[#121212] px-3 py-2 text-sm text-white focus:border-[#00E5FF] focus:outline-none disabled:opacity-60"
             >
               <option value="">Pilih Gudang</option>
               {warehouses.map((w) => (
@@ -408,12 +621,13 @@ export function BarangMasukFormClient({
 
           <div>
             <label className="mb-1.5 block text-xs font-medium text-[#E5E5EA]">
-              Pemasok (Opsional)
+              Pemasok {isPoMode ? "(Dari PO)" : "(Opsional)"}
             </label>
             <select
               value={pemasokId}
+              disabled={isPoMode}
               onChange={(e) => setPemasokId(e.target.value)}
-              className="w-full rounded-lg border border-[#2C2C2E] bg-[#121212] px-3 py-2 text-sm text-white focus:border-[#00E5FF] focus:outline-none"
+              className="w-full rounded-lg border border-[#2C2C2E] bg-[#121212] px-3 py-2 text-sm text-white focus:border-[#00E5FF] focus:outline-none disabled:opacity-60"
             >
               <option value="">Tanpa Pemasok</option>
               {suppliers.map((s) => (
@@ -466,51 +680,73 @@ export function BarangMasukFormClient({
         </div>
       </div>
 
-      {/* Scanner Input */}
-      <form
-        onSubmit={handleScanSubmit}
-        className="rounded-xl border border-[#00E5FF]/30 bg-[#1E1E1E] p-4"
-      >
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-          <div className="flex-1">
-            <label className="mb-1 block text-xs font-medium text-[#00E5FF]">
-              Pindai Barcode atau Kode SKU (Tekan Enter untuk menambah / tambah
-              jumlah)
-            </label>
-            <input
-              ref={scanRef}
-              type="text"
-              value={scanInput}
-              onChange={(e) => setScanInput(e.target.value)}
-              placeholder="Pindai barcode atau ketik Kode SKU..."
-              className="w-full rounded-lg border border-[#2C2C2E] bg-[#121212] px-3 py-2 font-mono text-sm text-white placeholder-[#636366] focus:border-[#00E5FF] focus:outline-none"
-            />
+      {/* Scanner Input (Direct receiving only) */}
+      {!isPoMode && (
+        <form
+          onSubmit={handleScanSubmit}
+          className="rounded-xl border border-[#00E5FF]/30 bg-[#1E1E1E] p-4"
+        >
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+            <div className="flex-1">
+              <label className="mb-1 block text-xs font-medium text-[#00E5FF]">
+                Pindai Barcode atau Kode SKU (Tekan Enter untuk menambah / tambah
+                jumlah)
+              </label>
+              <input
+                ref={scanRef}
+                type="text"
+                value={scanInput}
+                onChange={(e) => setScanInput(e.target.value)}
+                placeholder="Pindai barcode atau ketik Kode SKU..."
+                className="w-full rounded-lg border border-[#2C2C2E] bg-[#121212] px-3 py-2 font-mono text-sm text-white placeholder-[#636366] focus:border-[#00E5FF] focus:outline-none"
+              />
+            </div>
+            <button
+              type="submit"
+              className="mt-5 rounded-lg bg-[#252525] px-4 py-2 text-sm font-medium text-[#00E5FF] border border-[#00E5FF]/40 hover:bg-[#00E5FF]/10"
+            >
+              Tambah via Pindai
+            </button>
           </div>
-          <button
-            type="submit"
-            className="mt-5 rounded-lg bg-[#252525] px-4 py-2 text-sm font-medium text-[#00E5FF] border border-[#00E5FF]/40 hover:bg-[#00E5FF]/10"
-          >
-            Tambah via Pindai
-          </button>
-        </div>
-        {scanFeedback && (
-          <p className="mt-2 text-xs text-[#E5E5EA]">{scanFeedback}</p>
-        )}
-      </form>
+          {scanFeedback && (
+            <p className="mt-2 text-xs text-[#E5E5EA]">{scanFeedback}</p>
+          )}
+        </form>
+      )}
 
       {/* Multi-line Items */}
       <div className="rounded-xl border border-[#2C2C2E] bg-[#1E1E1E] p-5">
         <div className="mb-4 flex items-center justify-between">
-          <h2 className="text-sm font-semibold uppercase tracking-wider text-[#98989D]">
-            Daftar Barang Diterima
-          </h2>
-          <button
-            type="button"
-            onClick={addEmptyLine}
-            className="rounded-lg border border-[#2C2C2E] bg-[#252525] px-3 py-1.5 text-xs font-medium text-[#00E5FF] hover:border-[#00E5FF]/50"
-          >
-            + Tambah Baris
-          </button>
+          <div>
+            <h2 className="text-sm font-semibold uppercase tracking-wider text-[#98989D]">
+              Daftar Barang Diterima
+            </h2>
+            {isPoMode && selectedPo && (
+              <p className="mt-0.5 text-xs text-[#98989D]">
+                Harga beli satuan menggunakan Harga Netto PO (setelah diskon
+                baris, tanpa PPN) untuk valuasi MWA.
+              </p>
+            )}
+          </div>
+          {!isPoMode ? (
+            <button
+              type="button"
+              onClick={addEmptyLine}
+              className="rounded-lg border border-[#2C2C2E] bg-[#252525] px-3 py-1.5 text-xs font-medium text-[#00E5FF] hover:border-[#00E5FF]/50"
+            >
+              + Tambah Baris
+            </button>
+          ) : (
+            selectedPo && (
+              <button
+                type="button"
+                onClick={() => setLines(buildLinesFromPo(selectedPo))}
+                className="rounded-lg border border-[#2C2C2E] bg-[#252525] px-3 py-1.5 text-xs font-medium text-[#00E5FF] hover:border-[#00E5FF]/50"
+              >
+                Muat Ulang Sisa Baris PO
+              </button>
+            )
+          )}
         </div>
 
         <div className="space-y-3">
@@ -536,10 +772,11 @@ export function BarangMasukFormClient({
                     </label>
                     <select
                       value={line.barangId}
+                      disabled={isPoMode}
                       onChange={(e) =>
                         handleLineBarangChange(line.key, e.target.value)
                       }
-                      className="w-full rounded-lg border border-[#2C2C2E] bg-[#1E1E1E] px-2.5 py-2 text-sm text-white focus:border-[#00E5FF] focus:outline-none"
+                      className="w-full rounded-lg border border-[#2C2C2E] bg-[#1E1E1E] px-2.5 py-2 text-sm text-white focus:border-[#00E5FF] focus:outline-none disabled:opacity-70"
                     >
                       <option value="">Pilih Barang...</option>
                       {barangOptions.map((b) => (
@@ -548,6 +785,15 @@ export function BarangMasukFormClient({
                         </option>
                       ))}
                     </select>
+                    {isPoMode && line.poRemaining && (
+                      <div className="mt-1 text-[11px] text-[#98989D]">
+                        PO Dipesan: {line.poOrdered} · Diterima:{" "}
+                        {line.poReceived} ·{" "}
+                        <span className="text-[#FFB300]">
+                          Sisa: {line.poRemaining}
+                        </span>
+                      </div>
+                    )}
                   </div>
 
                   <div className="lg:col-span-2">
@@ -599,11 +845,14 @@ export function BarangMasukFormClient({
 
                   <div className="lg:col-span-2">
                     <label className="mb-1 block text-xs text-[#98989D]">
-                      Harga Beli Satuan (IDR)
+                      {isPoMode
+                        ? "Harga Netto PO (IDR)"
+                        : "Harga Beli Satuan (IDR)"}
                     </label>
                     <input
                       type="text"
                       inputMode="decimal"
+                      readOnly={isPoMode}
                       value={line.hargaBeliSatuan}
                       onChange={(e) =>
                         setLines((prev) =>
@@ -614,7 +863,7 @@ export function BarangMasukFormClient({
                           )
                         )
                       }
-                      className="w-full rounded-lg border border-[#2C2C2E] bg-[#1E1E1E] px-2.5 py-2 font-mono text-sm text-white focus:border-[#00E5FF] focus:outline-none"
+                      className={`w-full rounded-lg border border-[#2C2C2E] bg-[#1E1E1E] px-2.5 py-2 font-mono text-sm text-white focus:border-[#00E5FF] focus:outline-none ${isPoMode ? "opacity-70" : ""}`}
                     />
                   </div>
 

@@ -21,7 +21,14 @@ import {
   parseDecimalToCents,
   postWarehouseMutationsInTx,
   voidDocumentMutationsInTx,
+  type LedgerTx,
 } from "@/lib/mutasi-stok";
+import {
+  createApprovalRequestInTx,
+  PersetujuanError,
+  withdrawActiveApprovalInTx,
+} from "@/lib/persetujuan-core";
+import { getInventarisApprovalSettings } from "@/lib/system-settings";
 import { parseUnitCostToMicro } from "@/lib/valuasi-stok-constants";
 import {
   PENYESUAIAN_STATUSES,
@@ -255,6 +262,10 @@ export async function getPenyesuaianStokById(
       reasonName: adjustmentReasons.name,
       note: penyesuaianStok.note,
       status: penyesuaianStok.status,
+      submittedBy: penyesuaianStok.submittedBy,
+      submittedAt: penyesuaianStok.submittedAt,
+      rejectedReason: penyesuaianStok.rejectedReason,
+      revisionCount: penyesuaianStok.revisionCount,
       postedAt: penyesuaianStok.postedAt,
       postedBy: penyesuaianStok.postedBy,
       voidNote: penyesuaianStok.voidNote,
@@ -279,7 +290,7 @@ export async function getPenyesuaianStokById(
 
   const userIds = Array.from(
     new Set(
-      [header.createdBy, header.postedBy, header.voidedBy].filter(
+      [header.createdBy, header.submittedBy, header.postedBy, header.voidedBy].filter(
         (uid): uid is number => typeof uid === "number"
       )
     )
@@ -353,6 +364,12 @@ export async function getPenyesuaianStokById(
     reasonName: header.reasonName,
     note: header.note,
     status: header.status as PenyesuaianStatus,
+    submittedAt: header.submittedAt ? header.submittedAt.toISOString() : null,
+    submittedByUsername: header.submittedBy
+      ? (usernameById.get(header.submittedBy) ?? null)
+      : null,
+    rejectedReason: header.rejectedReason ?? null,
+    revisionCount: header.revisionCount,
     postedAt: header.postedAt ? header.postedAt.toISOString() : null,
     postedByUsername: header.postedBy
       ? (usernameById.get(header.postedBy) ?? null)
@@ -536,9 +553,11 @@ export async function updatePenyesuaianDraft(
         404
       );
     }
-    if (existing.status !== "DRAFT") {
+    if (existing.status !== "DRAFT" && existing.status !== "DITOLAK") {
       throw new PenyesuaianStokError(
-        "Hanya dokumen berstatus Draft yang dapat diubah.",
+        existing.status === "MENUNGGU_PERSETUJUAN"
+          ? "Dokumen sedang menunggu persetujuan. Tarik kembali terlebih dahulu untuk mengubah."
+          : "Hanya dokumen berstatus Draft atau Ditolak yang dapat diubah.",
         409
       );
     }
@@ -577,12 +596,155 @@ export async function updatePenyesuaianDraft(
   return detail;
 }
 
+export async function executePostPenyesuaianInTx(
+  tx: LedgerTx,
+  id: number,
+  actor: { id: number; username: string },
+  options?: { allowedStatuses?: readonly string[] }
+): Promise<void> {
+  const allowedStatuses = options?.allowedStatuses ?? ["DRAFT", "DITOLAK"];
+
+  const lockRes = await tx.execute<{
+    id: number;
+    document_number: string;
+    gudang_id: number;
+    reason_id: number;
+    note: string;
+    status: string;
+  }>(sql`
+    SELECT id, document_number, gudang_id, reason_id, note, status
+    FROM penyesuaian_stok
+    WHERE id = ${id}
+    FOR UPDATE
+  `);
+
+  const doc = lockRes.rows[0];
+  if (!doc) {
+    throw new PenyesuaianStokError(
+      "Dokumen penyesuaian stok tidak ditemukan.",
+      404
+    );
+  }
+  if (!allowedStatuses.includes(doc.status)) {
+    throw new PenyesuaianStokError(
+      "Status dokumen penyesuaian stok tidak mengizinkan posting.",
+      409
+    );
+  }
+
+  const [reason] = await tx
+    .select({
+      id: adjustmentReasons.id,
+      name: adjustmentReasons.name,
+      isActive: adjustmentReasons.isActive,
+    })
+    .from(adjustmentReasons)
+    .where(eq(adjustmentReasons.id, doc.reason_id))
+    .limit(1);
+
+  if (!reason || !reason.isActive) {
+    throw new PenyesuaianStokError(
+      "Alasan penyesuaian stok tidak aktif. Ubah alasan pada Draft sebelum posting.",
+      400
+    );
+  }
+
+  const lines = await tx
+    .select({
+      id: penyesuaianStokItems.id,
+      barangId: penyesuaianStokItems.barangId,
+      quantityDelta: penyesuaianStokItems.quantityDelta,
+      unitCost: penyesuaianStokItems.unitCost,
+      note: penyesuaianStokItems.note,
+    })
+    .from(penyesuaianStokItems)
+    .where(eq(penyesuaianStokItems.penyesuaianId, id))
+    .orderBy(asc(penyesuaianStokItems.id));
+
+  if (lines.length === 0) {
+    throw new PenyesuaianStokError(
+      "Dokumen penyesuaian stok tidak memiliki baris barang.",
+      400
+    );
+  }
+
+  let postResult;
+  try {
+    postResult = await postWarehouseMutationsInTx(tx, {
+      userId: actor.id,
+      lines: lines.map((line) => {
+        const deltaCents = parseDecimalToCents(String(line.quantityDelta));
+        return {
+          gudangId: doc.gudang_id,
+          barangId: line.barangId,
+          type: "PENYESUAIAN",
+          quantityDeltaCents: deltaCents,
+          unitCostMicro:
+            deltaCents > 0 && line.unitCost !== null
+              ? parseUnitCostToMicro(String(line.unitCost))
+              : null,
+          note: line.note
+            ? `${reason.name}: ${doc.note} (${line.note})`
+            : `${reason.name}: ${doc.note}`,
+          documentNumber: doc.document_number,
+          documentType: "ADJ",
+          documentId: doc.id,
+        };
+      }),
+    });
+  } catch (err) {
+    if (err instanceof MutasiStokError) {
+      throw new PenyesuaianStokError(err.message, err.status);
+    }
+    throw err;
+  }
+
+  for (let i = 0; i < lines.length; i++) {
+    const createdMutasi = postResult.mutasi[i];
+    if (createdMutasi) {
+      await tx
+        .update(penyesuaianStokItems)
+        .set({ mutasiId: createdMutasi.id })
+        .where(eq(penyesuaianStokItems.id, lines[i]!.id));
+    }
+  }
+
+  const now = new Date();
+  await tx
+    .update(penyesuaianStok)
+    .set({
+      status: "SELESAI",
+      postedAt: now,
+      postedBy: actor.id,
+      rejectedReason: null,
+      updatedAt: now,
+    })
+    .where(eq(penyesuaianStok.id, id));
+
+  await recordAuditLog(
+    {
+      actorUserId: actor.id,
+      actorUsername: actor.username,
+      action: "PENYESUAIAN_POST",
+      details: `Posting Penyesuaian Stok ${doc.document_number} (${lines.length} baris, alasan: ${reason.name}).`,
+    },
+    tx
+  );
+}
+
 export async function postPenyesuaianStok(
   id: number,
   actor: { id: number; username: string },
   db: AppDatabase = getDb()
 ): Promise<PenyesuaianDetail> {
+  const approvalSettings = await getInventarisApprovalSettings(db);
+
   await db.transaction(async (tx) => {
+    if (!approvalSettings.requireAdjApproval) {
+      await executePostPenyesuaianInTx(tx, id, actor);
+      return;
+    }
+
     const lockRes = await tx.execute<{
       id: number;
       document_number: string;
@@ -590,8 +752,9 @@ export async function postPenyesuaianStok(
       reason_id: number;
       note: string;
       status: string;
+      revision_count: number;
     }>(sql`
-      SELECT id, document_number, gudang_id, reason_id, note, status
+      SELECT id, document_number, gudang_id, reason_id, note, status, revision_count
       FROM penyesuaian_stok
       WHERE id = ${id}
       FOR UPDATE
@@ -604,42 +767,17 @@ export async function postPenyesuaianStok(
         404
       );
     }
-    if (doc.status !== "DRAFT") {
+    if (doc.status !== "DRAFT" && doc.status !== "DITOLAK") {
       throw new PenyesuaianStokError(
-        "Hanya dokumen berstatus Draft yang dapat diposting.",
+        "Hanya dokumen berstatus Draft atau Ditolak yang dapat diajukan.",
         409
       );
     }
 
-    const [reason] = await tx
-      .select({
-        id: adjustmentReasons.id,
-        name: adjustmentReasons.name,
-        isActive: adjustmentReasons.isActive,
-      })
-      .from(adjustmentReasons)
-      .where(eq(adjustmentReasons.id, doc.reason_id))
-      .limit(1);
-
-    if (!reason || !reason.isActive) {
-      throw new PenyesuaianStokError(
-        "Alasan penyesuaian stok tidak aktif. Ubah alasan pada Draft sebelum posting.",
-        400
-      );
-    }
-
     const lines = await tx
-      .select({
-        id: penyesuaianStokItems.id,
-        barangId: penyesuaianStokItems.barangId,
-        quantityDelta: penyesuaianStokItems.quantityDelta,
-        unitCost: penyesuaianStokItems.unitCost,
-        note: penyesuaianStokItems.note,
-      })
+      .select({ id: penyesuaianStokItems.id })
       .from(penyesuaianStokItems)
-      .where(eq(penyesuaianStokItems.penyesuaianId, id))
-      .orderBy(asc(penyesuaianStokItems.id));
-
+      .where(eq(penyesuaianStokItems.penyesuaianId, id));
     if (lines.length === 0) {
       throw new PenyesuaianStokError(
         "Dokumen penyesuaian stok tidak memiliki baris barang.",
@@ -647,67 +785,103 @@ export async function postPenyesuaianStok(
       );
     }
 
-    let postResult;
-    try {
-      postResult = await postWarehouseMutationsInTx(tx, {
-        userId: actor.id,
-        lines: lines.map((line) => {
-          const deltaCents = parseDecimalToCents(String(line.quantityDelta));
-          return {
-            gudangId: doc.gudang_id,
-            barangId: line.barangId,
-            type: "PENYESUAIAN",
-            quantityDeltaCents: deltaCents,
-            unitCostMicro:
-              deltaCents > 0 && line.unitCost !== null
-                ? parseUnitCostToMicro(String(line.unitCost))
-                : null,
-            note: line.note
-              ? `${reason.name}: ${doc.note} (${line.note})`
-              : `${reason.name}: ${doc.note}`,
-            documentNumber: doc.document_number,
-            documentType: "ADJ",
-            documentId: doc.id,
-          };
-        }),
-      });
-    } catch (err) {
-      if (err instanceof MutasiStokError) {
-        throw new PenyesuaianStokError(err.message, err.status);
-      }
-      throw err;
-    }
-
-    for (let i = 0; i < lines.length; i++) {
-      const createdMutasi = postResult.mutasi[i];
-      if (createdMutasi) {
-        await tx
-          .update(penyesuaianStokItems)
-          .set({ mutasiId: createdMutasi.id })
-          .where(eq(penyesuaianStokItems.id, lines[i]!.id));
-      }
-    }
-
+    const isResubmission = doc.status === "DITOLAK";
     const now = new Date();
     await tx
       .update(penyesuaianStok)
       .set({
-        status: "SELESAI",
-        postedAt: now,
-        postedBy: actor.id,
+        status: "MENUNGGU_PERSETUJUAN",
+        submittedBy: actor.id,
+        submittedAt: now,
+        rejectedReason: null,
+        revisionCount: isResubmission
+          ? doc.revision_count + 1
+          : doc.revision_count,
         updatedAt: now,
       })
       .where(eq(penyesuaianStok.id, id));
+
+    await createApprovalRequestInTx(tx, {
+      documentType: "ADJ",
+      documentId: doc.id,
+      documentNumber: doc.document_number,
+      submittedBy: actor.id,
+      gudangId: doc.gudang_id,
+      note: doc.note,
+      isResubmission,
+    });
 
     await recordAuditLog(
       {
         actorUserId: actor.id,
         actorUsername: actor.username,
-        action: "PENYESUAIAN_POST",
-        details: `Posting Penyesuaian Stok ${doc.document_number} (${lines.length} baris, alasan: ${reason.name}).`,
+        action: "PENYESUAIAN_SUBMIT",
+        details: `Mengajukan Penyesuaian Stok ${doc.document_number} untuk persetujuan.`,
       },
       tx
     );
+  });
+
+  const detail = await getPenyesuaianStokById(id, db);
+  if (!detail) {
+    throw new PenyesuaianStokError("Dokumen penyesuaian stok tidak ditemukan.", 404);
+  }
+  return detail;
+}
+
+export async function withdrawPenyesuaianStok(
+  id: number,
+  actor: { id: number; username: string; isSuperAdmin?: boolean },
+  note?: string | null,
+  db: AppDatabase = getDb()
+): Promise<PenyesuaianDetail> {
+  await db.transaction(async (tx) => {
+    // Lock persetujuan_requests before document row to match persetujuan.ts lock order (ADR-0002)
+    try {
+      await withdrawActiveApprovalInTx(tx, {
+        documentType: "ADJ",
+        documentId: id,
+        actor,
+        note,
+      });
+    } catch (err) {
+      if (err instanceof PersetujuanError) {
+        throw new PenyesuaianStokError(err.message, err.status);
+      }
+      throw err;
+    }
+
+    const lockRes = await tx.execute<{
+      id: number;
+      document_number: string;
+      status: string;
+    }>(sql`
+      SELECT id, document_number, status
+      FROM penyesuaian_stok
+      WHERE id = ${id}
+      FOR UPDATE
+    `);
+    const doc = lockRes.rows[0];
+    if (!doc) {
+      throw new PenyesuaianStokError(
+        "Dokumen penyesuaian stok tidak ditemukan.",
+        404
+      );
+    }
+    if (doc.status !== "MENUNGGU_PERSETUJUAN") {
+      throw new PenyesuaianStokError(
+        "Hanya dokumen berstatus Menunggu Persetujuan yang dapat ditarik kembali.",
+        409
+      );
+    }
+
+    await tx
+      .update(penyesuaianStok)
+      .set({
+        status: "DRAFT",
+        updatedAt: new Date(),
+      })
+      .where(eq(penyesuaianStok.id, id));
   });
 
   const detail = await getPenyesuaianStokById(id, db);
@@ -741,9 +915,9 @@ export async function cancelPenyesuaianDraft(
         404
       );
     }
-    if (doc.status !== "DRAFT") {
+    if (doc.status !== "DRAFT" && doc.status !== "DITOLAK") {
       throw new PenyesuaianStokError(
-        "Hanya dokumen berstatus Draft yang dapat dibatalkan.",
+        "Hanya dokumen berstatus Draft atau Ditolak yang dapat dibatalkan.",
         409
       );
     }

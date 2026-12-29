@@ -22,7 +22,14 @@ import {
   parseDecimalToCents,
   postWarehouseMutationsInTx,
   voidDocumentMutationsInTx,
+  type LedgerTx,
 } from "@/lib/mutasi-stok";
+import {
+  createApprovalRequestInTx,
+  PersetujuanError,
+  withdrawActiveApprovalInTx,
+} from "@/lib/persetujuan-core";
+import { getInventarisApprovalSettings } from "@/lib/system-settings";
 import { escapeIlike } from "@/lib/sql-utils";
 import {
   formatMicroToUnitCost,
@@ -214,6 +221,10 @@ async function loadHeaderRow(
     kategori_id: number | null;
     nama_kategori: string | null;
     status: StokOpnameStatus;
+    submitted_by: number | null;
+    submitted_at: Date | null;
+    rejected_reason: string | null;
+    revision_count: number;
     notes: string | null;
     void_note: string | null;
     dibuat_oleh: number;
@@ -245,6 +256,10 @@ async function loadHeaderRow(
       so.kategori_id,
       k.name AS nama_kategori,
       so.status,
+      so.submitted_by,
+      so.submitted_at,
+      so.rejected_reason,
+      so.revision_count,
       so.notes,
       so.void_note,
       so.dibuat_oleh,
@@ -294,6 +309,10 @@ async function loadHeaderRow(
     kategoriId: r.kategori_id,
     namaKategori: r.nama_kategori,
     status: r.status,
+    submittedBy: r.submitted_by,
+    submittedAt: r.submitted_at ? new Date(r.submitted_at).toISOString() : null,
+    rejectedReason: r.rejected_reason,
+    revisionCount: r.revision_count,
     notes: r.notes,
     voidNote: r.void_note,
     dibuatOleh: r.dibuat_oleh,
@@ -668,9 +687,11 @@ export async function updateStokOpnameDraft(
     if (!existing) {
       throw new StokOpnameError("Sesi stok opname tidak ditemukan.", 404);
     }
-    if (existing.status !== "DRAFT") {
+    if (existing.status !== "DRAFT" && existing.status !== "DITOLAK") {
       throw new StokOpnameError(
-        "Hanya sesi stok opname berstatus DRAFT yang dapat diubah.",
+        existing.status === "MENUNGGU_PERSETUJUAN"
+          ? "Sesi stok opname sedang menunggu persetujuan. Tarik kembali terlebih dahulu untuk mengubah."
+          : "Hanya sesi stok opname berstatus DRAFT atau DITOLAK yang dapat diubah.",
         409
       );
     }
@@ -781,9 +802,9 @@ export async function refreshStokOpnameDraft(
     if (!opname) {
       throw new StokOpnameError("Sesi stok opname tidak ditemukan.", 404);
     }
-    if (opname.status !== "DRAFT") {
+    if (opname.status !== "DRAFT" && opname.status !== "DITOLAK") {
       throw new StokOpnameError(
-        "Hanya sesi stok opname berstatus DRAFT yang dapat dimuat ulang snapshot-nya.",
+        "Hanya sesi stok opname berstatus DRAFT atau DITOLAK yang dapat dimuat ulang snapshot-nya.",
         409
       );
     }
@@ -896,25 +917,345 @@ export async function refreshStokOpnameDraft(
   });
 }
 
-export async function finalizeStokOpnameSession(
+export async function executeFinalizeStokOpnameInTx(
+  tx: LedgerTx,
   id: number,
   actor: { id: number; username: string },
+  options?: { allowedStatuses?: readonly string[] }
+): Promise<{
+  item: StokOpnameDetailView;
+  postedMutationsCount: number;
+}> {
+  const allowedStatuses = options?.allowedStatuses ?? ["DRAFT", "DITOLAK"];
+
+  // 1. Lock stok_opname header
+  const lockRes = await tx.execute<{
+    id: number;
+    document_number: string;
+    gudang_id: number;
+    status: string;
+    notes: string | null;
+  }>(sql`
+    SELECT id, document_number, gudang_id, status, notes
+    FROM stok_opname
+    WHERE id = ${id}
+    FOR UPDATE
+  `);
+  const opname = lockRes.rows[0];
+  if (!opname) {
+    throw new StokOpnameError("Sesi stok opname tidak ditemukan.", 404);
+  }
+  if (!allowedStatuses.includes(opname.status)) {
+    throw new StokOpnameError(
+      "Status sesi stok opname tidak mengizinkan finalisasi.",
+      409
+    );
+  }
+
+  // 2. Load items with barang & satuan info
+  const allItems = await tx
+    .select({
+      id: stokOpnameItems.id,
+      barangId: stokOpnameItems.barangId,
+      lokasiId: stokOpnameItems.lokasiId,
+      systemStokSnapshot: stokOpnameItems.systemStokSnapshot,
+      snapshotLastMutasiId: stokOpnameItems.snapshotLastMutasiId,
+      countedStok: stokOpnameItems.countedStok,
+      unitCost: stokOpnameItems.unitCost,
+      notes: stokOpnameItems.notes,
+      kodeSku: barang.kodeSku,
+      namaBarang: barang.namaBarang,
+      satuanName: satuan.name,
+    })
+    .from(stokOpnameItems)
+    .innerJoin(barang, eq(stokOpnameItems.barangId, barang.id))
+    .innerJoin(satuan, eq(barang.satuanId, satuan.id))
+    .where(eq(stokOpnameItems.stokOpnameId, id))
+    .orderBy(asc(stokOpnameItems.barangId));
+
+  const countedItems = allItems.filter((item) => item.countedStok !== null);
+  if (countedItems.length === 0) {
+    throw new StokOpnameError(
+      "Minimal satu barang harus memiliki jumlah hitung fisik sebelum finalisasi.",
+      400
+    );
+  }
+
+  const countedBarangIds = Array.from(
+    new Set(countedItems.map((i) => i.barangId))
+  ).sort((a, b) => a - b);
+
+  // 3. Acquire deterministic FOR UPDATE locks on barang, gudang, and stok_gudang
+  const barangLockRes = await tx.execute<{
+    id: number;
+    kode_sku: string;
+    is_archived: boolean;
+  }>(sql`
+    SELECT id, kode_sku, is_archived
+    FROM barang
+    WHERE id IN (${sql.join(
+      countedBarangIds.map((bId) => sql`${bId}`),
+      sql`, `
+    )})
+    ORDER BY id ASC
+    FOR UPDATE
+  `);
+  const barangLockMap = new Map(barangLockRes.rows.map((r) => [r.id, r]));
+  for (const bId of countedBarangIds) {
+    const b = barangLockMap.get(bId);
+    if (!b) {
+      throw new StokOpnameError("Barang tidak ditemukan.", 404);
+    }
+    if (b.is_archived) {
+      throw new StokOpnameError(
+        `Barang [${b.kode_sku}] sudah diarsipkan dan tidak dapat difinalisasi.`,
+        409
+      );
+    }
+  }
+
+  const gudangLockRes = await tx.execute<{
+    id: number;
+    kode_gudang: string;
+    nama_gudang: string;
+    is_archived: boolean;
+  }>(sql`
+    SELECT id, kode_gudang, nama_gudang, is_archived
+    FROM gudang
+    WHERE id = ${opname.gudang_id}
+    FOR UPDATE
+  `);
+  const lockedGudang = gudangLockRes.rows[0];
+  if (!lockedGudang) {
+    throw new StokOpnameError("Gudang tidak ditemukan.", 404);
+  }
+  if (lockedGudang.is_archived) {
+    throw new StokOpnameError(
+      `Gudang [${lockedGudang.kode_gudang}] sudah diarsipkan dan tidak dapat difinalisasi.`,
+      409
+    );
+  }
+
+  for (const bId of countedBarangIds) {
+    await tx
+      .insert(stokGudang)
+      .values({
+        gudangId: opname.gudang_id,
+        barangId: bId,
+        sisaStok: "0.00",
+        updatedAt: new Date(),
+      })
+      .onConflictDoNothing();
+  }
+
+  const stokLockRes = await tx.execute<{
+    barang_id: number;
+    sisa_stok: string;
+  }>(sql`
+    SELECT barang_id, sisa_stok
+    FROM stok_gudang
+    WHERE gudang_id = ${opname.gudang_id}
+      AND barang_id IN (${sql.join(
+        countedBarangIds.map((bId) => sql`${bId}`),
+        sql`, `
+      )})
+    ORDER BY gudang_id ASC, barang_id ASC
+    FOR UPDATE
+  `);
+  const currentStokByBarangId = new Map(
+    stokLockRes.rows.map((r) => [r.barang_id, String(r.sisa_stok)])
+  );
+
+  // 4. Conflict detection: check if any newer mutasi_stok occurred for counted barang in this gudang
+  const latestMutasiRes = await tx.execute<{
+    barang_id: number;
+    max_id: number;
+  }>(sql`
+    SELECT barang_id, MAX(id)::int AS max_id
+    FROM mutasi_stok
+    WHERE gudang_id = ${opname.gudang_id}
+      AND barang_id IN (${sql.join(
+        countedBarangIds.map((bId) => sql`${bId}`),
+        sql`, `
+      )})
+    GROUP BY barang_id
+  `);
+  const latestMutasiByBarangId = new Map(
+    latestMutasiRes.rows.map((r) => [r.barang_id, Number(r.max_id)])
+  );
+
+  const conflicts: StokOpnameConflictItem[] = [];
+  for (const item of countedItems) {
+    const latestMutasiId = latestMutasiByBarangId.get(item.barangId) ?? null;
+    const latestSystemStok =
+      currentStokByBarangId.get(item.barangId) ?? "0.00";
+
+    const hasMutasiConflict =
+      latestMutasiId !== (item.snapshotLastMutasiId ?? null);
+    const hasBalanceConflict =
+      parseDecimalToCents(latestSystemStok) !==
+      parseDecimalToCents(String(item.systemStokSnapshot));
+
+    if (hasMutasiConflict || hasBalanceConflict) {
+      conflicts.push({
+        itemId: item.id,
+        barangId: item.barangId,
+        kodeSku: item.kodeSku,
+        namaBarang: item.namaBarang,
+        satuanName: item.satuanName,
+        snapshotSystemStok: String(item.systemStokSnapshot),
+        latestSystemStok,
+        snapshotLastMutasiId: item.snapshotLastMutasiId ?? null,
+        latestMutasiId,
+        countedStok: item.countedStok !== null ? String(item.countedStok) : null,
+      });
+    }
+  }
+
+  if (conflicts.length > 0) {
+    throw new StokOpnameError(
+      `Terdeteksi perubahan mutasi stok baru pada ${conflicts.length} barang sejak snapshot dibuat. Muat ulang snapshot dan konfirmasi ulang hitung fisik sebelum finalisasi.`,
+      409,
+      conflicts
+    );
+  }
+
+  // 5. Conflict-free: persist variance on ALL counted lines, post OPNAME only for variance != 0
+  const now = new Date();
+  const nonZeroItems: Array<{
+    itemId: number;
+    barangId: number;
+    lokasiId: number | null;
+    varianceCents: number;
+    unitCost: string | null;
+    note: string;
+  }> = [];
+
+  for (const item of countedItems) {
+    const countedCents = parseDecimalToCents(String(item.countedStok!));
+    const snapshotCents = parseDecimalToCents(
+      String(item.systemStokSnapshot)
+    );
+    const varianceCents = countedCents - snapshotCents;
+
+    await tx
+      .update(stokOpnameItems)
+      .set({
+        countedStok: formatCentsToDecimal(countedCents),
+        variance: formatCentsToDecimal(varianceCents),
+        mutasiStokId: null,
+        updatedAt: now,
+      })
+      .where(eq(stokOpnameItems.id, item.id));
+
+    if (varianceCents !== 0) {
+      nonZeroItems.push({
+        itemId: item.id,
+        barangId: item.barangId,
+        lokasiId: item.lokasiId,
+        varianceCents,
+        unitCost: item.unitCost !== null ? String(item.unitCost) : null,
+        note:
+          item.notes?.trim() ||
+          opname.notes?.trim() ||
+          `Stok Opname ${opname.document_number}`,
+      });
+    }
+  }
+
+  let postedMutationsCount = 0;
+  if (nonZeroItems.length > 0) {
+    const posted = await postWarehouseMutationsInTx(tx, {
+      userId: actor.id,
+      lines: nonZeroItems.map((line) => ({
+        gudangId: opname.gudang_id,
+        barangId: line.barangId,
+        lokasiId: line.lokasiId,
+        type: "OPNAME" as const,
+        quantityDeltaCents: line.varianceCents,
+        unitCostMicro:
+          line.varianceCents > 0 && line.unitCost !== null
+            ? parseUnitCostToMicro(line.unitCost)
+            : null,
+        note: line.note,
+        documentNumber: opname.document_number,
+        documentType: "OPN",
+        documentId: opname.id,
+      })),
+    });
+
+    postedMutationsCount = posted.mutasi.length;
+    for (let idx = 0; idx < nonZeroItems.length; idx++) {
+      const line = nonZeroItems[idx]!;
+      const mut = posted.mutasi[idx];
+      if (mut) {
+        await tx
+          .update(stokOpnameItems)
+          .set({ mutasiStokId: mut.id, updatedAt: now })
+          .where(eq(stokOpnameItems.id, line.itemId));
+      }
+    }
+  }
+
+  await tx
+    .update(stokOpname)
+    .set({
+      status: "SELESAI",
+      difinalisasiOleh: actor.id,
+      finalizedAt: now,
+      rejectedReason: null,
+      updatedAt: now,
+    })
+    .where(eq(stokOpname.id, id));
+
+  await recordAuditLog(
+    {
+      actorUserId: actor.id,
+      actorUsername: actor.username,
+      action: "STOK_OPNAME",
+      details: `Finalisasi Stok Opname ${opname.document_number} di ${lockedGudang.nama_gudang}: ${countedItems.length} barang dihitung, ${postedMutationsCount} baris mutasi OPNAME diposting.`,
+    },
+    tx
+  );
+
+  const detail = await getStokOpnameDetail(id, tx as unknown as DbOrTx);
+  return {
+    item: detail!,
+    postedMutationsCount,
+  };
+}
+
+export async function finalizeStokOpnameSession(
+  id: number,
+  actor: { id: number; username: string; canFinalizeDirect?: boolean },
   db: AppDatabase = getDb()
 ): Promise<{
   item: StokOpnameDetailView;
   postedMutationsCount: number;
 }> {
+  const approvalSettings = await getInventarisApprovalSettings(db);
+
   try {
     return await db.transaction(async (tx) => {
-      // 1. Lock stok_opname header
+      if (!approvalSettings.requireOpnameApproval) {
+        if (actor.canFinalizeDirect === false) {
+          throw new StokOpnameError(
+            "Anda memerlukan hak akses stok_opname:finalize untuk memfinalisasi langsung saat persetujuan Stok Opname nonaktif.",
+            403
+          );
+        }
+        return await executeFinalizeStokOpnameInTx(tx, id, actor);
+      }
+
       const lockRes = await tx.execute<{
         id: number;
         document_number: string;
         gudang_id: number;
         status: string;
         notes: string | null;
+        revision_count: number;
       }>(sql`
-        SELECT id, document_number, gudang_id, status, notes
+        SELECT id, document_number, gudang_id, status, notes, revision_count
         FROM stok_opname
         WHERE id = ${id}
         FOR UPDATE
@@ -923,274 +1264,58 @@ export async function finalizeStokOpnameSession(
       if (!opname) {
         throw new StokOpnameError("Sesi stok opname tidak ditemukan.", 404);
       }
-      if (opname.status !== "DRAFT") {
+      if (opname.status !== "DRAFT" && opname.status !== "DITOLAK") {
         throw new StokOpnameError(
-          "Hanya sesi stok opname berstatus DRAFT yang dapat difinalisasi.",
+          "Hanya sesi stok opname berstatus DRAFT atau DITOLAK yang dapat diajukan.",
           409
         );
       }
 
-      // 2. Load items with barang & satuan info
-      const allItems = await tx
-        .select({
-          id: stokOpnameItems.id,
-          barangId: stokOpnameItems.barangId,
-          lokasiId: stokOpnameItems.lokasiId,
-          systemStokSnapshot: stokOpnameItems.systemStokSnapshot,
-          snapshotLastMutasiId: stokOpnameItems.snapshotLastMutasiId,
-          countedStok: stokOpnameItems.countedStok,
-          unitCost: stokOpnameItems.unitCost,
-          notes: stokOpnameItems.notes,
-          kodeSku: barang.kodeSku,
-          namaBarang: barang.namaBarang,
-          satuanName: satuan.name,
-        })
-        .from(stokOpnameItems)
-        .innerJoin(barang, eq(stokOpnameItems.barangId, barang.id))
-        .innerJoin(satuan, eq(barang.satuanId, satuan.id))
-        .where(eq(stokOpnameItems.stokOpnameId, id))
-        .orderBy(asc(stokOpnameItems.barangId));
-
-      const countedItems = allItems.filter((item) => item.countedStok !== null);
-      if (countedItems.length === 0) {
+      const countedRes = await tx.execute<{ count: number }>(sql`
+        SELECT COUNT(*)::int AS count
+        FROM stok_opname_items
+        WHERE stok_opname_id = ${id}
+          AND counted_stok IS NOT NULL
+      `);
+      if (Number(countedRes.rows[0]?.count ?? 0) === 0) {
         throw new StokOpnameError(
-          "Minimal satu barang harus memiliki jumlah hitung fisik sebelum finalisasi.",
+          "Minimal satu barang harus memiliki jumlah hitung fisik sebelum diajukan.",
           400
         );
       }
 
-      const countedBarangIds = Array.from(
-        new Set(countedItems.map((i) => i.barangId))
-      ).sort((a, b) => a - b);
-
-      // 3. Acquire deterministic FOR UPDATE locks on barang, gudang, and stok_gudang
-      const barangLockRes = await tx.execute<{
-        id: number;
-        kode_sku: string;
-        is_archived: boolean;
-      }>(sql`
-        SELECT id, kode_sku, is_archived
-        FROM barang
-        WHERE id IN (${sql.join(
-          countedBarangIds.map((bId) => sql`${bId}`),
-          sql`, `
-        )})
-        ORDER BY id ASC
-        FOR UPDATE
-      `);
-      const barangLockMap = new Map(barangLockRes.rows.map((r) => [r.id, r]));
-      for (const bId of countedBarangIds) {
-        const b = barangLockMap.get(bId);
-        if (!b) {
-          throw new StokOpnameError("Barang tidak ditemukan.", 404);
-        }
-        if (b.is_archived) {
-          throw new StokOpnameError(
-            `Barang [${b.kode_sku}] sudah diarsipkan dan tidak dapat difinalisasi.`,
-            409
-          );
-        }
-      }
-
-      const gudangLockRes = await tx.execute<{
-        id: number;
-        kode_gudang: string;
-        nama_gudang: string;
-        is_archived: boolean;
-      }>(sql`
-        SELECT id, kode_gudang, nama_gudang, is_archived
-        FROM gudang
-        WHERE id = ${opname.gudang_id}
-        FOR UPDATE
-      `);
-      const lockedGudang = gudangLockRes.rows[0];
-      if (!lockedGudang) {
-        throw new StokOpnameError("Gudang tidak ditemukan.", 404);
-      }
-      if (lockedGudang.is_archived) {
-        throw new StokOpnameError(
-          `Gudang [${lockedGudang.kode_gudang}] sudah diarsipkan dan tidak dapat difinalisasi.`,
-          409
-        );
-      }
-
-      for (const bId of countedBarangIds) {
-        await tx
-          .insert(stokGudang)
-          .values({
-            gudangId: opname.gudang_id,
-            barangId: bId,
-            sisaStok: "0.00",
-            updatedAt: new Date(),
-          })
-          .onConflictDoNothing();
-      }
-
-      const stokLockRes = await tx.execute<{
-        barang_id: number;
-        sisa_stok: string;
-      }>(sql`
-        SELECT barang_id, sisa_stok
-        FROM stok_gudang
-        WHERE gudang_id = ${opname.gudang_id}
-          AND barang_id IN (${sql.join(
-            countedBarangIds.map((bId) => sql`${bId}`),
-            sql`, `
-          )})
-        ORDER BY gudang_id ASC, barang_id ASC
-        FOR UPDATE
-      `);
-      const currentStokByBarangId = new Map(
-        stokLockRes.rows.map((r) => [r.barang_id, String(r.sisa_stok)])
-      );
-
-      // 4. Conflict detection: check if any newer mutasi_stok occurred for counted barang in this gudang
-      const latestMutasiRes = await tx.execute<{
-        barang_id: number;
-        max_id: number;
-      }>(sql`
-        SELECT barang_id, MAX(id)::int AS max_id
-        FROM mutasi_stok
-        WHERE gudang_id = ${opname.gudang_id}
-          AND barang_id IN (${sql.join(
-            countedBarangIds.map((bId) => sql`${bId}`),
-            sql`, `
-          )})
-        GROUP BY barang_id
-      `);
-      const latestMutasiByBarangId = new Map(
-        latestMutasiRes.rows.map((r) => [r.barang_id, Number(r.max_id)])
-      );
-
-      const conflicts: StokOpnameConflictItem[] = [];
-      for (const item of countedItems) {
-        const latestMutasiId = latestMutasiByBarangId.get(item.barangId) ?? null;
-        const latestSystemStok =
-          currentStokByBarangId.get(item.barangId) ?? "0.00";
-
-        const hasMutasiConflict =
-          latestMutasiId !== (item.snapshotLastMutasiId ?? null);
-        const hasBalanceConflict =
-          parseDecimalToCents(latestSystemStok) !==
-          parseDecimalToCents(String(item.systemStokSnapshot));
-
-        if (hasMutasiConflict || hasBalanceConflict) {
-          conflicts.push({
-            itemId: item.id,
-            barangId: item.barangId,
-            kodeSku: item.kodeSku,
-            namaBarang: item.namaBarang,
-            satuanName: item.satuanName,
-            snapshotSystemStok: String(item.systemStokSnapshot),
-            latestSystemStok,
-            snapshotLastMutasiId: item.snapshotLastMutasiId ?? null,
-            latestMutasiId,
-            countedStok: item.countedStok !== null ? String(item.countedStok) : null,
-          });
-        }
-      }
-
-      if (conflicts.length > 0) {
-        throw new StokOpnameError(
-          `Terdeteksi perubahan mutasi stok baru pada ${conflicts.length} barang sejak snapshot dibuat. Muat ulang snapshot dan konfirmasi ulang hitung fisik sebelum finalisasi.`,
-          409,
-          conflicts
-        );
-      }
-
-      // 5. Conflict-free: persist variance on ALL counted lines, post OPNAME only for variance != 0
+      const isResubmission = opname.status === "DITOLAK";
       const now = new Date();
-      const nonZeroItems: Array<{
-        itemId: number;
-        barangId: number;
-        lokasiId: number | null;
-        varianceCents: number;
-        unitCost: string | null;
-        note: string;
-      }> = [];
-
-      for (const item of countedItems) {
-        const countedCents = parseDecimalToCents(String(item.countedStok!));
-        const snapshotCents = parseDecimalToCents(
-          String(item.systemStokSnapshot)
-        );
-        const varianceCents = countedCents - snapshotCents;
-
-        await tx
-          .update(stokOpnameItems)
-          .set({
-            countedStok: formatCentsToDecimal(countedCents),
-            variance: formatCentsToDecimal(varianceCents),
-            mutasiStokId: null,
-            updatedAt: now,
-          })
-          .where(eq(stokOpnameItems.id, item.id));
-
-        if (varianceCents !== 0) {
-          nonZeroItems.push({
-            itemId: item.id,
-            barangId: item.barangId,
-            lokasiId: item.lokasiId,
-            varianceCents,
-            unitCost: item.unitCost !== null ? String(item.unitCost) : null,
-            note:
-              item.notes?.trim() ||
-              opname.notes?.trim() ||
-              `Stok Opname ${opname.document_number}`,
-          });
-        }
-      }
-
-      let postedMutationsCount = 0;
-      if (nonZeroItems.length > 0) {
-        const posted = await postWarehouseMutationsInTx(tx, {
-          userId: actor.id,
-          lines: nonZeroItems.map((line) => ({
-            gudangId: opname.gudang_id,
-            barangId: line.barangId,
-            lokasiId: line.lokasiId,
-            type: "OPNAME" as const,
-            quantityDeltaCents: line.varianceCents,
-            unitCostMicro:
-              line.varianceCents > 0 && line.unitCost !== null
-                ? parseUnitCostToMicro(line.unitCost)
-                : null,
-            note: line.note,
-            documentNumber: opname.document_number,
-            documentType: "OPN",
-            documentId: opname.id,
-          })),
-        });
-
-        postedMutationsCount = posted.mutasi.length;
-        for (let idx = 0; idx < nonZeroItems.length; idx++) {
-          const line = nonZeroItems[idx]!;
-          const mut = posted.mutasi[idx];
-          if (mut) {
-            await tx
-              .update(stokOpnameItems)
-              .set({ mutasiStokId: mut.id, updatedAt: now })
-              .where(eq(stokOpnameItems.id, line.itemId));
-          }
-        }
-      }
-
       await tx
         .update(stokOpname)
         .set({
-          status: "SELESAI",
-          difinalisasiOleh: actor.id,
-          finalizedAt: now,
+          status: "MENUNGGU_PERSETUJUAN",
+          submittedBy: actor.id,
+          submittedAt: now,
+          rejectedReason: null,
+          revisionCount: isResubmission
+            ? opname.revision_count + 1
+            : opname.revision_count,
           updatedAt: now,
         })
         .where(eq(stokOpname.id, id));
+
+      await createApprovalRequestInTx(tx, {
+        documentType: "OPN",
+        documentId: opname.id,
+        documentNumber: opname.document_number,
+        submittedBy: actor.id,
+        gudangId: opname.gudang_id,
+        note: opname.notes,
+        isResubmission,
+      });
 
       await recordAuditLog(
         {
           actorUserId: actor.id,
           actorUsername: actor.username,
           action: "STOK_OPNAME",
-          details: `Finalisasi Stok Opname ${opname.document_number} di ${lockedGudang.nama_gudang}: ${countedItems.length} barang dihitung, ${postedMutationsCount} baris mutasi OPNAME diposting.`,
+          details: `Mengajukan Stok Opname ${opname.document_number} untuk persetujuan.`,
         },
         tx
       );
@@ -1198,7 +1323,7 @@ export async function finalizeStokOpnameSession(
       const detail = await getStokOpnameDetail(id, tx);
       return {
         item: detail!,
-        postedMutationsCount,
+        postedMutationsCount: 0,
       };
     });
   } catch (err) {
@@ -1207,6 +1332,62 @@ export async function finalizeStokOpnameSession(
     }
     throw err;
   }
+}
+
+export async function withdrawStokOpnameSession(
+  id: number,
+  actor: { id: number; username: string; isSuperAdmin?: boolean },
+  note?: string | null,
+  db: AppDatabase = getDb()
+): Promise<StokOpnameDetailView> {
+  return db.transaction(async (tx) => {
+    // Lock persetujuan_requests before document row to match persetujuan.ts lock order (ADR-0002)
+    try {
+      await withdrawActiveApprovalInTx(tx, {
+        documentType: "OPN",
+        documentId: id,
+        actor,
+        note,
+      });
+    } catch (err) {
+      if (err instanceof PersetujuanError) {
+        throw new StokOpnameError(err.message, err.status);
+      }
+      throw err;
+    }
+
+    const lockRes = await tx.execute<{
+      id: number;
+      document_number: string;
+      status: string;
+    }>(sql`
+      SELECT id, document_number, status
+      FROM stok_opname
+      WHERE id = ${id}
+      FOR UPDATE
+    `);
+    const opname = lockRes.rows[0];
+    if (!opname) {
+      throw new StokOpnameError("Sesi stok opname tidak ditemukan.", 404);
+    }
+    if (opname.status !== "MENUNGGU_PERSETUJUAN") {
+      throw new StokOpnameError(
+        "Hanya sesi stok opname berstatus Menunggu Persetujuan yang dapat ditarik kembali.",
+        409
+      );
+    }
+
+    await tx
+      .update(stokOpname)
+      .set({
+        status: "DRAFT",
+        updatedAt: new Date(),
+      })
+      .where(eq(stokOpname.id, id));
+
+    const detail = await getStokOpnameDetail(id, tx);
+    return detail!;
+  });
 }
 
 export async function cancelStokOpnameDraft(
@@ -1226,9 +1407,9 @@ export async function cancelStokOpnameDraft(
     if (!opname) {
       throw new StokOpnameError("Sesi stok opname tidak ditemukan.", 404);
     }
-    if (opname.status !== "DRAFT") {
+    if (opname.status !== "DRAFT" && opname.status !== "DITOLAK") {
       throw new StokOpnameError(
-        "Hanya sesi stok opname berstatus DRAFT yang dapat dibatalkan.",
+        "Hanya sesi stok opname berstatus DRAFT atau DITOLAK yang dapat dibatalkan.",
         409
       );
     }

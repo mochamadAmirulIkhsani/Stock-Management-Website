@@ -113,6 +113,34 @@
       "when": 1799300000000,
       "tag": "0015_m3_barang_keluar",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1799400000000,
+      "tag": "0016_m4_approvals_and_purchasing_settings",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1799500000000,
+      "tag": "0017_m4_permintaan_pesanan_pembelian",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1799600000000,
+      "tag": "0018_m4_barang_masuk_po_fk",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1799700000000,
+      "tag": "0019_m4_retur_pembelian",
+      "breakpoints": true
     }
   ]
 }

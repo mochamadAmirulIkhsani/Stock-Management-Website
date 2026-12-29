@@ -1,5 +1,7 @@
 export const PENYESUAIAN_STATUSES = [
   "DRAFT",
+  "MENUNGGU_PERSETUJUAN",
+  "DITOLAK",
   "SELESAI",
   "DIBATALKAN",
   "VOID",
@@ -20,6 +22,16 @@ export const PENYESUAIAN_STATUS_META: Record<
     label: "Draft",
     badgeClass:
       "border-[#FF9F0A]/40 bg-[#FF9F0A]/10 text-[#FF9F0A]",
+  },
+  MENUNGGU_PERSETUJUAN: {
+    label: "Menunggu Persetujuan",
+    badgeClass:
+      "border-[#00E5FF]/40 bg-[#00E5FF]/10 text-[#00E5FF]",
+  },
+  DITOLAK: {
+    label: "Ditolak",
+    badgeClass:
+      "border-[#FF453A]/40 bg-[#FF453A]/15 text-[#FF453A]",
   },
   SELESAI: {
     label: "Selesai",
@@ -93,6 +105,10 @@ export interface PenyesuaianDetail {
   reasonName: string;
   note: string;
   status: PenyesuaianStatus;
+  submittedAt?: string | null;
+  submittedByUsername?: string | null;
+  rejectedReason?: string | null;
+  revisionCount?: number;
   postedAt: string | null;
   postedByUsername: string | null;
   voidNote: string | null;

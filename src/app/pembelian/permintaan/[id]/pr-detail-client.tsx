@@ -1,0 +1,288 @@
+"use client";
+
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useState } from "react";
+import {
+  PR_STATUS_BADGE_CLASSES,
+  PR_STATUS_LABELS,
+  type PermintaanPembelianDetailView,
+} from "@/lib/permintaan-pembelian-constants";
+import { formatIdrCurrency } from "@/lib/valuasi-stok-constants";
+import { PrFormClient } from "../buat/pr-form-client";
+
+interface Props {
+  initialDetail: PermintaanPembelianDetailView;
+  warehouses: Array<{ id: number; kodeGudang: string; namaGudang: string }>;
+  suppliers: Array<{ id: number; kodePemasok: string; namaPemasok: string }>;
+  barangOptions: Array<{
+    id: number;
+    kodeSku: string;
+    namaBarang: string;
+    satuanName: string;
+    hargaBeliDefault: string | null;
+  }>;
+  canEdit: boolean;
+  canSubmit: boolean;
+  canCreatePo: boolean;
+}
+
+export function PrDetailClient({
+  initialDetail,
+  warehouses,
+  suppliers,
+  barangOptions,
+  canEdit,
+  canSubmit,
+  canCreatePo,
+}: Props) {
+  const router = useRouter();
+  const [detail, setDetail] = useState(initialDetail);
+  const [editing, setEditing] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const runAction = async (
+    action: "submit" | "withdraw" | "cancel",
+    note?: string
+  ) => {
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await fetch(
+        `/api/permintaan-pembelian/${detail.id}/${action}`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(note ? { note } : {}),
+        }
+      );
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Aksi gagal dijalankan.");
+      setDetail(data.item);
+      router.refresh();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Terjadi kesalahan.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (editing) {
+    return (
+      <div className="space-y-4">
+        <button
+          type="button"
+          onClick={() => setEditing(false)}
+          className="text-sm text-[#98989D] hover:text-[#F5F5F7]"
+        >
+          ← Batal Ubah
+        </button>
+        <PrFormClient
+          warehouses={warehouses}
+          suppliers={suppliers}
+          barangOptions={barangOptions}
+          initial={detail}
+          onSaved={async () => {
+            const res = await fetch(`/api/permintaan-pembelian/${detail.id}`);
+            if (res.ok) {
+              const data = await res.json();
+              setDetail(data.item);
+            }
+            setEditing(false);
+            router.refresh();
+          }}
+        />
+      </div>
+    );
+  }
+
+  const editableStatus =
+    detail.status === "DRAFT" || detail.status === "DITOLAK";
+  const convertible =
+    detail.status === "DISETUJUI" || detail.status === "DIKONVERSI_SEBAGIAN";
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <div className="flex items-center gap-3">
+            <h1 className="font-mono text-2xl font-bold text-[#F5F5F7]">
+              {detail.documentNumber}
+            </h1>
+            <span
+              className={`inline-flex rounded-full border px-3 py-0.5 text-xs font-medium ${PR_STATUS_BADGE_CLASSES[detail.status]}`}
+            >
+              {PR_STATUS_LABELS[detail.status]}
+            </span>
+          </div>
+          <p className="mt-1 text-sm text-[#98989D]">
+            Gudang Tujuan: {detail.gudangKode} — {detail.gudangNama} · Dibuat
+            oleh {detail.createdByUsername}
+          </p>
+        </div>
+
+        <div className="flex flex-wrap gap-2">
+          {canEdit && editableStatus && (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => setEditing(true)}
+              className="rounded-lg border border-[#2E2E2E] bg-[#252525] px-3.5 py-2 text-sm text-[#F5F5F7] hover:bg-[#303030]"
+            >
+              {detail.status === "DITOLAK" ? "Revisi PR" : "Ubah"}
+            </button>
+          )}
+          {canSubmit && editableStatus && (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => void runAction("submit")}
+              className="rounded-lg bg-[#00E5FF] px-3.5 py-2 text-sm font-semibold text-[#0B0B0D] hover:bg-[#00E5FF]/90"
+            >
+              {detail.status === "DITOLAK" ? "Ajukan Ulang" : "Ajukan PR"}
+            </button>
+          )}
+          {canSubmit && detail.status === "MENUNGGU_PERSETUJUAN" && (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => void runAction("withdraw")}
+              className="rounded-lg border border-[#FFB300]/40 bg-[#FFB300]/15 px-3.5 py-2 text-sm text-[#FFB300]"
+            >
+              Tarik Kembali
+            </button>
+          )}
+          {canCreatePo && convertible && (
+            <Link
+              href={`/pembelian/pesanan/buat?prIds=${detail.id}`}
+              className="rounded-lg bg-[#32D74B] px-3.5 py-2 text-sm font-semibold text-[#0B0B0D]"
+            >
+              Konversi ke PO
+            </Link>
+          )}
+          {canSubmit && editableStatus && (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => {
+                const reason = window.prompt("Alasan pembatalan (opsional):");
+                if (reason !== null) void runAction("cancel", reason);
+              }}
+              className="rounded-lg border border-[#FF453A]/40 bg-[#FF453A]/10 px-3.5 py-2 text-sm text-[#FF453A]"
+            >
+              Batalkan
+            </button>
+          )}
+        </div>
+      </div>
+
+      {detail.rejectedReason && (
+        <div className="rounded-xl border border-[#FF453A]/40 bg-[#FF453A]/10 p-4 text-sm text-[#FF453A]">
+          <strong>Alasan Penolakan:</strong> {detail.rejectedReason}
+        </div>
+      )}
+
+      {error && (
+        <div className="rounded-lg border border-[#FF453A]/40 bg-[#FF453A]/10 px-4 py-3 text-sm text-[#FF453A]">
+          {error}
+        </div>
+      )}
+
+      <div className="grid gap-4 rounded-xl border border-[#2E2E2E] bg-[#181818] p-4 text-sm sm:grid-cols-3">
+        <div>
+          <span className="text-[#98989D]">Tanggal Dibutuhkan</span>
+          <p className="font-medium text-[#F5F5F7]">
+            {detail.neededByDate
+              ? new Date(detail.neededByDate).toLocaleDateString("id-ID")
+              : "—"}
+          </p>
+        </div>
+        <div>
+          <span className="text-[#98989D]">Saran Pemasok</span>
+          <p className="font-medium text-[#F5F5F7]">
+            {detail.suggestedPemasokNama ?? "—"}
+          </p>
+        </div>
+        <div>
+          <span className="text-[#98989D]">Total Estimasi</span>
+          <p className="font-mono font-semibold text-[#00E5FF]">
+            {formatIdrCurrency(detail.totalEstimatedIdr)}
+          </p>
+        </div>
+        {detail.notes && (
+          <div className="sm:col-span-3">
+            <span className="text-[#98989D]">Catatan</span>
+            <p className="text-[#F5F5F7]">{detail.notes}</p>
+          </div>
+        )}
+      </div>
+
+      <div className="overflow-x-auto rounded-xl border border-[#2E2E2E] bg-[#181818]">
+        <table className="min-w-full divide-y divide-[#2E2E2E] text-sm">
+          <thead className="bg-[#121212] text-left text-xs uppercase text-[#98989D]">
+            <tr>
+              <th className="px-4 py-3">SKU</th>
+              <th className="px-4 py-3">Barang</th>
+              <th className="px-4 py-3 text-right">Diminta</th>
+              <th className="px-4 py-3 text-right">Dikonversi</th>
+              <th className="px-4 py-3 text-right">Sisa</th>
+              <th className="px-4 py-3 text-right">Est. Harga</th>
+              <th className="px-4 py-3 text-right">Est. Subtotal</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-[#252525]">
+            {detail.items.map((item) => (
+              <tr key={item.id}>
+                <td className="px-4 py-3 font-mono text-[#98989D]">
+                  {item.kodeSku}
+                </td>
+                <td className="px-4 py-3 text-[#F5F5F7]">
+                  <div>{item.namaBarang}</div>
+                  {item.notes && (
+                    <div className="text-xs text-[#98989D]">{item.notes}</div>
+                  )}
+                </td>
+                <td className="px-4 py-3 text-right font-mono text-[#F5F5F7]">
+                  {item.quantityRequested} {item.satuanName}
+                </td>
+                <td className="px-4 py-3 text-right font-mono text-[#FFB300]">
+                  {item.quantityConverted}
+                </td>
+                <td className="px-4 py-3 text-right font-mono text-[#32D74B]">
+                  {item.quantityRemaining}
+                </td>
+                <td className="px-4 py-3 text-right font-mono text-[#98989D]">
+                  {formatIdrCurrency(item.estimatedUnitPrice)}
+                </td>
+                <td className="px-4 py-3 text-right font-mono text-[#F5F5F7]">
+                  {formatIdrCurrency(item.estimatedSubtotal)}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      {detail.linkedPos.length > 0 && (
+        <div className="rounded-xl border border-[#2E2E2E] bg-[#181818] p-4 space-y-2">
+          <h2 className="text-sm font-semibold text-[#F5F5F7]">
+            Pesanan Pembelian (PO) Terkait
+          </h2>
+          <div className="flex flex-wrap gap-2">
+            {detail.linkedPos.map((po) => (
+              <Link
+                key={po.poId}
+                href={`/pembelian/pesanan/${po.poId}`}
+                className="rounded-lg border border-[#2E2E2E] bg-[#121212] px-3 py-1.5 text-xs text-[#00E5FF] hover:border-[#00E5FF]/50"
+              >
+                {po.poDocumentNumber} ({po.pemasokNama} · {po.quantityConverted}{" "}
+                unit)
+              </Link>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

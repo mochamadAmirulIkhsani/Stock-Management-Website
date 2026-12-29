@@ -22,6 +22,7 @@ import {
   mutasiStok,
   pelanggan,
   satuan,
+  stokGudang,
   users,
 } from "@/db/schema";
 import { recordAuditLog } from "@/lib/audit";
@@ -47,8 +48,16 @@ import {
 } from "@/lib/mutasi-stok";
 import { escapeIlike } from "@/lib/sql-utils";
 import {
+  createApprovalRequestInTx,
+  PersetujuanError,
+  withdrawActiveApprovalInTx,
+} from "@/lib/persetujuan-core";
+import { getInventarisApprovalSettings } from "@/lib/system-settings";
+import {
   formatCentsBigIntToDecimal,
+  mulQtyAndUnitCostToValueCents,
   parseDecimalToCentsBigInt,
+  parseUnitCostToMicro,
 } from "@/lib/valuasi-stok-constants";
 
 const MAX_NUMERIC_12_2_CENTS = 999999999999; // 9,999,999,999.99 * 100
@@ -529,6 +538,10 @@ export async function getBarangKeluarById(
       externalRef: barangKeluar.externalRef,
       notes: barangKeluar.notes,
       status: barangKeluar.status,
+      submittedBy: barangKeluar.submittedBy,
+      submittedAt: barangKeluar.submittedAt,
+      rejectedReason: barangKeluar.rejectedReason,
+      revisionCount: barangKeluar.revisionCount,
       createdBy: barangKeluar.createdBy,
       postedBy: barangKeluar.postedBy,
       postedAt: barangKeluar.postedAt,
@@ -620,6 +633,10 @@ export async function getBarangKeluarById(
     externalRef: header.externalRef,
     notes: header.notes,
     status: header.status as BarangKeluarStatus,
+    submittedBy: header.submittedBy,
+    submittedAt: header.submittedAt ? header.submittedAt.toISOString() : null,
+    rejectedReason: header.rejectedReason,
+    revisionCount: header.revisionCount,
     createdBy: header.createdBy,
     createdByUsername: usernameById.get(header.createdBy) ?? "—",
     postedBy: header.postedBy,
@@ -665,11 +682,56 @@ export async function getBarangKeluarById(
   };
 }
 
-async function postBarangKeluarInTx(
+async function computeBarangKeluarValueCentsInTx(
+  tx: LedgerTx,
+  gudangId: number,
+  lines: readonly {
+    barangId: number;
+    quantity: string;
+    subtotalJual: string | null;
+  }[]
+): Promise<bigint> {
+  if (lines.length === 0) return 0n;
+  const barangIds = Array.from(new Set(lines.map((l) => l.barangId)));
+  const costRows = await tx
+    .select({
+      barangId: stokGudang.barangId,
+      biayaRataRata: stokGudang.biayaRataRata,
+    })
+    .from(stokGudang)
+    .where(
+      and(
+        eq(stokGudang.gudangId, gudangId),
+        inArray(stokGudang.barangId, barangIds)
+      )
+    );
+  const costByBarang = new Map(
+    costRows.map((r) => [r.barangId, parseUnitCostToMicro(String(r.biayaRataRata))])
+  );
+
+  let totalCents = 0n;
+  for (const line of lines) {
+    const unitCostMicro = costByBarang.get(line.barangId) ?? 0n;
+    if (unitCostMicro > 0n) {
+      totalCents += mulQtyAndUnitCostToValueCents(
+        parseDecimalToCentsBigInt(line.quantity),
+        unitCostMicro
+      );
+    } else if (line.subtotalJual !== null) {
+      totalCents += parseDecimalToCentsBigInt(line.subtotalJual);
+    }
+  }
+  return totalCents;
+}
+
+export async function executePostBarangKeluarInTx(
   tx: LedgerTx,
   id: number,
-  actor: { id: number; username: string }
+  actor: { id: number; username: string },
+  options?: { allowedStatuses?: readonly string[] }
 ): Promise<void> {
+  const allowedStatuses = options?.allowedStatuses ?? ["DRAFT", "DITOLAK"];
+
   const lockRes = await tx.execute<{
     id: number;
     document_number: string;
@@ -689,9 +751,9 @@ async function postBarangKeluarInTx(
   if (!header) {
     throw new BarangKeluarError("Dokumen Barang Keluar tidak ditemukan.", 404);
   }
-  if (header.status !== "DRAFT") {
+  if (!allowedStatuses.includes(header.status)) {
     throw new BarangKeluarError(
-      "Hanya dokumen Barang Keluar berstatus Draft yang dapat diposting.",
+      "Status dokumen Barang Keluar tidak mengizinkan posting.",
       409
     );
   }
@@ -769,6 +831,7 @@ async function postBarangKeluarInTx(
       status: "TERPOSTING",
       postedBy: actor.id,
       postedAt: now,
+      rejectedReason: null,
       updatedAt: now,
     })
     .where(eq(barangKeluar.id, id));
@@ -779,6 +842,113 @@ async function postBarangKeluarInTx(
       actorUsername: actor.username,
       action: "BARANG_KELUAR_POST",
       details: `Posting Barang Keluar ${header.document_number} (${lines.length} baris, alasan: ${header.reason})`,
+    },
+    tx
+  );
+}
+
+async function submitOrPostBarangKeluarInTx(
+  tx: LedgerTx,
+  id: number,
+  actor: { id: number; username: string },
+  approvalSettings: {
+    requireOutboundApproval: boolean;
+    outboundApprovalThresholdIdr: number;
+  }
+): Promise<void> {
+  if (!approvalSettings.requireOutboundApproval) {
+    await executePostBarangKeluarInTx(tx, id, actor);
+    return;
+  }
+
+  const lockRes = await tx.execute<{
+    id: number;
+    document_number: string;
+    gudang_id: number;
+    notes: string | null;
+    status: string;
+    revision_count: number;
+  }>(sql`
+    SELECT id, document_number, gudang_id, notes, status, revision_count
+    FROM barang_keluar
+    WHERE id = ${id}
+    FOR UPDATE
+  `);
+
+  const header = lockRes.rows[0];
+  if (!header) {
+    throw new BarangKeluarError("Dokumen Barang Keluar tidak ditemukan.", 404);
+  }
+  if (header.status !== "DRAFT" && header.status !== "DITOLAK") {
+    throw new BarangKeluarError(
+      "Hanya dokumen Barang Keluar berstatus Draft atau Ditolak yang dapat diajukan.",
+      409
+    );
+  }
+
+  const lines = await tx
+    .select({
+      barangId: barangKeluarItems.barangId,
+      quantity: barangKeluarItems.quantity,
+      subtotalJual: barangKeluarItems.subtotalJual,
+    })
+    .from(barangKeluarItems)
+    .where(eq(barangKeluarItems.barangKeluarId, id));
+
+  if (lines.length === 0) {
+    throw new BarangKeluarError(
+      "Dokumen Barang Keluar tidak memiliki baris barang.",
+      400
+    );
+  }
+
+  const docValueCents = await computeBarangKeluarValueCentsInTx(
+    tx,
+    header.gudang_id,
+    lines
+  );
+  const thresholdCents = parseDecimalToCentsBigInt(
+    String(approvalSettings.outboundApprovalThresholdIdr)
+  );
+
+  if (docValueCents < thresholdCents) {
+    await executePostBarangKeluarInTx(tx, id, actor);
+    return;
+  }
+
+  const isResubmission = header.status === "DITOLAK";
+  const now = new Date();
+  await tx
+    .update(barangKeluar)
+    .set({
+      status: "MENUNGGU_PERSETUJUAN",
+      submittedBy: actor.id,
+      submittedAt: now,
+      rejectedReason: null,
+      revisionCount: isResubmission
+        ? header.revision_count + 1
+        : header.revision_count,
+      updatedAt: now,
+    })
+    .where(eq(barangKeluar.id, id));
+
+  await createApprovalRequestInTx(tx, {
+    documentType: "OUT",
+    documentId: header.id,
+    documentNumber: header.document_number,
+    submittedBy: actor.id,
+    gudangId: header.gudang_id,
+    summaryAmountIdr: formatCentsBigIntToDecimal(docValueCents),
+    note: header.notes,
+    isResubmission,
+  });
+
+  await recordAuditLog(
+    {
+      actorUserId: actor.id,
+      actorUsername: actor.username,
+      action: "BARANG_KELUAR_SUBMIT",
+      details: `Mengajukan Barang Keluar ${header.document_number} untuk persetujuan.`,
     },
     tx
   );
@@ -836,7 +1006,13 @@ export async function createBarangKeluar(
     );
 
     if (input.postImmediately) {
-      await postBarangKeluarInTx(tx, inserted!.id, actor);
+      const approvalSettings = await getInventarisApprovalSettings(tx);
+      await submitOrPostBarangKeluarInTx(
+        tx,
+        inserted!.id,
+        actor,
+        approvalSettings
+      );
     }
 
     return inserted!.id;
@@ -865,9 +1041,11 @@ export async function updateBarangKeluarDraft(
     if (!existing) {
       throw new BarangKeluarError("Dokumen Barang Keluar tidak ditemukan.", 404);
     }
-    if (existing.status !== "DRAFT") {
+    if (existing.status !== "DRAFT" && existing.status !== "DITOLAK") {
       throw new BarangKeluarError(
-        "Hanya dokumen Barang Keluar berstatus Draft yang dapat diubah.",
+        existing.status === "MENUNGGU_PERSETUJUAN"
+          ? "Dokumen Barang Keluar sedang menunggu persetujuan. Tarik kembali terlebih dahulu untuk mengubah."
+          : "Hanya dokumen Barang Keluar berstatus Draft atau Ditolak yang dapat diubah.",
         409
       );
     }
@@ -921,9 +1099,65 @@ export async function postBarangKeluar(
   actor: { id: number; username: string },
   db: AppDatabase = getDb()
 ): Promise<BarangKeluarDetail> {
+  const approvalSettings = await getInventarisApprovalSettings(db);
   await db.transaction(async (tx) => {
-    await postBarangKeluarInTx(tx, id, actor);
+    await submitOrPostBarangKeluarInTx(tx, id, actor, approvalSettings);
   });
+  const detail = await getBarangKeluarById(id, db);
+  if (!detail) {
+    throw new BarangKeluarError("Dokumen Barang Keluar tidak ditemukan.", 404);
+  }
+  return detail;
+}
+
+export async function withdrawBarangKeluar(
+  id: number,
+  actor: { id: number; username: string; isSuperAdmin?: boolean },
+  note?: string | null,
+  db: AppDatabase = getDb()
+): Promise<BarangKeluarDetail> {
+  await db.transaction(async (tx) => {
+    // Lock persetujuan_requests before document row to match persetujuan.ts lock order (ADR-0002)
+    try {
+      await withdrawActiveApprovalInTx(tx, {
+        documentType: "OUT",
+        documentId: id,
+        actor,
+        note,
+      });
+    } catch (err) {
+      if (err instanceof PersetujuanError) {
+        throw new BarangKeluarError(err.message, err.status);
+      }
+      throw err;
+    }
+
+    const lockRes = await tx.execute<{
+      id: number;
+      status: string;
+    }>(sql`
+      SELECT id, status FROM barang_keluar WHERE id = ${id} FOR UPDATE
+    `);
+    const existing = lockRes.rows[0];
+    if (!existing) {
+      throw new BarangKeluarError("Dokumen Barang Keluar tidak ditemukan.", 404);
+    }
+    if (existing.status !== "MENUNGGU_PERSETUJUAN") {
+      throw new BarangKeluarError(
+        "Hanya dokumen Barang Keluar berstatus Menunggu Persetujuan yang dapat ditarik kembali.",
+        409
+      );
+    }
+
+    await tx
+      .update(barangKeluar)
+      .set({
+        status: "DRAFT",
+        updatedAt: new Date(),
+      })
+      .where(eq(barangKeluar.id, id));
+  });
+
   const detail = await getBarangKeluarById(id, db);
   if (!detail) {
     throw new BarangKeluarError("Dokumen Barang Keluar tidak ditemukan.", 404);
@@ -953,9 +1187,9 @@ export async function cancelBarangKeluar(
     if (!existing) {
       throw new BarangKeluarError("Dokumen Barang Keluar tidak ditemukan.", 404);
     }
-    if (existing.status !== "DRAFT") {
+    if (existing.status !== "DRAFT" && existing.status !== "DITOLAK") {
       throw new BarangKeluarError(
-        "Hanya dokumen Barang Keluar berstatus Draft yang dapat dibatalkan.",
+        "Hanya dokumen Barang Keluar berstatus Draft atau Ditolak yang dapat dibatalkan.",
         409
       );
     }

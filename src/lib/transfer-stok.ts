@@ -21,6 +21,12 @@ import {
   voidDocumentMutationsInTx,
   type LedgerTx,
 } from "@/lib/mutasi-stok";
+import {
+  createApprovalRequestInTx,
+  PersetujuanError,
+  withdrawActiveApprovalInTx,
+} from "@/lib/persetujuan-core";
+import { getInventarisApprovalSettings } from "@/lib/system-settings";
 import { escapeIlike } from "@/lib/sql-utils";
 import { parseUnitCostToMicro } from "@/lib/valuasi-stok-constants";
 import {
@@ -586,6 +592,10 @@ export async function getTransferStokDetail(
     destGudangNama: dstGdg?.namaGudang ?? "-",
     mode: header.mode as TransferMode,
     status: header.status as TransferStatus,
+    submittedBy: header.submittedBy,
+    submittedAt: header.submittedAt ? header.submittedAt.toISOString() : null,
+    rejectedReason: header.rejectedReason,
+    revisionCount: header.revisionCount,
     notes: header.notes,
     itemCount: items.length,
     totalQuantity: formatCentsToDecimal(totalCents),
@@ -819,6 +829,7 @@ export async function createTransferStok(
     input.mode ?? (await getGudangSettings(db)).defaultTransferMode;
   const effectiveMode: TransferMode =
     input.action === "TERIMA_LANGSUNG" ? "TERIMA_LANGSUNG" : defaultMode;
+  const approvalSettings = await getInventarisApprovalSettings(db);
 
   const createdId = await db.transaction(async (tx) => {
     await validateActiveWarehousesAndBarangInTx(
@@ -858,10 +869,33 @@ export async function createTransferStok(
       )
       .returning();
 
-    if (input.action === "DISPATCH") {
-      await dispatchInTx(tx, header!, insertedItems, actor);
-    } else if (input.action === "TERIMA_LANGSUNG") {
-      await terimaLangsungInTx(tx, header!, insertedItems, actor);
+    if (input.action === "DISPATCH" || input.action === "TERIMA_LANGSUNG") {
+      if (approvalSettings.requireTransferApproval) {
+        await tx
+          .update(transferStok)
+          .set({
+            status: "MENUNGGU_PERSETUJUAN",
+            submittedBy: actor.id,
+            submittedAt: now,
+            rejectedReason: null,
+            updatedAt: now,
+          })
+          .where(eq(transferStok.id, header!.id));
+
+        await createApprovalRequestInTx(tx, {
+          documentType: "TRF",
+          documentId: header!.id,
+          documentNumber,
+          submittedBy: actor.id,
+          gudangId: input.sourceGudangId,
+          note: input.notes ?? null,
+          isResubmission: false,
+        });
+      } else if (input.action === "DISPATCH") {
+        await dispatchInTx(tx, header!, insertedItems, actor);
+      } else {
+        await terimaLangsungInTx(tx, header!, insertedItems, actor);
+      }
     }
 
     return header!.id;
@@ -884,9 +918,11 @@ export async function updateTransferStokDraft(
     if (!existing) {
       throw new TransferStokError("Dokumen Transfer Stok tidak ditemukan.", 404);
     }
-    if (existing.status !== "DRAFT") {
+    if (existing.status !== "DRAFT" && existing.status !== "DITOLAK") {
       throw new TransferStokError(
-        "Hanya dokumen Transfer Stok berstatus Draft yang dapat diubah.",
+        existing.status === "MENUNGGU_PERSETUJUAN"
+          ? "Dokumen Transfer Stok sedang menunggu persetujuan. Tarik kembali terlebih dahulu untuk mengubah."
+          : "Hanya dokumen Transfer Stok berstatus Draft atau Ditolak yang dapat diubah.",
         409
       );
     }
@@ -927,23 +963,91 @@ export async function updateTransferStokDraft(
   return detail!;
 }
 
+export async function executeDispatchTransferInTx(
+  tx: LedgerTx,
+  id: number,
+  actor: TransferActor,
+  options: { directReceive?: boolean; allowedStatuses?: readonly string[] } = {}
+): Promise<void> {
+  const allowedStatuses = options.allowedStatuses ?? ["DRAFT", "DITOLAK"];
+
+  const lockRes = await tx.execute<{
+    id: number;
+    document_number: string;
+    source_gudang_id: number;
+    dest_gudang_id: number;
+    mode: string;
+    status: string;
+    notes: string | null;
+  }>(sql`
+    SELECT id, document_number, source_gudang_id, dest_gudang_id, mode, status, notes
+    FROM transfer_stok
+    WHERE id = ${id}
+    FOR UPDATE
+  `);
+
+  const existing = lockRes.rows[0];
+  if (!existing) {
+    throw new TransferStokError("Dokumen Transfer Stok tidak ditemukan.", 404);
+  }
+  if (!allowedStatuses.includes(existing.status)) {
+    throw new TransferStokError(
+      "Status dokumen Transfer Stok tidak mengizinkan pengiriman.",
+      409
+    );
+  }
+
+  const items = await tx
+    .select({
+      id: transferStokItems.id,
+      barangId: transferStokItems.barangId,
+      quantity: transferStokItems.quantity,
+      notes: transferStokItems.notes,
+    })
+    .from(transferStokItems)
+    .where(eq(transferStokItems.transferStokId, id))
+    .orderBy(asc(transferStokItems.id));
+
+  const header = {
+    id: existing.id,
+    documentNumber: existing.document_number,
+    sourceGudangId: existing.source_gudang_id,
+    destGudangId: existing.dest_gudang_id,
+    notes: existing.notes,
+  };
+
+  if (options.directReceive) {
+    await terimaLangsungInTx(tx as TransferTx, header, items, actor);
+  } else {
+    await dispatchInTx(tx as TransferTx, header, items, actor);
+  }
+}
+
 export async function dispatchTransferStok(
   db: AppDatabase,
   id: number,
   actor: TransferActor,
   options: { directReceive: boolean }
 ): Promise<TransferStokDetailView> {
+  const approvalSettings = await getInventarisApprovalSettings(db);
+
   await db.transaction(async (tx) => {
+    if (!approvalSettings.requireTransferApproval) {
+      await executeDispatchTransferInTx(tx, id, actor, {
+        directReceive: options.directReceive,
+      });
+      return;
+    }
+
     const lockRes = await tx.execute<{
       id: number;
       document_number: string;
       source_gudang_id: number;
-      dest_gudang_id: number;
-      mode: string;
       status: string;
       notes: string | null;
+      revision_count: number;
     }>(sql`
-      SELECT id, document_number, source_gudang_id, dest_gudang_id, mode, status, notes
+      SELECT id, document_number, source_gudang_id, status, notes, revision_count
       FROM transfer_stok
       WHERE id = ${id}
       FOR UPDATE
@@ -953,37 +1057,104 @@ export async function dispatchTransferStok(
     if (!existing) {
       throw new TransferStokError("Dokumen Transfer Stok tidak ditemukan.", 404);
     }
-    if (existing.status !== "DRAFT") {
+    if (existing.status !== "DRAFT" && existing.status !== "DITOLAK") {
       throw new TransferStokError(
-        "Hanya dokumen Transfer Stok berstatus Draft yang dapat dikirim.",
+        "Hanya dokumen Transfer Stok berstatus Draft atau Ditolak yang dapat diajukan.",
         409
       );
     }
 
     const items = await tx
-      .select({
-        id: transferStokItems.id,
-        barangId: transferStokItems.barangId,
-        quantity: transferStokItems.quantity,
-        notes: transferStokItems.notes,
-      })
+      .select({ id: transferStokItems.id })
       .from(transferStokItems)
-      .where(eq(transferStokItems.transferStokId, id))
-      .orderBy(asc(transferStokItems.id));
-
-    const header = {
-      id: existing.id,
-      documentNumber: existing.document_number,
-      sourceGudangId: existing.source_gudang_id,
-      destGudangId: existing.dest_gudang_id,
-      notes: existing.notes,
-    };
-
-    if (options.directReceive) {
-      await terimaLangsungInTx(tx, header, items, actor);
-    } else {
-      await dispatchInTx(tx, header, items, actor);
+      .where(eq(transferStokItems.transferStokId, id));
+    if (items.length === 0) {
+      throw new TransferStokError(
+        "Transfer Stok harus memiliki minimal satu baris barang.",
+        400
+      );
     }
+
+    const isResubmission = existing.status === "DITOLAK";
+    const now = new Date();
+    await tx
+      .update(transferStok)
+      .set({
+        status: "MENUNGGU_PERSETUJUAN",
+        submittedBy: actor.id,
+        submittedAt: now,
+        rejectedReason: null,
+        revisionCount: isResubmission
+          ? existing.revision_count + 1
+          : existing.revision_count,
+        updatedAt: now,
+      })
+      .where(eq(transferStok.id, id));
+
+    await createApprovalRequestInTx(tx, {
+      documentType: "TRF",
+      documentId: existing.id,
+      documentNumber: existing.document_number,
+      submittedBy: actor.id,
+      gudangId: existing.source_gudang_id,
+      note: existing.notes,
+      isResubmission,
+    });
+  });
+
+  const detail = await getTransferStokDetail(db, id);
+  return detail!;
+}
+
+export async function withdrawTransferStok(
+  db: AppDatabase,
+  id: number,
+  actor: TransferActor & { isSuperAdmin?: boolean },
+  note?: string | null
+): Promise<TransferStokDetailView> {
+  await db.transaction(async (tx) => {
+    // Lock persetujuan_requests before document row to match persetujuan.ts lock order (ADR-0002)
+    try {
+      await withdrawActiveApprovalInTx(tx, {
+        documentType: "TRF",
+        documentId: id,
+        actor,
+        note,
+      });
+    } catch (err) {
+      if (err instanceof PersetujuanError) {
+        throw new TransferStokError(err.message, err.status);
+      }
+      throw err;
+    }
+
+    const lockRes = await tx.execute<{
+      id: number;
+      status: string;
+    }>(sql`
+      SELECT id, status
+      FROM transfer_stok
+      WHERE id = ${id}
+      FOR UPDATE
+    `);
+    const existing = lockRes.rows[0];
+    if (!existing) {
+      throw new TransferStokError("Dokumen Transfer Stok tidak ditemukan.", 404);
+    }
+    if (existing.status !== "MENUNGGU_PERSETUJUAN") {
+      throw new TransferStokError(
+        "Hanya dokumen Transfer Stok berstatus Menunggu Persetujuan yang dapat ditarik kembali.",
+        409
+      );
+    }
+
+    await tx
+      .update(transferStok)
+      .set({
+        status: "DRAFT",
+        updatedAt: new Date(),
+      })
+      .where(eq(transferStok.id, id));
   });
 
   const detail = await getTransferStokDetail(db, id);
@@ -1113,7 +1284,7 @@ export async function cancelTransferStok(
     }
 
     const now = new Date();
-    if (existing.status === "DRAFT") {
+    if (existing.status === "DRAFT" || existing.status === "DITOLAK") {
       if (options?.allowDraftCancel === false) {
         throw new TransferStokError(
           "Akses ditolak. Anda tidak memiliki izin untuk membatalkan Draft Transfer Stok.",

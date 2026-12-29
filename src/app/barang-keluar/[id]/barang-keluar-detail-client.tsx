@@ -153,7 +153,35 @@ export function BarangKeluarDetailClient({
     }
   }
 
-  if (editing && doc.status === "DRAFT") {
+  async function handleWithdraw() {
+    if (
+      !window.confirm(
+        `Tarik kembali pengajuan persetujuan ${doc.documentNumber} ke Draft?`
+      )
+    ) {
+      return;
+    }
+    setError(null);
+    setBusy(true);
+    try {
+      const res = await fetch(`/api/barang-keluar/${doc.id}/withdraw`, {
+        method: "POST",
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error ?? "Gagal menarik kembali pengajuan.");
+        return;
+      }
+      setDoc(data.item);
+      router.refresh();
+    } catch {
+      setError("Gagal terhubung ke server.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (editing && (doc.status === "DRAFT" || doc.status === "DITOLAK")) {
     return (
       <div className="space-y-6">
         <div className="flex items-center justify-between">
@@ -217,36 +245,52 @@ export function BarangKeluarDetailClient({
             Kembali
           </Link>
 
-          {doc.status === "DRAFT" && canEdit && (
+          {(doc.status === "DRAFT" || doc.status === "DITOLAK") && canEdit && (
             <button
               type="button"
               disabled={busy}
               onClick={() => setEditing(true)}
               className="rounded-lg border border-[#2C2C2E] bg-[#252525] px-3.5 py-2 text-sm font-medium text-white hover:border-[#00E5FF]/50 hover:text-[#00E5FF]"
             >
-              Ubah Draft
+              {doc.status === "DITOLAK" ? "Revisi Dokumen" : "Ubah Draft"}
             </button>
           )}
 
-          {doc.status === "DRAFT" && canPost && (
+          {(doc.status === "DRAFT" || doc.status === "DITOLAK") && canPost && (
             <button
               type="button"
               disabled={busy}
               onClick={() => void handlePost()}
               className="rounded-lg bg-[#00E5FF] px-4 py-2 text-sm font-semibold text-[#121212] hover:bg-[#33ECFF] disabled:opacity-50"
             >
-              {busy ? "Memposting..." : "Posting Dokumen"}
+              {busy
+                ? "Memproses..."
+                : doc.status === "DITOLAK"
+                  ? "Ajukan Ulang"
+                  : "Posting Dokumen"}
             </button>
           )}
 
-          {doc.status === "DRAFT" && canCancel && (
+          {(doc.status === "DRAFT" || doc.status === "DITOLAK") &&
+            canCancel && (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => setCancelOpen(true)}
+                className="rounded-lg border border-[#FF453A]/40 bg-[#FF453A]/10 px-3.5 py-2 text-sm font-medium text-[#FF453A] hover:bg-[#FF453A]/20"
+              >
+                Batalkan
+              </button>
+            )}
+
+          {doc.status === "MENUNGGU_PERSETUJUAN" && (canPost || canEdit) && (
             <button
               type="button"
               disabled={busy}
-              onClick={() => setCancelOpen(true)}
-              className="rounded-lg border border-[#FF453A]/40 bg-[#FF453A]/10 px-3.5 py-2 text-sm font-medium text-[#FF453A] hover:bg-[#FF453A]/20"
+              onClick={() => void handleWithdraw()}
+              className="rounded-lg border border-amber-400/40 bg-amber-500/10 px-3.5 py-2 text-sm font-semibold text-amber-300 hover:bg-amber-500/20 disabled:opacity-50"
             >
-              Batalkan Draft
+              Tarik Kembali
             </button>
           )}
 
@@ -262,6 +306,20 @@ export function BarangKeluarDetailClient({
           )}
         </div>
       </div>
+
+      {doc.status === "DITOLAK" && doc.rejectedReason && (
+        <div className="rounded-xl border border-[#FF453A]/40 bg-[#FF453A]/10 px-4 py-3 text-sm text-rose-200">
+          <span className="font-semibold text-[#FF453A]">Ditolak: </span>
+          {doc.rejectedReason}
+        </div>
+      )}
+
+      {doc.status === "MENUNGGU_PERSETUJUAN" && (
+        <div className="rounded-xl border border-[#00E5FF]/40 bg-[#00E5FF]/10 px-4 py-3 text-sm text-[#00E5FF]">
+          Dokumen Barang Keluar sedang menunggu persetujuan. Tarik kembali untuk
+          mengubah dokumen.
+        </div>
+      )}
 
       {error && (
         <div className="rounded-xl border border-[#FF453A]/40 bg-[#FF453A]/10 px-4 py-3 text-sm text-[#FF453A]">

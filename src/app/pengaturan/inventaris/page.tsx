@@ -6,6 +6,7 @@ import { getSession, hasPermission } from "@/lib/auth";
 import { listAdjustmentReasons } from "@/lib/gudang";
 import { isSetupComplete } from "@/lib/setup";
 import { getShellBusinessName } from "@/lib/shell-context";
+import { getInventarisApprovalSettings } from "@/lib/system-settings";
 import { InventarisSettingsClient } from "./inventaris-settings-client";
 
 export const dynamic = "force-dynamic";
@@ -26,9 +27,10 @@ export default async function PengaturanInventarisPage() {
     );
   }
 
-  const [businessName, reasons] = await Promise.all([
+  const [businessName, reasons, approvalSettings] = await Promise.all([
     getShellBusinessName(),
     listAdjustmentReasons(),
+    getInventarisApprovalSettings(),
   ]);
 
   const serialized = reasons.map((r) => ({
@@ -46,6 +48,7 @@ export default async function PengaturanInventarisPage() {
         <SettingsTabs activeTab="inventaris" />
         <InventarisSettingsClient
           initialReasons={serialized}
+          initialApprovalSettings={approvalSettings}
           canManage={hasPermission(session, "pengaturan:manage")}
         />
       </main>

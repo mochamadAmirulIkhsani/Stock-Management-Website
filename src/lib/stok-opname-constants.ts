@@ -1,5 +1,7 @@
 export const STOK_OPNAME_STATUSES = [
   "DRAFT",
+  "MENUNGGU_PERSETUJUAN",
+  "DITOLAK",
   "SELESAI",
   "DIBATALKAN",
   "VOID",
@@ -9,6 +11,8 @@ export type StokOpnameStatus = (typeof STOK_OPNAME_STATUSES)[number];
 
 export const STOK_OPNAME_STATUS_LABELS: Record<StokOpnameStatus, string> = {
   DRAFT: "Draft",
+  MENUNGGU_PERSETUJUAN: "Menunggu Persetujuan",
+  DITOLAK: "Ditolak",
   SELESAI: "Selesai",
   DIBATALKAN: "Dibatalkan",
   VOID: "VOID",
@@ -59,6 +63,10 @@ export interface StokOpnameListItemView {
   kategoriId: number | null;
   namaKategori: string | null;
   status: StokOpnameStatus;
+  submittedBy?: number | null;
+  submittedAt?: string | null;
+  rejectedReason?: string | null;
+  revisionCount?: number;
   notes: string | null;
   voidNote: string | null;
   dibuatOleh: number;

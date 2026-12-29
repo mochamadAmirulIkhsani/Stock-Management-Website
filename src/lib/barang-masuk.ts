@@ -22,6 +22,9 @@ import {
   lokasiGudang,
   mutasiStok,
   pemasok,
+  pesananPembelian,
+  pesananPembelianItems,
+  returPembelian,
   satuan,
   stokGudang,
   users,
@@ -77,6 +80,16 @@ export const barangMasukLineSchema = z.object({
   lokasiId: z
     .union([
       z.number().int("ID lokasi gudang tidak valid.").positive("ID lokasi gudang tidak valid."),
+      z.null(),
+    ])
+    .optional()
+    .transform((val) => (val === undefined ? null : val)),
+  pesananPembelianItemId: z
+    .union([
+      z
+        .number()
+        .int("ID baris Pesanan Pembelian tidak valid.")
+        .positive("ID baris Pesanan Pembelian tidak valid."),
       z.null(),
     ])
     .optional()
@@ -145,6 +158,16 @@ export const barangMasukBaseSchema = z.object({
     })
     .optional()
     .default("LANGSUNG"),
+  pesananPembelianId: z
+    .union([
+      z
+        .number()
+        .int("ID Pesanan Pembelian tidak valid.")
+        .positive("ID Pesanan Pembelian tidak valid."),
+      z.null(),
+    ])
+    .optional()
+    .transform((val) => (val === undefined ? null : val)),
   pemasokId: z
     .union([
       z.number().int("ID pemasok tidak valid.").positive("ID pemasok tidak valid."),
@@ -217,6 +240,7 @@ export interface ListBarangMasukFilters {
   status?: string;
   gudangId?: number;
   pemasokId?: number;
+  pesananPembelianId?: number;
   sourceType?: string;
   from?: string;
   to?: string;
@@ -263,6 +287,175 @@ function computeLineSubtotal(quantity: string, hargaBeliSatuan: string): string 
   const unitCostMicro = parseUnitCostToMicro(hargaBeliSatuan);
   const valueCents = mulQtyAndUnitCostToValueCents(qtyCents, unitCostMicro);
   return formatCentsBigIntToDecimal(valueCents);
+}
+
+function recalculatePoStatus(
+  poItems: ReadonlyArray<{ orderedCents: bigint; receivedCents: bigint }>,
+  isShortClosed: boolean
+): "DITERBITKAN" | "DITERIMA_SEBAGIAN" | "SELESAI" {
+  if (isShortClosed) return "SELESAI";
+  let anyReceived = false;
+  let allReceived = poItems.length > 0;
+  for (const item of poItems) {
+    if (item.receivedCents > 0n) anyReceived = true;
+    if (item.receivedCents < item.orderedCents) allReceived = false;
+  }
+  if (allReceived) return "SELESAI";
+  if (anyReceived) return "DITERIMA_SEBAGIAN";
+  return "DITERBITKAN";
+}
+
+async function validateAndResolvePoLinesInTx(
+  tx: LedgerTx,
+  input: {
+    sourceType: BarangMasukSourceType;
+    pesananPembelianId: number | null;
+    gudangId: number;
+    pemasokId: number | null;
+    items: ReadonlyArray<{
+      barangId: number;
+      lokasiId: number | null;
+      pesananPembelianItemId: number | null;
+      quantity: string;
+      hargaBeliSatuan: string;
+      notes: string | null;
+    }>;
+  }
+): Promise<
+  Array<{
+    barangId: number;
+    lokasiId: number | null;
+    pesananPembelianItemId: number | null;
+    quantity: string;
+    hargaBeliSatuan: string;
+    notes: string | null;
+  }>
+> {
+  if (input.sourceType === "LANGSUNG") {
+    if (input.pesananPembelianId !== null) {
+      throw new BarangMasukError(
+        "Penerimaan Langsung tidak boleh menautkan Pesanan Pembelian.",
+        400
+      );
+    }
+    for (const item of input.items) {
+      if (item.pesananPembelianItemId !== null) {
+        throw new BarangMasukError(
+          "Baris Penerimaan Langsung tidak boleh menautkan baris Pesanan Pembelian.",
+          400
+        );
+      }
+    }
+    return [...input.items];
+  }
+
+  if (input.pesananPembelianId === null) {
+    throw new BarangMasukError(
+      "Pesanan Pembelian wajib dipilih untuk sumber penerimaan Dari Pesanan Pembelian.",
+      400
+    );
+  }
+
+  const [po] = await tx
+    .select({
+      id: pesananPembelian.id,
+      documentNumber: pesananPembelian.documentNumber,
+      gudangId: pesananPembelian.gudangId,
+      pemasokId: pesananPembelian.pemasokId,
+      status: pesananPembelian.status,
+      isShortClosed: pesananPembelian.isShortClosed,
+    })
+    .from(pesananPembelian)
+    .where(eq(pesananPembelian.id, input.pesananPembelianId))
+    .limit(1);
+
+  if (!po) {
+    throw new BarangMasukError("Pesanan Pembelian tidak ditemukan.", 404);
+  }
+
+  if (
+    po.isShortClosed ||
+    (po.status !== "DITERBITKAN" && po.status !== "DITERIMA_SEBAGIAN")
+  ) {
+    throw new BarangMasukError(
+      `Pesanan Pembelian ${po.documentNumber} tidak dapat diterima (harus berstatus Diterbitkan atau Diterima Sebagian dan tidak di-Short-Close).`,
+      409
+    );
+  }
+
+  if (input.gudangId !== po.gudangId) {
+    throw new BarangMasukError(
+      `Gudang tujuan harus sesuai dengan Gudang pada Pesanan Pembelian ${po.documentNumber}.`,
+      400
+    );
+  }
+
+  if (input.pemasokId !== po.pemasokId) {
+    throw new BarangMasukError(
+      `Pemasok harus sesuai dengan Pemasok pada Pesanan Pembelian ${po.documentNumber}.`,
+      400
+    );
+  }
+
+  const poItems = await tx
+    .select({
+      id: pesananPembelianItems.id,
+      barangId: pesananPembelianItems.barangId,
+      quantityOrdered: pesananPembelianItems.quantityOrdered,
+      quantityReceived: pesananPembelianItems.quantityReceived,
+      netUnitPrice: pesananPembelianItems.netUnitPrice,
+    })
+    .from(pesananPembelianItems)
+    .where(eq(pesananPembelianItems.pesananPembelianId, po.id));
+
+  const poItemMap = new Map(poItems.map((row) => [row.id, row]));
+  const sumByPoItem = new Map<number, bigint>();
+
+  const resolved = input.items.map((item, idx) => {
+    if (item.pesananPembelianItemId === null) {
+      throw new BarangMasukError(
+        `Baris #${idx + 1}: Baris Pesanan Pembelian wajib ditautkan.`,
+        400
+      );
+    }
+    const poItem = poItemMap.get(item.pesananPembelianItemId);
+    if (!poItem) {
+      throw new BarangMasukError(
+        `Baris #${idx + 1}: Baris Pesanan Pembelian tidak ditemukan pada PO ${po.documentNumber}.`,
+        400
+      );
+    }
+    if (poItem.barangId !== item.barangId) {
+      throw new BarangMasukError(
+        `Baris #${idx + 1}: Barang tidak sesuai dengan baris Pesanan Pembelian.`,
+        400
+      );
+    }
+    const qtyCents = parseDecimalToCentsBigInt(item.quantity);
+    sumByPoItem.set(
+      poItem.id,
+      (sumByPoItem.get(poItem.id) ?? 0n) + qtyCents
+    );
+    return {
+      ...item,
+      // Authoritative MWA costing: always use net PO unit price (excluding PPN)
+      hargaBeliSatuan: String(poItem.netUnitPrice),
+    };
+  });
+
+  for (const [poItemId, addCents] of sumByPoItem.entries()) {
+    const poItem = poItemMap.get(poItemId)!;
+    const orderedCents = parseDecimalToCentsBigInt(String(poItem.quantityOrdered));
+    const receivedCents = parseDecimalToCentsBigInt(String(poItem.quantityReceived));
+    if (receivedCents + addCents > orderedCents) {
+      throw new BarangMasukError(
+        `Jumlah penerimaan melebihi sisa kuota Pesanan Pembelian ${po.documentNumber}.`,
+        409
+      );
+    }
+  }
+
+  return resolved;
 }
 
 async function validateBarangMasukReferencesInTx(
@@ -391,7 +584,8 @@ export async function listBarangMasuk(
         ilike(barangMasuk.documentNumber, pattern),
         ilike(barangMasuk.externalRef, pattern),
         ilike(barangMasuk.notes, pattern),
-        ilike(pemasok.namaPemasok, pattern)
+        ilike(pemasok.namaPemasok, pattern),
+        ilike(pesananPembelian.documentNumber, pattern)
       )!
     );
   }
@@ -420,6 +614,12 @@ export async function listBarangMasuk(
     conditions.push(eq(barangMasuk.pemasokId, filters.pemasokId));
   }
 
+  if (filters.pesananPembelianId) {
+    conditions.push(
+      eq(barangMasuk.pesananPembelianId, filters.pesananPembelianId)
+    );
+  }
+
   const fromDate = parseDateBound(filters.from, false);
   if (fromDate) {
     conditions.push(gte(barangMasuk.receivedAt, fromDate));
@@ -436,6 +636,10 @@ export async function listBarangMasuk(
     .select({ count: sql<number>`count(*)::int` })
     .from(barangMasuk)
     .leftJoin(pemasok, eq(barangMasuk.pemasokId, pemasok.id))
+    .leftJoin(
+      pesananPembelian,
+      eq(barangMasuk.pesananPembelianId, pesananPembelian.id)
+    )
     .where(whereClause);
 
   const total = countRow?.count ?? 0;
@@ -450,6 +654,7 @@ export async function listBarangMasuk(
       gudangNama: gudang.namaGudang,
       sourceType: barangMasuk.sourceType,
       pesananPembelianId: barangMasuk.pesananPembelianId,
+      pesananPembelianNumber: pesananPembelian.documentNumber,
       pemasokId: barangMasuk.pemasokId,
       pemasokKode: pemasok.kodePemasok,
       pemasokNama: pemasok.namaPemasok,
@@ -469,6 +674,10 @@ export async function listBarangMasuk(
     .from(barangMasuk)
     .innerJoin(gudang, eq(barangMasuk.gudangId, gudang.id))
     .leftJoin(pemasok, eq(barangMasuk.pemasokId, pemasok.id))
+    .leftJoin(
+      pesananPembelian,
+      eq(barangMasuk.pesananPembelianId, pesananPembelian.id)
+    )
     .innerJoin(users, eq(barangMasuk.createdBy, users.id))
     .where(whereClause)
     .orderBy(desc(barangMasuk.receivedAt), desc(barangMasuk.id))
@@ -484,6 +693,7 @@ export async function listBarangMasuk(
       gudangNama: row.gudangNama,
       sourceType: row.sourceType as BarangMasukSourceType,
       pesananPembelianId: row.pesananPembelianId,
+      pesananPembelianNumber: row.pesananPembelianNumber ?? null,
       pemasokId: row.pemasokId,
       pemasokKode: row.pemasokKode ?? null,
       pemasokNama: row.pemasokNama ?? null,
@@ -520,6 +730,7 @@ export async function getBarangMasukById(
       gudangNama: gudang.namaGudang,
       sourceType: barangMasuk.sourceType,
       pesananPembelianId: barangMasuk.pesananPembelianId,
+      pesananPembelianNumber: pesananPembelian.documentNumber,
       pemasokId: barangMasuk.pemasokId,
       pemasokKode: pemasok.kodePemasok,
       pemasokNama: pemasok.namaPemasok,
@@ -542,6 +753,10 @@ export async function getBarangMasukById(
     .from(barangMasuk)
     .innerJoin(gudang, eq(barangMasuk.gudangId, gudang.id))
     .leftJoin(pemasok, eq(barangMasuk.pemasokId, pemasok.id))
+    .leftJoin(
+      pesananPembelian,
+      eq(barangMasuk.pesananPembelianId, pesananPembelian.id)
+    )
     .where(eq(barangMasuk.id, id))
     .limit(1);
 
@@ -659,6 +874,7 @@ export async function getBarangMasukById(
     gudangNama: header.gudangNama,
     sourceType: header.sourceType as BarangMasukSourceType,
     pesananPembelianId: header.pesananPembelianId,
+    pesananPembelianNumber: header.pesananPembelianNumber ?? null,
     pemasokId: header.pemasokId,
     pemasokKode: header.pemasokKode ?? null,
     pemasokNama: header.pemasokNama ?? null,
@@ -717,11 +933,13 @@ async function postBarangMasukInTx(
     id: number;
     document_number: string;
     gudang_id: number;
+    source_type: string;
+    pesanan_pembelian_id: number | null;
     pemasok_id: number | null;
     notes: string | null;
     status: string;
   }>(sql`
-    SELECT id, document_number, gudang_id, pemasok_id, notes, status
+    SELECT id, document_number, gudang_id, source_type, pesanan_pembelian_id, pemasok_id, notes, status
     FROM barang_masuk
     WHERE id = ${id}
     FOR UPDATE
@@ -760,22 +978,156 @@ async function postBarangMasukInTx(
     })),
   });
 
+  // Lock parent PO & its lines deterministically when receiving against a PO
+  let lockedPo: {
+    id: number;
+    document_number: string;
+    gudang_id: number;
+    pemasok_id: number;
+    status: string;
+    is_short_closed: boolean;
+  } | null = null;
+  const lockedPoItemsById = new Map<
+    number,
+    {
+      id: number;
+      barang_id: number;
+      quantity_ordered: string;
+      quantity_received: string;
+      net_unit_price: string;
+    }
+  >();
+  const incomingByPoItem = new Map<number, bigint>();
+
+  if (header.source_type === "PESANAN_PEMBELIAN") {
+    if (header.pesanan_pembelian_id === null) {
+      throw new BarangMasukError(
+        "Dokumen Barang Masuk tertaut PO tidak memiliki ID Pesanan Pembelian.",
+        400
+      );
+    }
+
+    const poLockRes = await tx.execute<{
+      id: number;
+      document_number: string;
+      gudang_id: number;
+      pemasok_id: number;
+      status: string;
+      is_short_closed: boolean;
+    }>(sql`
+      SELECT id, document_number, gudang_id, pemasok_id, status, is_short_closed
+      FROM pesanan_pembelian
+      WHERE id = ${header.pesanan_pembelian_id}
+      FOR UPDATE
+    `);
+
+    lockedPo = poLockRes.rows[0] ?? null;
+    if (!lockedPo) {
+      throw new BarangMasukError("Pesanan Pembelian tidak ditemukan.", 404);
+    }
+    if (
+      lockedPo.is_short_closed ||
+      (lockedPo.status !== "DITERBITKAN" &&
+        lockedPo.status !== "DITERIMA_SEBAGIAN")
+    ) {
+      throw new BarangMasukError(
+        `Pesanan Pembelian ${lockedPo.document_number} tidak dapat diterima (status saat ini: ${lockedPo.status}${lockedPo.is_short_closed ? ", Short-Close" : ""}).`,
+        409
+      );
+    }
+    if (
+      Number(lockedPo.gudang_id) !== header.gudang_id ||
+      Number(lockedPo.pemasok_id) !== header.pemasok_id
+    ) {
+      throw new BarangMasukError(
+        `Gudang atau Pemasok pada dokumen tidak sesuai dengan Pesanan Pembelian ${lockedPo.document_number}.`,
+        400
+      );
+    }
+
+    const poItemsLockRes = await tx.execute<{
+      id: number;
+      barang_id: number;
+      quantity_ordered: string;
+      quantity_received: string;
+      net_unit_price: string;
+    }>(sql`
+      SELECT id, barang_id, quantity_ordered, quantity_received, net_unit_price
+      FROM pesanan_pembelian_items
+      WHERE pesanan_pembelian_id = ${lockedPo.id}
+      ORDER BY id ASC
+      FOR UPDATE
+    `);
+
+    for (const row of poItemsLockRes.rows) {
+      lockedPoItemsById.set(Number(row.id), {
+        id: Number(row.id),
+        barang_id: Number(row.barang_id),
+        quantity_ordered: String(row.quantity_ordered),
+        quantity_received: String(row.quantity_received),
+        net_unit_price: String(row.net_unit_price),
+      });
+    }
+
+    for (const line of lines) {
+      if (line.pesananPembelianItemId === null) {
+        throw new BarangMasukError(
+          "Setiap baris penerimaan tertaut PO wajib merujuk ke baris Pesanan Pembelian.",
+          400
+        );
+      }
+      const poItem = lockedPoItemsById.get(line.pesananPembelianItemId);
+      if (!poItem || poItem.barang_id !== line.barangId) {
+        throw new BarangMasukError(
+          `Baris Pesanan Pembelian tidak valid pada PO ${lockedPo.document_number}.`,
+          400
+        );
+      }
+      const qtyCents = parseDecimalToCentsBigInt(String(line.quantity));
+      incomingByPoItem.set(
+        poItem.id,
+        (incomingByPoItem.get(poItem.id) ?? 0n) + qtyCents
+      );
+    }
+
+    for (const [poItemId, addCents] of incomingByPoItem.entries()) {
+      const poItem = lockedPoItemsById.get(poItemId)!;
+      const orderedCents = parseDecimalToCentsBigInt(poItem.quantity_ordered);
+      const receivedCents = parseDecimalToCentsBigInt(poItem.quantity_received);
+      if (receivedCents + addCents > orderedCents) {
+        throw new BarangMasukError(
+          `Penerimaan ditolak: jumlah diterima melebihi batas pesanan pada PO ${lockedPo.document_number}.`,
+          409
+        );
+      }
+    }
+  }
+
   let postResult;
   try {
     postResult = await postWarehouseMutationsInTx(tx, {
       userId: actor.id,
-      lines: lines.map((line) => ({
-        gudangId: header.gudang_id,
-        barangId: line.barangId,
-        lokasiId: line.lokasiId,
-        type: "MASUK" as const,
-        quantityDeltaCents: parseDecimalToCents(String(line.quantity)),
-        unitCostMicro: parseUnitCostToMicro(String(line.hargaBeliSatuan)),
-        note: line.notes ?? header.notes ?? null,
-        documentNumber: header.document_number,
-        documentType: "INB",
-        documentId: header.id,
-      })),
+      lines: lines.map((line) => {
+        const poItem =
+          line.pesananPembelianItemId !== null
+            ? lockedPoItemsById.get(line.pesananPembelianItemId)
+            : undefined;
+        const unitCostStr = poItem
+          ? poItem.net_unit_price
+          : String(line.hargaBeliSatuan);
+        return {
+          gudangId: header.gudang_id,
+          barangId: line.barangId,
+          lokasiId: line.lokasiId,
+          type: "MASUK" as const,
+          quantityDeltaCents: parseDecimalToCents(String(line.quantity)),
+          unitCostMicro: parseUnitCostToMicro(unitCostStr),
+          note: line.notes ?? header.notes ?? null,
+          documentNumber: header.document_number,
+          documentType: "INB",
+          documentId: header.id,
+        };
+      }),
     });
   } catch (err) {
     if (err instanceof MutasiStokError) {
@@ -808,6 +1160,40 @@ async function postBarangMasukInTx(
     }
   }
 
+  if (lockedPo) {
+    const updatedPoItems: Array<{ orderedCents: bigint; receivedCents: bigint }> =
+      [];
+    for (const poItem of lockedPoItemsById.values()) {
+      const orderedCents = parseDecimalToCentsBigInt(poItem.quantity_ordered);
+      const prevReceivedCents = parseDecimalToCentsBigInt(
+        poItem.quantity_received
+      );
+      const addCents = incomingByPoItem.get(poItem.id) ?? 0n;
+      const nextReceivedCents = prevReceivedCents + addCents;
+      if (addCents > 0n) {
+        await tx
+          .update(pesananPembelianItems)
+          .set({
+            quantityReceived: formatCentsBigIntToDecimal(nextReceivedCents),
+          })
+          .where(eq(pesananPembelianItems.id, poItem.id));
+      }
+      updatedPoItems.push({
+        orderedCents,
+        receivedCents: nextReceivedCents,
+      });
+    }
+
+    const nextPoStatus = recalculatePoStatus(
+      updatedPoItems,
+      lockedPo.is_short_closed
+    );
+    await tx
+      .update(pesananPembelian)
+      .set({ status: nextPoStatus, updatedAt: now })
+      .where(eq(pesananPembelian.id, lockedPo.id));
+  }
+
   await tx
     .update(barangMasuk)
     .set({
@@ -823,7 +1209,7 @@ async function postBarangMasukInTx(
       actorUserId: actor.id,
       actorUsername: actor.username,
       action: "BARANG_MASUK_POST",
-      details: `Memposting Barang Masuk ${header.document_number} (${lines.length} baris barang).`,
+      details: `Memposting Barang Masuk ${header.document_number} (${lines.length} baris barang)${lockedPo ? ` untuk PO ${lockedPo.document_number}` : ""}.`,
     },
     tx
   );
@@ -834,15 +1220,16 @@ export async function createBarangMasuk(
   actor: { id: number; username: string },
   db: AppDatabase = getDb()
 ): Promise<BarangMasukDetail> {
-  if (input.sourceType === "PESANAN_PEMBELIAN") {
-    throw new BarangMasukError(
-      "Penerimaan dari Pesanan Pembelian belum didukung pada Milestone 3. Gunakan sumber Penerimaan Langsung.",
-      400
-    );
-  }
-
   const createdId = await db.transaction(async (tx) => {
     await validateBarangMasukReferencesInTx(tx, {
+      gudangId: input.gudangId,
+      pemasokId: input.pemasokId,
+      items: input.items,
+    });
+
+    const resolvedItems = await validateAndResolvePoLinesInTx(tx, {
+      sourceType: input.sourceType,
+      pesananPembelianId: input.pesananPembelianId,
       gudangId: input.gudangId,
       pemasokId: input.pemasokId,
       items: input.items,
@@ -858,7 +1245,10 @@ export async function createBarangMasuk(
         documentNumber,
         gudangId: input.gudangId,
         sourceType: input.sourceType,
-        pesananPembelianId: null,
+        pesananPembelianId:
+          input.sourceType === "PESANAN_PEMBELIAN"
+            ? input.pesananPembelianId
+            : null,
         pemasokId: input.pemasokId,
         receivedAt,
         externalRef: input.externalRef,
@@ -871,11 +1261,14 @@ export async function createBarangMasuk(
       .returning({ id: barangMasuk.id });
 
     await tx.insert(barangMasukItems).values(
-      input.items.map((item) => ({
+      resolvedItems.map((item) => ({
         barangMasukId: created!.id,
         barangId: item.barangId,
         lokasiId: item.lokasiId,
-        pesananPembelianItemId: null,
+        pesananPembelianItemId:
+          input.sourceType === "PESANAN_PEMBELIAN"
+            ? item.pesananPembelianItemId
+            : null,
         quantity: item.quantity,
         hargaBeliSatuan: item.hargaBeliSatuan,
         subtotal: computeLineSubtotal(item.quantity, item.hargaBeliSatuan),
@@ -888,7 +1281,7 @@ export async function createBarangMasuk(
         actorUserId: actor.id,
         actorUsername: actor.username,
         action: "BARANG_MASUK_CREATE",
-        details: `Membuat draf Barang Masuk ${documentNumber} (${input.items.length} baris barang).`,
+        details: `Membuat draf Barang Masuk ${documentNumber} (${resolvedItems.length} baris barang).`,
       },
       tx
     );
@@ -912,13 +1305,6 @@ export async function updateBarangMasukDraft(
   input: BarangMasukUpdateInput,
   db: AppDatabase = getDb()
 ): Promise<BarangMasukDetail> {
-  if (input.sourceType === "PESANAN_PEMBELIAN") {
-    throw new BarangMasukError(
-      "Penerimaan dari Pesanan Pembelian belum didukung pada Milestone 3. Gunakan sumber Penerimaan Langsung.",
-      400
-    );
-  }
-
   await db.transaction(async (tx) => {
     const lockRes = await tx.execute<{ id: number; status: string }>(sql`
       SELECT id, status FROM barang_masuk WHERE id = ${id} FOR UPDATE
@@ -940,12 +1326,24 @@ export async function updateBarangMasukDraft(
       items: input.items,
     });
 
+    const resolvedItems = await validateAndResolvePoLinesInTx(tx, {
+      sourceType: input.sourceType,
+      pesananPembelianId: input.pesananPembelianId,
+      gudangId: input.gudangId,
+      pemasokId: input.pemasokId,
+      items: input.items,
+    });
+
     const now = new Date();
     await tx
       .update(barangMasuk)
       .set({
         gudangId: input.gudangId,
         sourceType: input.sourceType,
+        pesananPembelianId:
+          input.sourceType === "PESANAN_PEMBELIAN"
+            ? input.pesananPembelianId
+            : null,
         pemasokId: input.pemasokId,
         ...(input.receivedAt ? { receivedAt: new Date(input.receivedAt) } : {}),
         externalRef: input.externalRef,
@@ -959,11 +1357,14 @@ export async function updateBarangMasukDraft(
       .where(eq(barangMasukItems.barangMasukId, id));
 
     await tx.insert(barangMasukItems).values(
-      input.items.map((item) => ({
+      resolvedItems.map((item) => ({
         barangMasukId: id,
         barangId: item.barangId,
         lokasiId: item.lokasiId,
-        pesananPembelianItemId: null,
+        pesananPembelianItemId:
+          input.sourceType === "PESANAN_PEMBELIAN"
+            ? item.pesananPembelianItemId
+            : null,
         quantity: item.quantity,
         hargaBeliSatuan: item.hargaBeliSatuan,
         subtotal: computeLineSubtotal(item.quantity, item.hargaBeliSatuan),
@@ -1060,9 +1461,14 @@ export async function voidBarangMasuk(
     const lockRes = await tx.execute<{
       id: number;
       document_number: string;
+      source_type: string;
+      pesanan_pembelian_id: number | null;
       status: string;
     }>(sql`
-      SELECT id, document_number, status FROM barang_masuk WHERE id = ${id} FOR UPDATE
+      SELECT id, document_number, source_type, pesanan_pembelian_id, status
+      FROM barang_masuk
+      WHERE id = ${id}
+      FOR UPDATE
     `);
     const existing = lockRes.rows[0];
     if (!existing) {
@@ -1076,6 +1482,107 @@ export async function voidBarangMasuk(
         "Hanya dokumen berstatus Terposting yang dapat di-VOID.",
         409
       );
+    }
+
+    // Reject VOID if any posted Retur Pembelian references this Barang Masuk
+    const [postedRetur] = await tx
+      .select({ documentNumber: returPembelian.documentNumber })
+      .from(returPembelian)
+      .where(
+        and(
+          eq(returPembelian.barangMasukId, id),
+          eq(returPembelian.status, "TERPOSTING")
+        )
+      )
+      .limit(1);
+    if (postedRetur) {
+      throw new BarangMasukError(
+        `Barang Masuk ${existing.document_number} tidak dapat di-VOID karena masih memiliki Retur Pembelian terposting (${postedRetur.documentNumber}). Lakukan VOID pada Retur Pembelian terlebih dahulu.`,
+        409
+      );
+    }
+
+    // Lock PO & lines in the same order as postBarangMasukInTx to prevent deadlocks
+    let lockedPo: { id: number; is_short_closed: boolean } | null = null;
+    let lockedPoItems: Array<{
+      id: number;
+      quantity_ordered: string;
+      quantity_received: string;
+      quantity_returned: string;
+    }> = [];
+    const voidedByPoItem = new Map<number, bigint>();
+
+    if (
+      existing.source_type === "PESANAN_PEMBELIAN" &&
+      existing.pesanan_pembelian_id !== null
+    ) {
+      const poLockRes = await tx.execute<{
+        id: number;
+        is_short_closed: boolean;
+      }>(sql`
+        SELECT id, is_short_closed
+        FROM pesanan_pembelian
+        WHERE id = ${existing.pesanan_pembelian_id}
+        FOR UPDATE
+      `);
+      lockedPo = poLockRes.rows[0] ?? null;
+
+      if (lockedPo) {
+        const poItemsLockRes = await tx.execute<{
+          id: number;
+          quantity_ordered: string;
+          quantity_received: string;
+          quantity_returned: string;
+        }>(sql`
+          SELECT id, quantity_ordered, quantity_received, quantity_returned
+          FROM pesanan_pembelian_items
+          WHERE pesanan_pembelian_id = ${lockedPo.id}
+          ORDER BY id ASC
+          FOR UPDATE
+        `);
+        lockedPoItems = poItemsLockRes.rows.map((r) => ({
+          id: Number(r.id),
+          quantity_ordered: String(r.quantity_ordered),
+          quantity_received: String(r.quantity_received),
+          quantity_returned: String(r.quantity_returned),
+        }));
+
+        const inbLines = await tx
+          .select({
+            pesananPembelianItemId: barangMasukItems.pesananPembelianItemId,
+            quantity: barangMasukItems.quantity,
+          })
+          .from(barangMasukItems)
+          .where(eq(barangMasukItems.barangMasukId, id));
+
+        for (const line of inbLines) {
+          if (line.pesananPembelianItemId !== null) {
+            const qtyCents = parseDecimalToCentsBigInt(String(line.quantity));
+            voidedByPoItem.set(
+              line.pesananPembelianItemId,
+              (voidedByPoItem.get(line.pesananPembelianItemId) ?? 0n) + qtyCents
+            );
+          }
+        }
+
+        // Prevent quantity_received from dropping below quantity_returned on PO lines
+        for (const poItem of lockedPoItems) {
+          const subCents = voidedByPoItem.get(poItem.id) ?? 0n;
+          if (subCents === 0n) continue;
+          const curReceivedCents = parseDecimalToCentsBigInt(
+            poItem.quantity_received
+          );
+          const curReturnedCents = parseDecimalToCentsBigInt(
+            poItem.quantity_returned
+          );
+          if (curReceivedCents - subCents < curReturnedCents) {
+            throw new BarangMasukError(
+              `Barang Masuk ${existing.document_number} tidak dapat di-VOID karena jumlah diterima pada Pesanan Pembelian akan lebih kecil dari jumlah yang sudah diretur. Lakukan VOID pada Retur Pembelian terkait terlebih dahulu.`,
+              409
+            );
+          }
+        }
+      }
     }
 
     try {
@@ -1096,6 +1603,43 @@ export async function voidBarangMasuk(
     }
 
     const now = new Date();
+    if (lockedPo) {
+      const updatedPoItems: Array<{
+        orderedCents: bigint;
+        receivedCents: bigint;
+      }> = [];
+      for (const poItem of lockedPoItems) {
+        const orderedCents = parseDecimalToCentsBigInt(poItem.quantity_ordered);
+        const curReceivedCents = parseDecimalToCentsBigInt(
+          poItem.quantity_received
+        );
+        const subCents = voidedByPoItem.get(poItem.id) ?? 0n;
+        const nextReceivedCents =
+          curReceivedCents > subCents ? curReceivedCents - subCents : 0n;
+        if (subCents > 0n) {
+          await tx
+            .update(pesananPembelianItems)
+            .set({
+              quantityReceived: formatCentsBigIntToDecimal(nextReceivedCents),
+            })
+            .where(eq(pesananPembelianItems.id, poItem.id));
+        }
+        updatedPoItems.push({
+          orderedCents,
+          receivedCents: nextReceivedCents,
+        });
+      }
+
+      const nextPoStatus = recalculatePoStatus(
+        updatedPoItems,
+        lockedPo.is_short_closed
+      );
+      await tx
+        .update(pesananPembelian)
+        .set({ status: nextPoStatus, updatedAt: now })
+        .where(eq(pesananPembelian.id, lockedPo.id));
+    }
+
     await tx
       .update(barangMasuk)
       .set({

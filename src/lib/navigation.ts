@@ -118,9 +118,9 @@ export const NAV_SECTIONS: readonly NavSectionDefinition[] = [
 ];
 
 /**
- * Progressive Disclosure Active-Feature Registry (#33 / Spec #34 / Spec #43 / Spec #52).
- * Milestone 1, Milestone 2, and Milestone 3 shipped modules and submenus are active.
- * Milestone 4-5 modules remain registered in NAV_MENUS but hidden until shipped.
+ * Progressive Disclosure Active-Feature Registry (#33 / Spec #34 / Spec #43 / Spec #52 / Spec #58).
+ * Milestone 1 through Milestone 4 shipped modules and submenus are active.
+ * Milestone 5 modules remain registered in NAV_MENUS but hidden until shipped.
  */
 export const ACTIVE_FEATURE_IDS: ReadonlySet<string> = new Set([
   // Seksi 1 — Menu Utama (M1 + M2.2 + M2.3 + M2.4)
@@ -145,8 +145,14 @@ export const ACTIVE_FEATURE_IDS: ReadonlySet<string> = new Set([
   "barang-keluar.semua",
   "barang-keluar.catat",
   "barang-keluar.riwayat",
+  "pembelian",
+  "pembelian.permintaan",
+  "pembelian.pesanan",
+  "pembelian.retur",
+  "pembelian.riwayat",
   "pemasok",
   "pemasok.semua",
+  "pemasok.kinerja",
   "pelanggan",
   "pelanggan.semua",
   "gudang",
@@ -154,7 +160,14 @@ export const ACTIVE_FEATURE_IDS: ReadonlySet<string> = new Set([
   "gudang.zona-lokasi",
   "gudang.kapasitas",
 
-  // Seksi 3 — Administrasi Sistem (M1 + M2.1 + M2.4)
+  // Seksi 2 — Manajemen (M4.1 Persetujuan)
+  "persetujuan",
+  "persetujuan.menunggu",
+  "persetujuan.disetujui",
+  "persetujuan.ditolak",
+  "persetujuan.riwayat",
+
+  // Seksi 3 — Administrasi Sistem (M1 + M2.1 + M2.4 + M4.1)
   "manajemen-pengguna",
   "manajemen-pengguna.semua",
   "manajemen-pengguna.tambah",
@@ -172,6 +185,7 @@ export const ACTIVE_FEATURE_IDS: ReadonlySet<string> = new Set([
   "pengaturan.gudang",
   "pengaturan.penomoran-dokumen",
   "pengaturan.inventaris",
+  "pengaturan.pembelian",
 ]);
 
 export function isFeatureActive(featureId: string): boolean {
@@ -358,6 +372,30 @@ export const NAV_MENUS: readonly NavMenuDefinition[] = [
         href: "/pembelian/permintaan",
         requiredPermissions: ["permintaan_pembelian:view"],
       },
+      {
+        id: "pesanan-pembelian",
+        featureId: "pembelian.pesanan",
+        label: "Pesanan Pembelian",
+        href: "/pembelian/pesanan",
+        requiredPermissions: ["pesanan_pembelian:view"],
+      },
+      {
+        id: "retur-pembelian",
+        featureId: "pembelian.retur",
+        label: "Retur Pembelian",
+        href: "/pembelian/retur",
+        requiredPermissions: ["retur_pembelian:view"],
+      },
+      {
+        id: "riwayat-pembelian",
+        featureId: "pembelian.riwayat",
+        label: "Riwayat Pembelian",
+        href: "/pembelian/riwayat",
+        requiredPermissions: [
+          "pesanan_pembelian:view",
+          "retur_pembelian:view",
+        ],
+      },
     ],
   },
   {
@@ -374,6 +412,13 @@ export const NAV_MENUS: readonly NavMenuDefinition[] = [
         label: "Semua Pemasok",
         href: "/pemasok",
         requiredPermissions: ["pemasok:view"],
+      },
+      {
+        id: "kinerja-pemasok",
+        featureId: "pemasok.kinerja",
+        label: "Kinerja Pemasok",
+        href: "/pemasok/kinerja",
+        requiredPermissions: ["kinerja_pemasok:view"],
       },
     ],
   },
@@ -439,6 +484,27 @@ export const NAV_MENUS: readonly NavMenuDefinition[] = [
         featureId: "persetujuan.menunggu",
         label: "Menunggu Persetujuan",
         href: "/persetujuan/menunggu",
+        requiredPermissions: ["persetujuan:view"],
+      },
+      {
+        id: "persetujuan-disetujui",
+        featureId: "persetujuan.disetujui",
+        label: "Disetujui",
+        href: "/persetujuan/disetujui",
+        requiredPermissions: ["persetujuan:view"],
+      },
+      {
+        id: "persetujuan-ditolak",
+        featureId: "persetujuan.ditolak",
+        label: "Ditolak",
+        href: "/persetujuan/ditolak",
+        requiredPermissions: ["persetujuan:view"],
+      },
+      {
+        id: "persetujuan-riwayat",
+        featureId: "persetujuan.riwayat",
+        label: "Riwayat Persetujuan",
+        href: "/persetujuan/riwayat",
         requiredPermissions: ["persetujuan:view"],
       },
     ],
@@ -613,6 +679,13 @@ export const NAV_MENUS: readonly NavMenuDefinition[] = [
         requiredPermissions: ["pengaturan:view"],
       },
       {
+        id: "pengaturan-pembelian",
+        featureId: "pengaturan.pembelian",
+        label: "Pembelian",
+        href: "/pengaturan/pembelian",
+        requiredPermissions: ["pengaturan:view"],
+      },
+      {
         id: "cadangan-pemulihan",
         featureId: "pengaturan.cadangan",
         label: "Cadangan & Pemulihan",
@@ -675,6 +748,37 @@ export const QUICK_CREATE_ACTIONS: readonly QuickCreateAction[] = [
     href: "/barang-keluar/catat",
     accent: "text-[#FF453A]",
     requiredPermissions: ["barang_keluar:create"],
+  },
+  // Milestone 4 — Purchasing Operational Documents (navigate to full PR/PO/RET form)
+  {
+    id: "permintaan-pembelian",
+    featureId: "pembelian.permintaan",
+    label: "Permintaan Pembelian",
+    category: "Dokumen Operasional",
+    mode: "navigate",
+    href: "/pembelian/permintaan/buat",
+    accent: "text-[#00E5FF]",
+    requiredPermissions: ["permintaan_pembelian:create"],
+  },
+  {
+    id: "pesanan-pembelian",
+    featureId: "pembelian.pesanan",
+    label: "Pesanan Pembelian",
+    category: "Dokumen Operasional",
+    mode: "navigate",
+    href: "/pembelian/pesanan/buat",
+    accent: "text-[#00E5FF]",
+    requiredPermissions: ["pesanan_pembelian:create"],
+  },
+  {
+    id: "retur-pembelian",
+    featureId: "pembelian.retur",
+    label: "Retur Pembelian",
+    category: "Dokumen Operasional",
+    mode: "navigate",
+    href: "/pembelian/retur/buat",
+    accent: "text-[#FF9F0A]",
+    requiredPermissions: ["retur_pembelian:create"],
   },
   // Milestone 1 — Master Data (inline modal)
   {
@@ -1083,7 +1187,51 @@ const ROUTE_PERMISSION_RULES: readonly RoutePermissionRule[] = [
     pattern: /^\/barang-keluar\/[^/]+$/,
     requiredPermissions: ["barang_keluar:view"],
   },
+  {
+    pattern: /^\/pembelian\/permintaan$/,
+    requiredPermissions: ["permintaan_pembelian:view"],
+  },
+  {
+    pattern: /^\/pembelian\/permintaan\/buat$/,
+    requiredPermissions: ["permintaan_pembelian:create"],
+  },
+  {
+    pattern: /^\/pembelian\/permintaan\/[^/]+$/,
+    requiredPermissions: ["permintaan_pembelian:view"],
+  },
+  {
+    pattern: /^\/pembelian\/pesanan$/,
+    requiredPermissions: ["pesanan_pembelian:view"],
+  },
+  {
+    pattern: /^\/pembelian\/pesanan\/buat$/,
+    requiredPermissions: ["pesanan_pembelian:create"],
+  },
+  {
+    pattern: /^\/pembelian\/pesanan\/[^/]+$/,
+    requiredPermissions: ["pesanan_pembelian:view"],
+  },
+  {
+    pattern: /^\/pembelian\/retur$/,
+    requiredPermissions: ["retur_pembelian:view"],
+  },
+  {
+    pattern: /^\/pembelian\/retur\/buat$/,
+    requiredPermissions: ["retur_pembelian:create"],
+  },
+  {
+    pattern: /^\/pembelian\/retur\/[^/]+$/,
+    requiredPermissions: ["retur_pembelian:view"],
+  },
+  {
+    pattern: /^\/pembelian\/riwayat$/,
+    requiredPermissions: ["pesanan_pembelian:view", "retur_pembelian:view"],
+  },
   { pattern: /^\/pemasok$/, requiredPermissions: ["pemasok:view"] },
+  {
+    pattern: /^\/pemasok\/kinerja$/,
+    requiredPermissions: ["kinerja_pemasok:view"],
+  },
   { pattern: /^\/pelanggan$/, requiredPermissions: ["pelanggan:view"] },
   { pattern: /^\/gudang$/, requiredPermissions: ["gudang:view"] },
   {
@@ -1091,6 +1239,10 @@ const ROUTE_PERMISSION_RULES: readonly RoutePermissionRule[] = [
     requiredPermissions: ["gudang:view", "lokasi_gudang:manage"],
   },
   { pattern: /^\/gudang\/kapasitas$/, requiredPermissions: ["gudang:view"] },
+  {
+    pattern: /^\/persetujuan(\/.*)?$/,
+    requiredPermissions: ["persetujuan:view"],
+  },
   { pattern: /^\/pengguna$/, requiredPermissions: ["pengguna:view"] },
   { pattern: /^\/pengguna\/tambah$/, requiredPermissions: ["pengguna:create"] },
   {

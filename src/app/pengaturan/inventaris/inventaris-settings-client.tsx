@@ -2,6 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
+import type { InventarisApprovalSettings } from "@/lib/system-settings-constants";
 
 interface ReasonItem {
   id: number;
@@ -14,15 +15,33 @@ interface ReasonItem {
 
 interface InventarisSettingsClientProps {
   initialReasons: ReasonItem[];
+  initialApprovalSettings: InventarisApprovalSettings;
   canManage: boolean;
 }
 
 export function InventarisSettingsClient({
   initialReasons,
+  initialApprovalSettings,
   canManage,
 }: InventarisSettingsClientProps) {
   const router = useRouter();
   const [reasons, setReasons] = useState<ReasonItem[]>(initialReasons);
+  const [requireAdjApproval, setRequireAdjApproval] = useState(
+    initialApprovalSettings.requireAdjApproval
+  );
+  const [requireOpnameApproval, setRequireOpnameApproval] = useState(
+    initialApprovalSettings.requireOpnameApproval
+  );
+  const [requireTransferApproval, setRequireTransferApproval] = useState(
+    initialApprovalSettings.requireTransferApproval
+  );
+  const [requireOutboundApproval, setRequireOutboundApproval] = useState(
+    initialApprovalSettings.requireOutboundApproval
+  );
+  const [outboundThreshold, setOutboundThreshold] = useState(
+    String(initialApprovalSettings.outboundApprovalThresholdIdr)
+  );
+  const [savingApproval, setSavingApproval] = useState(false);
   const [newName, setNewName] = useState("");
   const [newCode, setNewCode] = useState("");
   const [editingId, setEditingId] = useState<number | null>(null);
@@ -30,6 +49,40 @@ export function InventarisSettingsClient({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
+
+  async function handleSaveApproval(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (!canManage) return;
+    setError(null);
+    setSuccess(null);
+    setSavingApproval(true);
+    try {
+      const res = await fetch("/api/pengaturan/inventaris", {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          requireAdjApproval,
+          requireOpnameApproval,
+          requireTransferApproval,
+          requireOutboundApproval,
+          outboundApprovalThresholdIdr: Number(outboundThreshold || 0),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error ?? "Gagal menyimpan pengaturan persetujuan.");
+        return;
+      }
+      setSuccess(
+        "Kebijakan persetujuan inventaris berhasil disimpan (berlaku prospektif)."
+      );
+      router.refresh();
+    } catch {
+      setError("Gagal terhubung ke server.");
+    } finally {
+      setSavingApproval(false);
+    }
+  }
 
   async function reloadReasons() {
     const res = await fetch("/api/pengaturan/inventaris", { cache: "no-store" });
@@ -165,6 +218,133 @@ export function InventarisSettingsClient({
           {success}
         </div>
       )}
+
+      <form
+        onSubmit={handleSaveApproval}
+        className="space-y-4 rounded-2xl border border-[#2C2C2E] bg-[#1E1E1E] p-5"
+      >
+        <div>
+          <h2 className="text-sm font-semibold text-white">
+            Persetujuan Dokumen Inventaris
+          </h2>
+          <p className="mt-1 text-xs text-[#98989D]">
+            Tentukan dokumen inventaris yang wajib melalui antrean Persetujuan
+            sebelum memposting Mutasi Stok.
+          </p>
+        </div>
+
+        <div className="space-y-3">
+          <label className="flex items-start gap-3 rounded-xl border border-[#2C2C2E] bg-[#121212] p-3.5">
+            <input
+              type="checkbox"
+              disabled={!canManage}
+              checked={requireAdjApproval}
+              onChange={(e) => setRequireAdjApproval(e.target.checked)}
+              className="mt-0.5 h-4 w-4 accent-[#00E5FF]"
+            />
+            <div>
+              <span className="block text-sm font-medium text-white">
+                Penyesuaian Stok (ADJ)
+              </span>
+              <span className="block text-xs text-[#98989D]">
+                Bawaan aktif. Koreksi stok ad-hoc memerlukan persetujuan.
+              </span>
+            </div>
+          </label>
+
+          <label className="flex items-start gap-3 rounded-xl border border-[#2C2C2E] bg-[#121212] p-3.5">
+            <input
+              type="checkbox"
+              disabled={!canManage}
+              checked={requireOpnameApproval}
+              onChange={(e) => setRequireOpnameApproval(e.target.checked)}
+              className="mt-0.5 h-4 w-4 accent-[#00E5FF]"
+            />
+            <div>
+              <span className="block text-sm font-medium text-white">
+                Stok Opname (OPN)
+              </span>
+              <span className="block text-xs text-[#98989D]">
+                Bawaan aktif. Finalisasi hasil hitung fisik memerlukan
+                persetujuan.
+              </span>
+            </div>
+          </label>
+
+          <label className="flex items-start gap-3 rounded-xl border border-[#2C2C2E] bg-[#121212] p-3.5">
+            <input
+              type="checkbox"
+              disabled={!canManage}
+              checked={requireTransferApproval}
+              onChange={(e) => setRequireTransferApproval(e.target.checked)}
+              className="mt-0.5 h-4 w-4 accent-[#00E5FF]"
+            />
+            <div>
+              <span className="block text-sm font-medium text-white">
+                Transfer Stok (TRF)
+              </span>
+              <span className="block text-xs text-[#98989D]">
+                Bawaan nonaktif. Jika aktif, pengiriman transfer antar gudang
+                memerlukan persetujuan terlebih dahulu.
+              </span>
+            </div>
+          </label>
+
+          <div className="space-y-3 rounded-xl border border-[#2C2C2E] bg-[#121212] p-3.5">
+            <label className="flex items-start gap-3">
+              <input
+                type="checkbox"
+                disabled={!canManage}
+                checked={requireOutboundApproval}
+                onChange={(e) => setRequireOutboundApproval(e.target.checked)}
+                className="mt-0.5 h-4 w-4 accent-[#00E5FF]"
+              />
+              <div>
+                <span className="block text-sm font-medium text-white">
+                  Barang Keluar Bernilai Tinggi (OUT)
+                </span>
+                <span className="block text-xs text-[#98989D]">
+                  Bawaan nonaktif. Jika aktif, dokumen Barang Keluar dengan
+                  nilai &ge; ambang batas wajib disetujui sebelum terposting.
+                </span>
+              </div>
+            </label>
+
+            {requireOutboundApproval && (
+              <div className="pl-7">
+                <label
+                  htmlFor="outbound-threshold"
+                  className="block text-xs font-medium text-[#98989D]"
+                >
+                  Ambang Batas Nilai Barang Keluar (IDR)
+                </label>
+                <input
+                  id="outbound-threshold"
+                  type="number"
+                  step="1"
+                  min={0}
+                  disabled={!canManage}
+                  value={outboundThreshold}
+                  onChange={(e) => setOutboundThreshold(e.target.value)}
+                  className="mt-1.5 min-h-[40px] w-full max-w-xs rounded-lg border border-[#2C2C2E] bg-[#1E1E1E] px-3 py-2 text-sm text-white focus:border-[#00E5FF] focus:outline-none disabled:opacity-60"
+                />
+              </div>
+            )}
+          </div>
+        </div>
+
+        {canManage && (
+          <div className="flex justify-end">
+            <button
+              type="submit"
+              disabled={savingApproval}
+              className="min-h-[40px] rounded-lg bg-[#00E5FF] px-4 py-2 text-sm font-semibold text-[#121212] hover:bg-[#33ECFF] disabled:opacity-50"
+            >
+              {savingApproval ? "Menyimpan..." : "Simpan Kebijakan Persetujuan"}
+            </button>
+          </div>
+        )}
+      </form>
 
       {canManage && (
         <form

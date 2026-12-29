@@ -38,6 +38,10 @@ function statusBadgeClass(status: StokOpnameStatus): string {
   switch (status) {
     case "DRAFT":
       return "border-[#FF9F0A]/40 bg-[#FF9F0A]/10 text-[#FF9F0A]";
+    case "MENUNGGU_PERSETUJUAN":
+      return "border-[#00E5FF]/40 bg-[#00E5FF]/10 text-[#00E5FF]";
+    case "DITOLAK":
+      return "border-[#FF453A]/40 bg-[#FF453A]/15 text-[#FF453A]";
     case "SELESAI":
       return "border-[#32D74B]/40 bg-[#32D74B]/10 text-[#32D74B]";
     case "DIBATALKAN":
@@ -85,7 +89,7 @@ export function OpnameDetailClient({
   const [voidNote, setVoidNote] = useState("");
   const [voidError, setVoidError] = useState<string | null>(null);
 
-  const isDraft = detail.status === "DRAFT";
+  const isDraft = detail.status === "DRAFT" || detail.status === "DITOLAK";
   const canEditDraft = isDraft && canCreate;
 
   const conflictBarangIds = useMemo(
@@ -228,7 +232,10 @@ export function OpnameDetailClient({
 
     setBusyAction("finalize");
     try {
-      const res = await fetch(`/api/stok-opname/${detail.id}/finalize`, {
+      const endpoint = canFinalize
+        ? `/api/stok-opname/${detail.id}/finalize`
+        : `/api/stok-opname/${detail.id}/submit`;
+      const res = await fetch(endpoint, {
         method: "POST",
       });
       const data = await res.json().catch(() => ({}));
@@ -245,7 +252,7 @@ export function OpnameDetailClient({
       if (!res.ok) {
         setFeedback({
           type: "error",
-          message: data.error ?? "Gagal memfinalisasi stok opname.",
+          message: data.error ?? "Gagal memproses stok opname.",
         });
         return;
       }
@@ -254,12 +261,48 @@ export function OpnameDetailClient({
       setEdits(buildEditsFromDetail(data.item));
       setFeedback({
         type: "success",
-        message: `Stok Opname berhasil difinalisasi. ${data.postedMutationsCount ?? 0} baris Mutasi Stok OPNAME diposting.`,
+        message:
+          data.item.status === "MENUNGGU_PERSETUJUAN"
+            ? "Sesi Stok Opname berhasil diajukan untuk persetujuan."
+            : `Stok Opname berhasil difinalisasi. ${data.postedMutationsCount ?? 0} baris Mutasi Stok OPNAME diposting.`,
       });
     } catch {
       setFeedback({
         type: "error",
-        message: "Terjadi kesalahan jaringan saat memfinalisasi.",
+        message: "Terjadi kesalahan jaringan saat memproses stok opname.",
+      });
+    } finally {
+      setBusyAction(null);
+    }
+  }
+
+  async function handleWithdraw() {
+    if (
+      !window.confirm(
+        `Tarik kembali pengajuan ${detail.documentNumber} ke Draft?`
+      )
+    ) {
+      return;
+    }
+    setBusyAction("withdraw");
+    setFeedback(null);
+    try {
+      const res = await fetch(`/api/stok-opname/${detail.id}/withdraw`, {
+        method: "POST",
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setFeedback({
+          type: "error",
+          message: data.error ?? "Gagal menarik kembali pengajuan.",
+        });
+        return;
+      }
+      setDetail(data.item);
+      setEdits(buildEditsFromDetail(data.item));
+      setFeedback({
+        type: "success",
+        message: "Pengajuan Stok Opname berhasil ditarik kembali ke Draft.",
       });
     } finally {
       setBusyAction(null);
@@ -396,7 +439,7 @@ export function OpnameDetailClient({
             </button>
           )}
 
-          {isDraft && canFinalize && (
+          {isDraft && (canCreate || canFinalize) && (
             <button
               type="button"
               disabled={busyAction !== null}
@@ -408,9 +451,25 @@ export function OpnameDetailClient({
               ) : (
                 <CheckCircle2 className="h-4 w-4" />
               )}
-              Finalisasi Stok Opname
+              {detail.status === "DITOLAK"
+                ? "Ajukan Ulang"
+                : canFinalize
+                  ? "Ajukan / Finalisasi"
+                  : "Ajukan Persetujuan"}
             </button>
           )}
+
+          {detail.status === "MENUNGGU_PERSETUJUAN" &&
+            (canCreate || canFinalize) && (
+              <button
+                type="button"
+                disabled={busyAction !== null}
+                onClick={() => void handleWithdraw()}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-amber-400/40 bg-amber-500/10 px-3.5 py-2 text-sm font-semibold text-amber-300 hover:bg-amber-500/20 disabled:opacity-50"
+              >
+                Tarik Kembali
+              </button>
+            )}
 
           {isDraft && (canCreate || canFinalize) && (
             <button

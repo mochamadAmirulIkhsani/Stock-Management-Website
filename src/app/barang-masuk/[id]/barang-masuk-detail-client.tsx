@@ -49,6 +49,7 @@ interface EditLine {
   key: string;
   barangId: string;
   lokasiId: string;
+  pesananPembelianItemId: number | null;
   quantity: string;
   hargaBeliSatuan: string;
   notes: string;
@@ -116,6 +117,7 @@ export function BarangMasukDetailClient({
       key: `edit-${item.id}-${idx}`,
       barangId: String(item.barangId),
       lokasiId: item.lokasiId ? String(item.lokasiId) : "",
+      pesananPembelianItemId: item.pesananPembelianItemId,
       quantity: item.quantity,
       hargaBeliSatuan: item.hargaBeliSatuan,
       notes: item.notes ?? "",
@@ -163,6 +165,7 @@ export function BarangMasukDetailClient({
         key: `edit-${item.id}-${idx}`,
         barangId: String(item.barangId),
         lokasiId: item.lokasiId ? String(item.lokasiId) : "",
+        pesananPembelianItemId: item.pesananPembelianItemId,
         quantity: item.quantity,
         hargaBeliSatuan: item.hargaBeliSatuan,
         notes: item.notes ?? "",
@@ -187,7 +190,8 @@ export function BarangMasukDetailClient({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           gudangId: Number(editGudangId),
-          sourceType: "LANGSUNG",
+          sourceType: detail.sourceType,
+          pesananPembelianId: detail.pesananPembelianId,
           pemasokId: editPemasokId ? Number(editPemasokId) : null,
           receivedAt: editReceivedAt
             ? new Date(editReceivedAt).toISOString()
@@ -197,6 +201,7 @@ export function BarangMasukDetailClient({
           items: validItems.map((l) => ({
             barangId: Number(l.barangId),
             lokasiId: l.lokasiId ? Number(l.lokasiId) : null,
+            pesananPembelianItemId: l.pesananPembelianItemId,
             quantity: l.quantity.trim(),
             hargaBeliSatuan: l.hargaBeliSatuan.trim(),
             notes: l.notes.trim() || null,
@@ -318,7 +323,21 @@ export function BarangMasukDetailClient({
             </span>
           </div>
           <p className="mt-1 text-sm text-[#98989D]">
-            {BARANG_MASUK_SOURCE_TYPE_LABEL[detail.sourceType]} • Dibuat oleh{" "}
+            {BARANG_MASUK_SOURCE_TYPE_LABEL[detail.sourceType]}
+            {detail.pesananPembelianId && detail.pesananPembelianNumber && (
+              <>
+                {" "}
+                (
+                <Link
+                  href={`/pembelian/pesanan/${detail.pesananPembelianId}`}
+                  className="font-mono text-[#00E5FF] hover:underline"
+                >
+                  {detail.pesananPembelianNumber}
+                </Link>
+                )
+              </>
+            )}{" "}
+            • Dibuat oleh{" "}
             <span className="text-[#E5E5EA]">{detail.createdByUsername}</span>{" "}
             pada {formatDateTime(detail.createdAt)}
           </p>
@@ -439,6 +458,7 @@ export function BarangMasukDetailClient({
               </label>
               <select
                 value={editGudangId}
+                disabled={detail.sourceType === "PESANAN_PEMBELIAN"}
                 onChange={(e) => {
                   const nextG = e.target.value;
                   setEditGudangId(nextG);
@@ -451,7 +471,7 @@ export function BarangMasukDetailClient({
                     })
                   );
                 }}
-                className="w-full rounded-lg border border-[#2C2C2E] bg-[#121212] px-3 py-2 text-sm text-white"
+                className="w-full rounded-lg border border-[#2C2C2E] bg-[#121212] px-3 py-2 text-sm text-white disabled:opacity-60"
               >
                 {warehouses.map((w) => (
                   <option key={w.id} value={w.id}>
@@ -466,8 +486,9 @@ export function BarangMasukDetailClient({
               </label>
               <select
                 value={editPemasokId}
+                disabled={detail.sourceType === "PESANAN_PEMBELIAN"}
                 onChange={(e) => setEditPemasokId(e.target.value)}
-                className="w-full rounded-lg border border-[#2C2C2E] bg-[#121212] px-3 py-2 text-sm text-white"
+                className="w-full rounded-lg border border-[#2C2C2E] bg-[#121212] px-3 py-2 text-sm text-white disabled:opacity-60"
               >
                 <option value="">Tanpa Pemasok</option>
                 {suppliers.map((s) => (
@@ -517,25 +538,28 @@ export function BarangMasukDetailClient({
               <span className="text-xs font-semibold uppercase text-[#98989D]">
                 Baris Barang
               </span>
-              <button
-                type="button"
-                onClick={() =>
-                  setEditLines((prev) => [
-                    ...prev,
-                    {
-                      key: `edit-new-${Date.now()}`,
-                      barangId: "",
-                      lokasiId: "",
-                      quantity: "1",
-                      hargaBeliSatuan: "0",
-                      notes: "",
-                    },
-                  ])
-                }
-                className="rounded border border-[#2C2C2E] bg-[#252525] px-2.5 py-1 text-xs text-[#00E5FF]"
-              >
-                + Tambah Baris
-              </button>
+              {detail.sourceType !== "PESANAN_PEMBELIAN" && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setEditLines((prev) => [
+                      ...prev,
+                      {
+                        key: `edit-new-${Date.now()}`,
+                        barangId: "",
+                        lokasiId: "",
+                        pesananPembelianItemId: null,
+                        quantity: "1",
+                        hargaBeliSatuan: "0",
+                        notes: "",
+                      },
+                    ])
+                  }
+                  className="rounded border border-[#2C2C2E] bg-[#252525] px-2.5 py-1 text-xs text-[#00E5FF]"
+                >
+                  + Tambah Baris
+                </button>
+              )}
             </div>
 
             {editLines.map((line) => (
@@ -545,6 +569,7 @@ export function BarangMasukDetailClient({
               >
                 <select
                   value={line.barangId}
+                  disabled={detail.sourceType === "PESANAN_PEMBELIAN"}
                   onChange={(e) => {
                     const nextB = e.target.value;
                     const bObj = barangById.get(Number(nextB));
@@ -565,7 +590,7 @@ export function BarangMasukDetailClient({
                       )
                     );
                   }}
-                  className="rounded border border-[#2C2C2E] bg-[#1E1E1E] px-2 py-1.5 text-sm text-white lg:col-span-4"
+                  className="rounded border border-[#2C2C2E] bg-[#1E1E1E] px-2 py-1.5 text-sm text-white disabled:opacity-60 lg:col-span-4"
                 >
                   <option value="">Pilih Barang...</option>
                   {barangOptions.map((b) => (
@@ -614,6 +639,7 @@ export function BarangMasukDetailClient({
 
                 <input
                   type="text"
+                  readOnly={detail.sourceType === "PESANAN_PEMBELIAN"}
                   value={line.hargaBeliSatuan}
                   onChange={(e) =>
                     setEditLines((prev) =>
@@ -625,7 +651,7 @@ export function BarangMasukDetailClient({
                     )
                   }
                   placeholder="Harga Beli"
-                  className="rounded border border-[#2C2C2E] bg-[#1E1E1E] px-2 py-1.5 font-mono text-sm text-white lg:col-span-3"
+                  className={`rounded border border-[#2C2C2E] bg-[#1E1E1E] px-2 py-1.5 font-mono text-sm text-white lg:col-span-3 ${detail.sourceType === "PESANAN_PEMBELIAN" ? "opacity-60" : ""}`}
                 />
 
                 <div className="flex items-center justify-end lg:col-span-1">
@@ -711,8 +737,19 @@ export function BarangMasukDetailClient({
                 baris
               </div>
             </div>
-            {(detail.externalRef || detail.notes) && (
+            {(detail.pesananPembelianId || detail.externalRef || detail.notes) && (
               <div className="border-t border-[#2C2C2E] pt-3 sm:col-span-2 lg:col-span-4">
+                {detail.pesananPembelianId && detail.pesananPembelianNumber && (
+                  <div className="mb-1 text-xs text-[#98989D]">
+                    Pesanan Pembelian (PO):{" "}
+                    <Link
+                      href={`/pembelian/pesanan/${detail.pesananPembelianId}`}
+                      className="font-mono font-medium text-[#00E5FF] hover:underline"
+                    >
+                      {detail.pesananPembelianNumber}
+                    </Link>
+                  </div>
+                )}
                 {detail.externalRef && (
                   <div className="text-xs text-[#98989D]">
                     Referensi Eksternal:{" "}
