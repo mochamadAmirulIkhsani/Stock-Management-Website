@@ -83,6 +83,10 @@ describe("M3.1 — Mesin Valuasi Stok MWA, Snapshot Ledger, & Revaluasi Biaya (#
     await testDb.pool.query(
       `TRUNCATE TABLE audit_log, stok_opname_items, stok_opname, transfer_stok_items, transfer_stok, penyesuaian_stok_items, penyesuaian_stok, mutasi_stok, stok_gudang, lokasi_gudang, zona_gudang, gudang, barang, merek, kategori, satuan, document_numbering_counters, store_settings, users RESTART IDENTITY CASCADE`
     );
+    // Disable ADJ/OPN approval toggles for M3 MWA direct-post tests (M4.1 approval flow is tested in m4-settings-approvals.test.ts)
+    await testDb.pool.query(
+      `INSERT INTO system_settings (key, value, updated_at) VALUES ('inventaris', '{"requireAdjApproval":false,"requireOpnameApproval":false,"requireTransferApproval":false,"requireOutboundApproval":false,"outboundApprovalThresholdIdr":0}'::jsonb, now()) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`
+    );
     const db = getDb();
     const roleIds = await getSystemRoleIds();
 

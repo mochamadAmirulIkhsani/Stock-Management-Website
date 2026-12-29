@@ -8,6 +8,8 @@ export { TRANSFER_MODES, TRANSFER_MODE_LABELS, type TransferMode };
 
 export const TRANSFER_STATUSES = [
   "DRAFT",
+  "MENUNGGU_PERSETUJUAN",
+  "DITOLAK",
   "DALAM_PERJALANAN",
   "DITERIMA",
   "DIBATALKAN",
@@ -18,6 +20,8 @@ export type TransferStatus = (typeof TRANSFER_STATUSES)[number];
 
 export const TRANSFER_STATUS_LABELS: Record<TransferStatus, string> = {
   DRAFT: "Draft",
+  MENUNGGU_PERSETUJUAN: "Menunggu Persetujuan",
+  DITOLAK: "Ditolak",
   DALAM_PERJALANAN: "Dalam Perjalanan",
   DITERIMA: "Diterima",
   DIBATALKAN: "Dibatalkan",
@@ -26,6 +30,8 @@ export const TRANSFER_STATUS_LABELS: Record<TransferStatus, string> = {
 
 export const TRANSFER_STATUS_BADGE_CLASSES: Record<TransferStatus, string> = {
   DRAFT: "bg-[#2C2C2E] text-[#E5E5EA] border-[#3A3A3C]",
+  MENUNGGU_PERSETUJUAN: "bg-[#00E5FF]/15 text-[#00E5FF] border-[#00E5FF]/40",
+  DITOLAK: "bg-[#FF453A]/15 text-[#FF453A] border-[#FF453A]/40",
   DALAM_PERJALANAN: "bg-amber-500/15 text-amber-300 border-amber-500/30",
   DITERIMA: "bg-[#32D74B]/15 text-[#32D74B] border-[#32D74B]/30",
   DIBATALKAN: "bg-zinc-500/15 text-zinc-400 border-zinc-500/30",
@@ -74,6 +80,10 @@ export interface TransferStokSummaryView {
   destGudangNama: string;
   mode: TransferMode;
   status: TransferStatus;
+  submittedBy?: number | null;
+  submittedAt?: string | null;
+  rejectedReason?: string | null;
+  revisionCount?: number;
   notes: string | null;
   itemCount: number;
   totalQuantity: string;

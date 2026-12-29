@@ -199,6 +199,11 @@ async function verifyPostUpgradeM1AndM2Apis(
   const reasonId: number = invSetData.items[0].id;
   expect(reasonId).toBeGreaterThan(0);
 
+  // Disable M4.1 default-ON ADJ/OPN approval toggles so M2 direct-post drill assertions run directly
+  await testDb.pool.query(
+    `UPDATE system_settings SET value = '{"requireAdjApproval":false,"requireOpnameApproval":false,"requireTransferApproval":false,"requireOutboundApproval":false,"outboundApprovalThresholdIdr":0}'::jsonb WHERE key = 'inventaris'`
+  );
+
   // 5. Exercise M2 Master Data APIs (Merek, Pemasok, Pelanggan, Gudang)
   const mrkRes = await merekPost(
     new Request("http://localhost:3000/api/merek", {

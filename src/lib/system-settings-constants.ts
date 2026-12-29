@@ -17,3 +17,37 @@ export type UmumSettings = {
   dateFormat: (typeof SUPPORTED_DATE_FORMATS)[number];
   supportContact: string | null;
 };
+
+export type PembelianSettings = {
+  defaultPpnPercent: number;
+  defaultPaymentTermsDays: number;
+  requirePrApproval: boolean;
+  requirePoApproval: boolean;
+  poApprovalThresholdIdr: number;
+  overduePoGraceDays: number;
+};
+
+export type InventarisApprovalSettings = {
+  requireAdjApproval: boolean;
+  requireOpnameApproval: boolean;
+  requireTransferApproval: boolean;
+  requireOutboundApproval: boolean;
+  outboundApprovalThresholdIdr: number;
+};
+
+export const DEFAULT_PEMBELIAN_SETTINGS: PembelianSettings = {
+  defaultPpnPercent: 11,
+  defaultPaymentTermsDays: 30,
+  requirePrApproval: true,
+  requirePoApproval: true,
+  poApprovalThresholdIdr: 0,
+  overduePoGraceDays: 0,
+};
+
+export const DEFAULT_INVENTARIS_APPROVAL_SETTINGS: InventarisApprovalSettings = {
+  requireAdjApproval: true,
+  requireOpnameApproval: true,
+  requireTransferApproval: false,
+  requireOutboundApproval: false,
+  outboundApprovalThresholdIdr: 0,
+};

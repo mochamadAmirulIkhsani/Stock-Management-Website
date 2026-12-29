@@ -41,7 +41,7 @@ describe("Navigation RBAC & Progressive Disclosure", () => {
       s.menus.flatMap((m) => m.submenus.map((sub) => sub.id))
     );
 
-    // M1 + M2.2 + M2.3 + M2.4 + M3.2 + M3.3 shipped modules are visible
+    // M1 + M2.2 + M2.3 + M2.4 + M3.2 + M3.3 + M4.1 shipped modules are visible
     expect(allMenuIds).toEqual([
       "beranda",
       "barang",
@@ -51,23 +51,34 @@ describe("Navigation RBAC & Progressive Disclosure", () => {
       "pemasok",
       "pelanggan",
       "gudang",
+      "persetujuan",
       "manajemen-pengguna",
       "peran-hak-akses",
       "log-aktivitas",
       "pengaturan",
     ]);
 
-    // Unshipped M3-M5 modules remain hidden (zero placeholder pages)
+    // Unshipped M4.2-M5 modules remain hidden (zero placeholder pages)
     expect(allMenuIds).not.toContain("pembelian");
-    expect(allMenuIds).not.toContain("persetujuan");
     expect(allMenuIds).not.toContain("laporan");
     expect(allMenuIds).not.toContain("notifikasi");
 
-    // Empty "Manajemen" section is auto-hidden
-    expect(nav.map((s) => s.id)).toEqual(["menu-utama", "administrasi-sistem"]);
+    // "Manajemen" section is now visible via M4.1 Persetujuan
+    expect(nav.map((s) => s.id)).toEqual([
+      "menu-utama",
+      "manajemen",
+      "administrasi-sistem",
+    ]);
 
-    // Unshipped M3-M5 submenus inside active parents are still hidden until shipped
+    // Unshipped M5 submenus inside active parents are still hidden until shipped
     expect(allSubmenuIds).not.toContain("cadangan-pemulihan");
+
+    // M4.1 Persetujuan & Pengaturan Pembelian submenus are present
+    expect(allSubmenuIds).toContain("persetujuan-menunggu");
+    expect(allSubmenuIds).toContain("persetujuan-disetujui");
+    expect(allSubmenuIds).toContain("persetujuan-ditolak");
+    expect(allSubmenuIds).toContain("persetujuan-riwayat");
+    expect(allSubmenuIds).toContain("pengaturan-pembelian");
 
     // M1 + M2 + M3.1 + M3.2 + M3.3 shipped submenus are present
     expect(allSubmenuIds).toContain("valuasi-stok");
@@ -108,7 +119,7 @@ describe("Navigation RBAC & Progressive Disclosure", () => {
     );
     const nav = getVisibleNavigation(admin);
 
-    expect(nav.map((s) => s.id)).toEqual(["menu-utama"]);
+    expect(nav.map((s) => s.id)).toEqual(["menu-utama", "manajemen"]);
     const menuIds = nav[0].menus.map((m) => m.id);
     expect(menuIds).toEqual([
       "beranda",
@@ -120,6 +131,7 @@ describe("Navigation RBAC & Progressive Disclosure", () => {
       "pelanggan",
       "gudang",
     ]);
+    expect(nav[1].menus.map((m) => m.id)).toEqual(["persetujuan"]);
 
     const barang = nav[0].menus.find((m) => m.id === "barang");
     expect(barang?.submenus.map((s) => s.id)).toEqual([

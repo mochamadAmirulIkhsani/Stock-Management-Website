@@ -91,7 +91,7 @@ describe("Base Settings & Security Migration (0006)", () => {
       value: Record<string, unknown>;
     }>(`SELECT key, value FROM system_settings ORDER BY key`);
 
-    expect(sysRes.rows).toHaveLength(2);
+    expect(sysRes.rows.length).toBeGreaterThanOrEqual(2);
     const byKey = new Map(sysRes.rows.map((r) => [r.key, r.value]));
 
     expect(byKey.get("umum")).toEqual({

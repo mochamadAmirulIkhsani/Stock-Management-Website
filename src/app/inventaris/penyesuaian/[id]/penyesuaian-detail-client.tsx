@@ -163,9 +163,42 @@ export function PenyesuaianDetailClient({
       }
       setDetail(data.item);
       setEditing(false);
-      setFeedback("Penyesuaian Stok berhasil diposting (SELESAI).");
+      setFeedback(
+        data.item.status === "MENUNGGU_PERSETUJUAN"
+          ? "Penyesuaian Stok berhasil diajukan untuk persetujuan."
+          : "Penyesuaian Stok berhasil diposting (SELESAI)."
+      );
     } catch {
       setError("Terjadi kesalahan jaringan saat memposting dokumen.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleWithdraw() {
+    if (
+      !window.confirm(
+        `Tarik kembali pengajuan ${detail.documentNumber} ke Draft?`
+      )
+    ) {
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    setFeedback(null);
+    try {
+      const res = await fetch(`/api/penyesuaian-stok/${detail.id}/withdraw`, {
+        method: "POST",
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error ?? "Gagal menarik kembali pengajuan.");
+        return;
+      }
+      setDetail(data.item);
+      setFeedback("Pengajuan berhasil ditarik kembali ke Draft.");
+    } catch {
+      setError("Terjadi kesalahan jaringan saat menarik kembali pengajuan.");
     } finally {
       setBusy(false);
     }
@@ -251,33 +284,48 @@ export function PenyesuaianDetailClient({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {detail.status === "DRAFT" && canManage && !editing && (
-            <>
-              <button
-                type="button"
-                disabled={busy}
-                onClick={startEdit}
-                className="rounded-lg border border-[#2C2C2E] bg-[#1E1E1E] px-3.5 py-2 text-sm font-medium text-white hover:bg-[#252525] disabled:opacity-50"
-              >
-                Edit Draft
-              </button>
-              <button
-                type="button"
-                disabled={busy}
-                onClick={handleCancel}
-                className="rounded-lg border border-[#FF453A]/40 bg-[#FF453A]/10 px-3.5 py-2 text-sm font-medium text-[#FF453A] hover:bg-[#FF453A]/20 disabled:opacity-50"
-              >
-                Batalkan Draft
-              </button>
-              <button
-                type="button"
-                disabled={busy}
-                onClick={handlePost}
-                className="rounded-lg bg-[#00E5FF] px-4 py-2 text-sm font-semibold text-[#121212] hover:bg-[#33ECFF] disabled:opacity-50"
-              >
-                Posting Penyesuaian
-              </button>
-            </>
+          {(detail.status === "DRAFT" || detail.status === "DITOLAK") &&
+            canManage &&
+            !editing && (
+              <>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={startEdit}
+                  className="rounded-lg border border-[#2C2C2E] bg-[#1E1E1E] px-3.5 py-2 text-sm font-medium text-white hover:bg-[#252525] disabled:opacity-50"
+                >
+                  {detail.status === "DITOLAK" ? "Revisi Dokumen" : "Edit Draft"}
+                </button>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={handleCancel}
+                  className="rounded-lg border border-[#FF453A]/40 bg-[#FF453A]/10 px-3.5 py-2 text-sm font-medium text-[#FF453A] hover:bg-[#FF453A]/20 disabled:opacity-50"
+                >
+                  Batalkan
+                </button>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={handlePost}
+                  className="rounded-lg bg-[#00E5FF] px-4 py-2 text-sm font-semibold text-[#121212] hover:bg-[#33ECFF] disabled:opacity-50"
+                >
+                  {detail.status === "DITOLAK"
+                    ? "Ajukan Ulang"
+                    : "Ajukan / Posting"}
+                </button>
+              </>
+            )}
+
+          {detail.status === "MENUNGGU_PERSETUJUAN" && canManage && (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={handleWithdraw}
+              className="rounded-lg border border-amber-400/40 bg-amber-500/10 px-4 py-2 text-sm font-semibold text-amber-300 hover:bg-amber-500/20 disabled:opacity-50"
+            >
+              Tarik Kembali
+            </button>
           )}
 
           {detail.status === "SELESAI" && canVoid && (
@@ -295,6 +343,20 @@ export function PenyesuaianDetailClient({
           )}
         </div>
       </div>
+
+      {detail.status === "DITOLAK" && detail.rejectedReason && (
+        <div className="rounded-lg border border-[#FF453A]/40 bg-[#FF453A]/10 px-4 py-3 text-sm text-rose-200">
+          <span className="font-semibold text-[#FF453A]">Ditolak: </span>
+          {detail.rejectedReason}
+        </div>
+      )}
+
+      {detail.status === "MENUNGGU_PERSETUJUAN" && (
+        <div className="rounded-lg border border-[#00E5FF]/40 bg-[#00E5FF]/10 px-4 py-3 text-sm text-[#00E5FF]">
+          Dokumen sedang menunggu persetujuan. Pengeditan terkunci sampai
+          keputusan diberikan atau Anda menarik kembali pengajuan.
+        </div>
+      )}
 
       {error && (
         <div className="rounded-lg border border-[#FF453A]/40 bg-[#FF453A]/10 px-4 py-3 text-sm text-[#FF453A]">

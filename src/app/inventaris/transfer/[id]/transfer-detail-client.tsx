@@ -133,61 +133,84 @@ export function TransferDetailClient({
 
         {/* Action buttons */}
         <div className="flex flex-wrap items-center gap-2">
-          {detail.status === "DRAFT" && canCreate && !editing && (
-            <>
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => setEditing(true)}
-                className="rounded-lg border border-[#2C2C2E] bg-[#252525] px-3 py-2 text-xs font-medium text-white hover:border-[#00E5FF]"
-              >
-                Ubah Draft
-              </button>
-
-              {detail.mode === "TERIMA_LANGSUNG" && canReceive ? (
+          {(detail.status === "DRAFT" || detail.status === "DITOLAK") &&
+            canCreate &&
+            !editing && (
+              <>
                 <button
                   type="button"
                   disabled={busy}
-                  onClick={() =>
-                    void runAction(
-                      `/api/transfer-stok/${detail.id}/dispatch`,
-                      { directReceive: true },
-                      "Transfer Stok berhasil dikirim dan diterima langsung."
-                    )
-                  }
-                  className="rounded-lg bg-[#32D74B] px-3 py-2 text-xs font-semibold text-[#121212] hover:bg-[#32D74B]/90 disabled:opacity-50"
+                  onClick={() => setEditing(true)}
+                  className="rounded-lg border border-[#2C2C2E] bg-[#252525] px-3 py-2 text-xs font-medium text-white hover:border-[#00E5FF]"
                 >
-                  Kirim & Terima Langsung
+                  {detail.status === "DITOLAK" ? "Revisi Dokumen" : "Ubah Draft"}
                 </button>
-              ) : (
+
+                {detail.mode === "TERIMA_LANGSUNG" && canReceive ? (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() =>
+                      void runAction(
+                        `/api/transfer-stok/${detail.id}/dispatch`,
+                        { directReceive: true },
+                        "Transfer Stok berhasil diproses."
+                      )
+                    }
+                    className="rounded-lg bg-[#32D74B] px-3 py-2 text-xs font-semibold text-[#121212] hover:bg-[#32D74B]/90 disabled:opacity-50"
+                  >
+                    {detail.status === "DITOLAK"
+                      ? "Ajukan Ulang"
+                      : "Kirim & Terima Langsung"}
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() =>
+                      void runAction(
+                        `/api/transfer-stok/${detail.id}/dispatch`,
+                        { directReceive: false },
+                        "Transfer Stok berhasil diproses."
+                      )
+                    }
+                    className="rounded-lg bg-[#00E5FF] px-3 py-2 text-xs font-semibold text-[#121212] hover:bg-[#00E5FF]/90 disabled:opacity-50"
+                  >
+                    {detail.status === "DITOLAK"
+                      ? "Ajukan Ulang"
+                      : "Kirim Transfer"}
+                  </button>
+                )}
+
                 <button
                   type="button"
                   disabled={busy}
-                  onClick={() =>
-                    void runAction(
-                      `/api/transfer-stok/${detail.id}/dispatch`,
-                      { directReceive: false },
-                      "Transfer Stok berhasil dikirim (status: Dalam Perjalanan)."
-                    )
-                  }
-                  className="rounded-lg bg-[#00E5FF] px-3 py-2 text-xs font-semibold text-[#121212] hover:bg-[#00E5FF]/90 disabled:opacity-50"
+                  onClick={() => {
+                    setActionNote("");
+                    setModalAction("cancel");
+                  }}
+                  className="rounded-lg border border-[#FF453A]/40 bg-[#FF453A]/10 px-3 py-2 text-xs font-medium text-[#FF453A] hover:bg-[#FF453A]/20"
                 >
-                  Kirim Transfer
+                  Batalkan
                 </button>
-              )}
+              </>
+            )}
 
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => {
-                  setActionNote("");
-                  setModalAction("cancel");
-                }}
-                className="rounded-lg border border-[#FF453A]/40 bg-[#FF453A]/10 px-3 py-2 text-xs font-medium text-[#FF453A] hover:bg-[#FF453A]/20"
-              >
-                Batalkan Draft
-              </button>
-            </>
+          {detail.status === "MENUNGGU_PERSETUJUAN" && canCreate && (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() =>
+                void runAction(
+                  `/api/transfer-stok/${detail.id}/withdraw`,
+                  {},
+                  "Pengajuan Transfer Stok ditarik kembali ke Draft."
+                )
+              }
+              className="rounded-lg border border-amber-400/40 bg-amber-500/10 px-3 py-2 text-xs font-semibold text-amber-300 hover:bg-amber-500/20 disabled:opacity-50"
+            >
+              Tarik Kembali
+            </button>
           )}
 
           {detail.status === "DALAM_PERJALANAN" && (
@@ -253,8 +276,22 @@ export function TransferDetailClient({
         </div>
       )}
 
+      {detail.status === "DITOLAK" && detail.rejectedReason && (
+        <div className="rounded-lg border border-[#FF453A]/40 bg-[#FF453A]/10 px-4 py-3 text-sm text-rose-200">
+          <span className="font-semibold text-[#FF453A]">Ditolak: </span>
+          {detail.rejectedReason}
+        </div>
+      )}
+
+      {detail.status === "MENUNGGU_PERSETUJUAN" && (
+        <div className="rounded-lg border border-[#00E5FF]/40 bg-[#00E5FF]/10 px-4 py-3 text-sm text-[#00E5FF]">
+          Transfer Stok sedang menunggu persetujuan. Tarik kembali untuk
+          mengubah dokumen.
+        </div>
+      )}
+
       {/* Inline Draft Editor */}
-      {editing && detail.status === "DRAFT" && (
+      {editing && (detail.status === "DRAFT" || detail.status === "DITOLAK") && (
         <TransferFormClient
           warehouses={warehouses}
           barangOptions={barangOptions}

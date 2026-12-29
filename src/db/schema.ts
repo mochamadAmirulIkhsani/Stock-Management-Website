@@ -324,6 +324,12 @@ export const penyesuaianStok = pgTable("penyesuaian_stok", {
     .references(() => adjustmentReasons.id, { onDelete: "restrict" }),
   note: text("note").notNull(),
   status: text("status").notNull().default("DRAFT"),
+  submittedBy: integer("submitted_by").references(() => users.id, {
+    onDelete: "set null",
+  }),
+  submittedAt: timestamp("submitted_at", { withTimezone: true }),
+  rejectedReason: text("rejected_reason"),
+  revisionCount: integer("revision_count").notNull().default(0),
   postedAt: timestamp("posted_at", { withTimezone: true }),
   postedBy: integer("posted_by").references(() => users.id, {
     onDelete: "restrict",
@@ -371,6 +377,12 @@ export const transferStok = pgTable("transfer_stok", {
   createdBy: integer("created_by")
     .notNull()
     .references(() => users.id, { onDelete: "restrict" }),
+  submittedBy: integer("submitted_by").references(() => users.id, {
+    onDelete: "set null",
+  }),
+  submittedAt: timestamp("submitted_at", { withTimezone: true }),
+  rejectedReason: text("rejected_reason"),
+  revisionCount: integer("revision_count").notNull().default(0),
   dispatchedBy: integer("dispatched_by").references(() => users.id, {
     onDelete: "restrict",
   }),
@@ -431,6 +443,12 @@ export const stokOpname = pgTable("stok_opname", {
   dibuatOleh: integer("dibuat_oleh")
     .notNull()
     .references(() => users.id, { onDelete: "restrict" }),
+  submittedBy: integer("submitted_by").references(() => users.id, {
+    onDelete: "set null",
+  }),
+  submittedAt: timestamp("submitted_at", { withTimezone: true }),
+  rejectedReason: text("rejected_reason"),
+  revisionCount: integer("revision_count").notNull().default(0),
   difinalisasiOleh: integer("difinalisasi_oleh").references(() => users.id, {
     onDelete: "set null",
   }),
@@ -559,6 +577,12 @@ export const barangKeluar = pgTable("barang_keluar", {
   createdBy: integer("created_by")
     .notNull()
     .references(() => users.id, { onDelete: "restrict" }),
+  submittedBy: integer("submitted_by").references(() => users.id, {
+    onDelete: "set null",
+  }),
+  submittedAt: timestamp("submitted_at", { withTimezone: true }),
+  rejectedReason: text("rejected_reason"),
+  revisionCount: integer("revision_count").notNull().default(0),
   postedBy: integer("posted_by").references(() => users.id, {
     onDelete: "restrict",
   }),
@@ -597,6 +621,57 @@ export const barangKeluarItems = pgTable("barang_keluar_items", {
   }),
 });
 
+export const persetujuanRequests = pgTable("persetujuan_requests", {
+  id: serial("id").primaryKey(),
+  documentType: text("document_type").notNull(),
+  documentId: integer("document_id").notNull(),
+  documentNumber: text("document_number").notNull(),
+  domain: text("domain").notNull(),
+  status: text("status").notNull().default("MENUNGGU"),
+  cycleNumber: integer("cycle_number").notNull().default(1),
+  submittedBy: integer("submitted_by")
+    .notNull()
+    .references(() => users.id, { onDelete: "restrict" }),
+  submittedAt: timestamp("submitted_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+  decidedBy: integer("decided_by").references(() => users.id, {
+    onDelete: "restrict",
+  }),
+  decidedAt: timestamp("decided_at", { withTimezone: true }),
+  decisionNote: text("decision_note"),
+  summaryAmountIdr: numeric("summary_amount_idr", { precision: 18, scale: 2 }),
+  gudangId: integer("gudang_id").references(() => gudang.id, {
+    onDelete: "set null",
+  }),
+  createdAt: timestamp("created_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+});
+
+export const persetujuanHistory = pgTable("persetujuan_history", {
+  id: serial("id").primaryKey(),
+  requestId: integer("request_id")
+    .notNull()
+    .references(() => persetujuanRequests.id, { onDelete: "cascade" }),
+  documentType: text("document_type").notNull(),
+  documentId: integer("document_id").notNull(),
+  documentNumber: text("document_number").notNull(),
+  domain: text("domain").notNull(),
+  cycleNumber: integer("cycle_number").notNull().default(1),
+  action: text("action").notNull(),
+  actorId: integer("actor_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "restrict" }),
+  note: text("note"),
+  createdAt: timestamp("created_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+});
+
 export type Role = typeof roles.$inferSelect;
 export type Permission = typeof permissions.$inferSelect;
 export type RolePermission = typeof rolePermissions.$inferSelect;
@@ -627,4 +702,6 @@ export type BarangMasuk = typeof barangMasuk.$inferSelect;
 export type BarangMasukItem = typeof barangMasukItems.$inferSelect;
 export type BarangKeluar = typeof barangKeluar.$inferSelect;
 export type BarangKeluarItem = typeof barangKeluarItems.$inferSelect;
+export type PersetujuanRequest = typeof persetujuanRequests.$inferSelect;
+export type PersetujuanHistoryRow = typeof persetujuanHistory.$inferSelect;
 export type AuditLog = typeof auditLog.$inferSelect;

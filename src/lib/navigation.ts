@@ -154,7 +154,14 @@ export const ACTIVE_FEATURE_IDS: ReadonlySet<string> = new Set([
   "gudang.zona-lokasi",
   "gudang.kapasitas",
 
-  // Seksi 3 — Administrasi Sistem (M1 + M2.1 + M2.4)
+  // Seksi 2 — Manajemen (M4.1 Persetujuan)
+  "persetujuan",
+  "persetujuan.menunggu",
+  "persetujuan.disetujui",
+  "persetujuan.ditolak",
+  "persetujuan.riwayat",
+
+  // Seksi 3 — Administrasi Sistem (M1 + M2.1 + M2.4 + M4.1)
   "manajemen-pengguna",
   "manajemen-pengguna.semua",
   "manajemen-pengguna.tambah",
@@ -172,6 +179,7 @@ export const ACTIVE_FEATURE_IDS: ReadonlySet<string> = new Set([
   "pengaturan.gudang",
   "pengaturan.penomoran-dokumen",
   "pengaturan.inventaris",
+  "pengaturan.pembelian",
 ]);
 
 export function isFeatureActive(featureId: string): boolean {
@@ -441,6 +449,27 @@ export const NAV_MENUS: readonly NavMenuDefinition[] = [
         href: "/persetujuan/menunggu",
         requiredPermissions: ["persetujuan:view"],
       },
+      {
+        id: "persetujuan-disetujui",
+        featureId: "persetujuan.disetujui",
+        label: "Disetujui",
+        href: "/persetujuan/disetujui",
+        requiredPermissions: ["persetujuan:view"],
+      },
+      {
+        id: "persetujuan-ditolak",
+        featureId: "persetujuan.ditolak",
+        label: "Ditolak",
+        href: "/persetujuan/ditolak",
+        requiredPermissions: ["persetujuan:view"],
+      },
+      {
+        id: "persetujuan-riwayat",
+        featureId: "persetujuan.riwayat",
+        label: "Riwayat Persetujuan",
+        href: "/persetujuan/riwayat",
+        requiredPermissions: ["persetujuan:view"],
+      },
     ],
   },
   {
@@ -610,6 +639,13 @@ export const NAV_MENUS: readonly NavMenuDefinition[] = [
         featureId: "pengaturan.inventaris",
         label: "Inventaris",
         href: "/pengaturan/inventaris",
+        requiredPermissions: ["pengaturan:view"],
+      },
+      {
+        id: "pengaturan-pembelian",
+        featureId: "pengaturan.pembelian",
+        label: "Pembelian",
+        href: "/pengaturan/pembelian",
         requiredPermissions: ["pengaturan:view"],
       },
       {
@@ -1091,6 +1127,10 @@ const ROUTE_PERMISSION_RULES: readonly RoutePermissionRule[] = [
     requiredPermissions: ["gudang:view", "lokasi_gudang:manage"],
   },
   { pattern: /^\/gudang\/kapasitas$/, requiredPermissions: ["gudang:view"] },
+  {
+    pattern: /^\/persetujuan(\/.*)?$/,
+    requiredPermissions: ["persetujuan:view"],
+  },
   { pattern: /^\/pengguna$/, requiredPermissions: ["pengguna:view"] },
   { pattern: /^\/pengguna\/tambah$/, requiredPermissions: ["pengguna:create"] },
   {

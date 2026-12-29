@@ -74,6 +74,10 @@ describe("Penyesuaian Stok (ADJ) Multi-Line Document & Atomic VOID (#48)", () =>
     await testDb.pool.query(
       `TRUNCATE TABLE audit_log, penyesuaian_stok_items, penyesuaian_stok, mutasi_stok, stok_gudang, lokasi_gudang, zona_gudang, gudang, barang, kategori, satuan, document_numbering_counters, store_settings, users RESTART IDENTITY CASCADE`
     );
+    // Disable ADJ approval toggle for M2 direct-post tests (M4.1 approval flow is tested in m4-settings-approvals.test.ts)
+    await testDb.pool.query(
+      `INSERT INTO system_settings (key, value, updated_at) VALUES ('inventaris', '{"requireAdjApproval":false,"requireOpnameApproval":false,"requireTransferApproval":false,"requireOutboundApproval":false,"outboundApprovalThresholdIdr":0}'::jsonb, now()) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`
+    );
     const db = getDb();
     const roleIds = await getSystemRoleIds();
 

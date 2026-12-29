@@ -70,6 +70,10 @@ describe("M2.7 Multi-Barang Stok Opname (OPN) Without Warehouse Freeze & Conflic
     prevDatabaseUrl = process.env.DATABASE_URL;
     process.env.DATABASE_URL = testDb.connectionString;
     await runMigrations(testDb.connectionString);
+    // Disable OPN approval toggle for M2 direct-finalize tests (M4.1 approval flow is tested in m4-settings-approvals.test.ts)
+    await testDb.pool.query(
+      `UPDATE system_settings SET value = '{"requireAdjApproval":false,"requireOpnameApproval":false,"requireTransferApproval":false,"requireOutboundApproval":false,"outboundApprovalThresholdIdr":0}'::jsonb WHERE key = 'inventaris'`
+    );
     await closePool();
 
     const db = getDb();
