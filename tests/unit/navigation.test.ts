@@ -41,13 +41,14 @@ describe("Navigation RBAC & Progressive Disclosure", () => {
       s.menus.flatMap((m) => m.submenus.map((sub) => sub.id))
     );
 
-    // M1 + M2.2 + M2.3 + M2.4 + M3.2 + M3.3 + M4.1 shipped modules are visible
+    // M1 + M2.2 + M2.3 + M2.4 + M3.2 + M3.3 + M4.1 + M4.2 shipped modules are visible
     expect(allMenuIds).toEqual([
       "beranda",
       "barang",
       "inventaris",
       "barang-masuk",
       "barang-keluar",
+      "pembelian",
       "pemasok",
       "pelanggan",
       "gudang",
@@ -58,8 +59,7 @@ describe("Navigation RBAC & Progressive Disclosure", () => {
       "pengaturan",
     ]);
 
-    // Unshipped M4.2-M5 modules remain hidden (zero placeholder pages)
-    expect(allMenuIds).not.toContain("pembelian");
+    // Unshipped M5 modules remain hidden (zero placeholder pages)
     expect(allMenuIds).not.toContain("laporan");
     expect(allMenuIds).not.toContain("notifikasi");
 
@@ -73,7 +73,9 @@ describe("Navigation RBAC & Progressive Disclosure", () => {
     // Unshipped M5 submenus inside active parents are still hidden until shipped
     expect(allSubmenuIds).not.toContain("cadangan-pemulihan");
 
-    // M4.1 Persetujuan & Pengaturan Pembelian submenus are present
+    // M4.1 + M4.2 Persetujuan, Pengaturan Pembelian, & Pembelian submenus are present
+    expect(allSubmenuIds).toContain("permintaan-pembelian");
+    expect(allSubmenuIds).toContain("pesanan-pembelian");
     expect(allSubmenuIds).toContain("persetujuan-menunggu");
     expect(allSubmenuIds).toContain("persetujuan-disetujui");
     expect(allSubmenuIds).toContain("persetujuan-ditolak");
@@ -127,6 +129,7 @@ describe("Navigation RBAC & Progressive Disclosure", () => {
       "inventaris",
       "barang-masuk",
       "barang-keluar",
+      "pembelian",
       "pemasok",
       "pelanggan",
       "gudang",

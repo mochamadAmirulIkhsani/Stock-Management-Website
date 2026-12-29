@@ -17,8 +17,10 @@ import {
   barangKeluar,
   gudang,
   penyesuaianStok,
+  permintaanPembelian,
   persetujuanHistory,
   persetujuanRequests,
+  pesananPembelian,
   stokOpname,
   transferStok,
   users,
@@ -36,6 +38,16 @@ import {
   getPenyesuaianStokById,
   PenyesuaianStokError,
 } from "@/lib/penyesuaian-stok";
+import {
+  approvePermintaanPembelianInTx,
+  getPermintaanPembelianById,
+  PermintaanPembelianError,
+} from "@/lib/permintaan-pembelian";
+import {
+  approvePesananPembelianInTx,
+  getPesananPembelianById,
+  PesananPembelianError,
+} from "@/lib/pesanan-pembelian";
 import {
   APPROVAL_DOC_TYPE_LABELS,
   APPROVAL_DOCUMENT_TYPES,
@@ -672,6 +684,54 @@ async function buildDocumentPreview(
     };
   }
 
+  if (docType === "PR") {
+    const detail = await getPermintaanPembelianById(documentId, db);
+    if (!detail) return null;
+    return {
+      title: APPROVAL_DOC_TYPE_LABELS.PR,
+      documentNumber: detail.documentNumber,
+      documentHref: href,
+      gudangLabel: `${detail.gudangKode} — ${detail.gudangNama}`,
+      subtitle: detail.suggestedPemasokNama
+        ? `Pemasok saran: ${detail.suggestedPemasokNama}`
+        : `${detail.items.length} baris barang`,
+      notes: detail.notes,
+      totalLabel: `Estimasi: ${formatIdrCurrency(detail.totalEstimatedIdr)}`,
+      lines: detail.items.map((l) => ({
+        kodeSku: l.kodeSku,
+        namaBarang: l.namaBarang,
+        satuanName: l.satuanName,
+        quantityLabel: `${l.quantityRequested} ${l.satuanName}`,
+        amountLabel: l.estimatedSubtotal
+          ? formatIdrCurrency(l.estimatedSubtotal)
+          : null,
+        note: l.notes,
+      })),
+    };
+  }
+
+  if (docType === "PO") {
+    const detail = await getPesananPembelianById(documentId, db);
+    if (!detail) return null;
+    return {
+      title: APPROVAL_DOC_TYPE_LABELS.PO,
+      documentNumber: detail.documentNumber,
+      documentHref: href,
+      gudangLabel: `${detail.gudangKode} — ${detail.gudangNama}`,
+      subtitle: `Pemasok: ${detail.pemasokNama} · PPN ${detail.ppnPercent}%`,
+      notes: detail.notes,
+      totalLabel: `Grand Total: ${formatIdrCurrency(detail.grandTotal)}`,
+      lines: detail.items.map((l) => ({
+        kodeSku: l.kodeSku,
+        namaBarang: l.namaBarang,
+        satuanName: l.satuanName,
+        quantityLabel: `${l.quantityOrdered} ${l.satuanName} @ ${formatIdrCurrency(l.netUnitPrice)}`,
+        amountLabel: formatIdrCurrency(l.lineSubtotalNet),
+        note: l.notes,
+      })),
+    };
+  }
+
   return null;
 }
 
@@ -905,12 +965,12 @@ export async function approvePersetujuan(
             allowedStatuses: ["MENUNGGU_PERSETUJUAN"],
           });
           break;
-        default:
-          // shortcut: PR and PO approval handlers are wired in M4.2/M4.3, upgrade when those tables land
-          throw new PersetujuanError(
-            `Tipe dokumen ${reqRow.document_type} belum didukung pada eksekusi persetujuan.`,
-            501
-          );
+        case "PR":
+          await approvePermintaanPembelianInTx(tx, reqRow.document_id, actor);
+          break;
+        case "PO":
+          await approvePesananPembelianInTx(tx, reqRow.document_id, actor);
+          break;
       }
     } catch (err) {
       if (err instanceof StokOpnameError) {
@@ -920,6 +980,8 @@ export async function approvePersetujuan(
         err instanceof PenyesuaianStokError ||
         err instanceof TransferStokError ||
         err instanceof BarangKeluarError ||
+        err instanceof PermintaanPembelianError ||
+        err instanceof PesananPembelianError ||
         err instanceof MutasiStokError
       ) {
         throw new PersetujuanError(err.message, err.status);
@@ -1004,11 +1066,18 @@ async function markDocumentRejectedInTx(
         .set({ status: "DITOLAK", rejectedReason: reason, updatedAt: now })
         .where(eq(barangKeluar.id, documentId));
       break;
-    default:
-      throw new PersetujuanError(
-        `Tipe dokumen ${docType} belum didukung pada penolakan persetujuan.`,
-        501
-      );
+    case "PR":
+      await tx
+        .update(permintaanPembelian)
+        .set({ status: "DITOLAK", rejectedReason: reason, updatedAt: now })
+        .where(eq(permintaanPembelian.id, documentId));
+      break;
+    case "PO":
+      await tx
+        .update(pesananPembelian)
+        .set({ status: "DITOLAK", rejectedReason: reason, updatedAt: now })
+        .where(eq(pesananPembelian.id, documentId));
+      break;
   }
 }
 
@@ -1043,11 +1112,18 @@ async function revertDocumentToDraftInTx(
         .set({ status: "DRAFT", updatedAt: now })
         .where(eq(barangKeluar.id, documentId));
       break;
-    default:
-      throw new PersetujuanError(
-        `Tipe dokumen ${docType} belum didukung pada penarikan persetujuan.`,
-        501
-      );
+    case "PR":
+      await tx
+        .update(permintaanPembelian)
+        .set({ status: "DRAFT", updatedAt: now })
+        .where(eq(permintaanPembelian.id, documentId));
+      break;
+    case "PO":
+      await tx
+        .update(pesananPembelian)
+        .set({ status: "DRAFT", updatedAt: now })
+        .where(eq(pesananPembelian.id, documentId));
+      break;
   }
 }
 

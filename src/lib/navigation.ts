@@ -145,6 +145,9 @@ export const ACTIVE_FEATURE_IDS: ReadonlySet<string> = new Set([
   "barang-keluar.semua",
   "barang-keluar.catat",
   "barang-keluar.riwayat",
+  "pembelian",
+  "pembelian.permintaan",
+  "pembelian.pesanan",
   "pemasok",
   "pemasok.semua",
   "pelanggan",
@@ -365,6 +368,13 @@ export const NAV_MENUS: readonly NavMenuDefinition[] = [
         label: "Permintaan Pembelian",
         href: "/pembelian/permintaan",
         requiredPermissions: ["permintaan_pembelian:view"],
+      },
+      {
+        id: "pesanan-pembelian",
+        featureId: "pembelian.pesanan",
+        label: "Pesanan Pembelian",
+        href: "/pembelian/pesanan",
+        requiredPermissions: ["pesanan_pembelian:view"],
       },
     ],
   },
@@ -1118,6 +1128,30 @@ const ROUTE_PERMISSION_RULES: readonly RoutePermissionRule[] = [
   {
     pattern: /^\/barang-keluar\/[^/]+$/,
     requiredPermissions: ["barang_keluar:view"],
+  },
+  {
+    pattern: /^\/pembelian\/permintaan$/,
+    requiredPermissions: ["permintaan_pembelian:view"],
+  },
+  {
+    pattern: /^\/pembelian\/permintaan\/buat$/,
+    requiredPermissions: ["permintaan_pembelian:create"],
+  },
+  {
+    pattern: /^\/pembelian\/permintaan\/[^/]+$/,
+    requiredPermissions: ["permintaan_pembelian:view"],
+  },
+  {
+    pattern: /^\/pembelian\/pesanan$/,
+    requiredPermissions: ["pesanan_pembelian:view"],
+  },
+  {
+    pattern: /^\/pembelian\/pesanan\/buat$/,
+    requiredPermissions: ["pesanan_pembelian:create"],
+  },
+  {
+    pattern: /^\/pembelian\/pesanan\/[^/]+$/,
+    requiredPermissions: ["pesanan_pembelian:view"],
   },
   { pattern: /^\/pemasok$/, requiredPermissions: ["pemasok:view"] },
   { pattern: /^\/pelanggan$/, requiredPermissions: ["pelanggan:view"] },

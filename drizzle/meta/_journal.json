@@ -120,6 +120,13 @@
       "when": 1799400000000,
       "tag": "0016_m4_approvals_and_purchasing_settings",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1799500000000,
+      "tag": "0017_m4_permintaan_pesanan_pembelian",
+      "breakpoints": true
     }
   ]
 }
