@@ -42,6 +42,7 @@ export interface StokOpnameItemView {
   snapshotLastMutasiId: number | null;
   countedStok: string | null;
   variance: string | null;
+  unitCost?: string | null;
   notes: string | null;
   mutasiStokId: number | null;
   updatedAt: string;

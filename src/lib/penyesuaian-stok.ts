@@ -17,10 +17,12 @@ import { generateDocumentNumber } from "@/lib/document-numbering";
 import {
   formatCentsToDecimal,
   MutasiStokError,
+  optionalUnitCostSchema,
   parseDecimalToCents,
   postWarehouseMutationsInTx,
   voidDocumentMutationsInTx,
 } from "@/lib/mutasi-stok";
+import { parseUnitCostToMicro } from "@/lib/valuasi-stok-constants";
 import {
   PENYESUAIAN_STATUSES,
   type PenyesuaianDetail,
@@ -60,6 +62,7 @@ export const penyesuaianLineSchema = z.object({
       message: "Perubahan jumlah melebihi batas maksimum.",
     })
     .transform((val) => formatCentsToDecimal(parseDecimalToCents(val))),
+  unitCost: optionalUnitCostSchema,
   note: z
     .union([z.string(), z.null()])
     .optional()
@@ -298,6 +301,7 @@ export async function getPenyesuaianStokById(
       namaBarang: barang.namaBarang,
       satuanName: satuan.name,
       quantityDelta: penyesuaianStokItems.quantityDelta,
+      unitCost: penyesuaianStokItems.unitCost,
       note: penyesuaianStokItems.note,
       mutasiId: penyesuaianStokItems.mutasiId,
       currentWarehouseStock: sql<string>`COALESCE(${stokGudang.sisaStok}, 0)::numeric(12, 2)::text`,
@@ -368,6 +372,7 @@ export async function getPenyesuaianStokById(
       namaBarang: l.namaBarang,
       satuanName: l.satuanName,
       quantityDelta: l.quantityDelta,
+      unitCost: l.unitCost ?? null,
       note: l.note,
       mutasiId: l.mutasiId,
       currentWarehouseStock: l.currentWarehouseStock,
@@ -486,6 +491,7 @@ export async function createPenyesuaianDraft(
         penyesuaianId: created!.id,
         barangId: line.barangId,
         quantityDelta: line.quantityDelta,
+        unitCost: line.unitCost ?? null,
         note: line.note,
       }))
     );
@@ -558,6 +564,7 @@ export async function updatePenyesuaianDraft(
         penyesuaianId: id,
         barangId: line.barangId,
         quantityDelta: line.quantityDelta,
+        unitCost: line.unitCost ?? null,
         note: line.note,
       }))
     );
@@ -626,6 +633,7 @@ export async function postPenyesuaianStok(
         id: penyesuaianStokItems.id,
         barangId: penyesuaianStokItems.barangId,
         quantityDelta: penyesuaianStokItems.quantityDelta,
+        unitCost: penyesuaianStokItems.unitCost,
         note: penyesuaianStokItems.note,
       })
       .from(penyesuaianStokItems)
@@ -643,18 +651,25 @@ export async function postPenyesuaianStok(
     try {
       postResult = await postWarehouseMutationsInTx(tx, {
         userId: actor.id,
-        lines: lines.map((line) => ({
-          gudangId: doc.gudang_id,
-          barangId: line.barangId,
-          type: "PENYESUAIAN",
-          quantityDeltaCents: parseDecimalToCents(String(line.quantityDelta)),
-          note: line.note
-            ? `${reason.name}: ${doc.note} (${line.note})`
-            : `${reason.name}: ${doc.note}`,
-          documentNumber: doc.document_number,
-          documentType: "ADJ",
-          documentId: doc.id,
-        })),
+        lines: lines.map((line) => {
+          const deltaCents = parseDecimalToCents(String(line.quantityDelta));
+          return {
+            gudangId: doc.gudang_id,
+            barangId: line.barangId,
+            type: "PENYESUAIAN",
+            quantityDeltaCents: deltaCents,
+            unitCostMicro:
+              deltaCents > 0 && line.unitCost !== null
+                ? parseUnitCostToMicro(String(line.unitCost))
+                : null,
+            note: line.note
+              ? `${reason.name}: ${doc.note} (${line.note})`
+              : `${reason.name}: ${doc.note}`,
+            documentNumber: doc.document_number,
+            documentType: "ADJ",
+            documentId: doc.id,
+          };
+        }),
       });
     } catch (err) {
       if (err instanceof MutasiStokError) {

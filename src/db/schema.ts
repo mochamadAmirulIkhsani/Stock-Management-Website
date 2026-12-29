@@ -19,6 +19,7 @@ export const mutasiTypeEnum = pgEnum("mutasi_type", [
   "PENYESUAIAN",
   "TRANSFER_KELUAR",
   "TRANSFER_MASUK",
+  "REVALUASI",
   "VOID",
 ]);
 
@@ -201,6 +202,12 @@ export const stokGudang = pgTable("stok_gudang", {
   sisaStok: numeric("sisa_stok", { precision: 12, scale: 2 })
     .notNull()
     .default("0.00"),
+  biayaRataRata: numeric("biaya_rata_rata", { precision: 18, scale: 4 })
+    .notNull()
+    .default("0.0000"),
+  nilaiPersediaan: numeric("nilai_persediaan", { precision: 18, scale: 2 })
+    .notNull()
+    .default("0.00"),
   stokMinimum: numeric("stok_minimum", { precision: 12, scale: 2 }),
   lokasiId: integer("lokasi_id").references(() => lokasiGudang.id, {
     onDelete: "set null",
@@ -289,6 +296,10 @@ export const mutasiStok = pgTable("mutasi_stok", {
   type: mutasiTypeEnum("type").notNull(),
   quantityDelta: numeric("quantity_delta", { precision: 12, scale: 2 }).notNull(),
   resultingBalance: numeric("resulting_balance", { precision: 12, scale: 2 }).notNull(),
+  unitCost: numeric("unit_cost", { precision: 18, scale: 4 }),
+  totalCostDelta: numeric("total_cost_delta", { precision: 18, scale: 2 }),
+  resultingUnitCost: numeric("resulting_unit_cost", { precision: 18, scale: 4 }),
+  resultingTotalValue: numeric("resulting_total_value", { precision: 18, scale: 2 }),
   note: text("note"),
   documentNumber: text("document_number"),
   documentType: text("document_type"),
@@ -338,6 +349,7 @@ export const penyesuaianStokItems = pgTable("penyesuaian_stok_items", {
     .notNull()
     .references(() => barang.id, { onDelete: "restrict" }),
   quantityDelta: numeric("quantity_delta", { precision: 12, scale: 2 }).notNull(),
+  unitCost: numeric("unit_cost", { precision: 18, scale: 4 }),
   note: text("note"),
   mutasiId: integer("mutasi_id").references(() => mutasiStok.id, {
     onDelete: "restrict",
@@ -390,6 +402,7 @@ export const transferStokItems = pgTable("transfer_stok_items", {
     .notNull()
     .references(() => barang.id, { onDelete: "restrict" }),
   quantity: numeric("quantity", { precision: 12, scale: 2 }).notNull(),
+  unitCost: numeric("unit_cost", { precision: 18, scale: 4 }),
   notes: text("notes"),
   mutasiKeluarId: integer("mutasi_keluar_id").references(() => mutasiStok.id, {
     onDelete: "restrict",
@@ -457,6 +470,7 @@ export const stokOpnameItems = pgTable("stok_opname_items", {
   snapshotLastMutasiId: integer("snapshot_last_mutasi_id"),
   countedStok: numeric("counted_stok", { precision: 12, scale: 2 }),
   variance: numeric("variance", { precision: 12, scale: 2 }),
+  unitCost: numeric("unit_cost", { precision: 18, scale: 4 }),
   notes: text("notes"),
   mutasiStokId: integer("mutasi_stok_id").references(() => mutasiStok.id, {
     onDelete: "set null",

@@ -66,11 +66,11 @@ describe("Navigation RBAC & Progressive Disclosure", () => {
     // Empty "Manajemen" section is auto-hidden
     expect(nav.map((s) => s.id)).toEqual(["menu-utama", "administrasi-sistem"]);
 
-    // Unshipped M2-M5 submenus inside active parents are still hidden until shipped
-    expect(allSubmenuIds).not.toContain("valuasi-stok");
+    // Unshipped M3-M5 submenus inside active parents are still hidden until shipped
     expect(allSubmenuIds).not.toContain("cadangan-pemulihan");
 
-    // M1 + shipped M2 submenus are present
+    // M1 + M2 + M3.1 shipped submenus are present
+    expect(allSubmenuIds).toContain("valuasi-stok");
     expect(allSubmenuIds).toContain("semua-barang");
     expect(allSubmenuIds).toContain("kategori");
     expect(allSubmenuIds).toContain("merek");
@@ -143,14 +143,17 @@ describe("Navigation RBAC & Progressive Disclosure", () => {
     );
     const viewerNav = getVisibleNavigation(viewer);
     expect(viewerNav.map((s) => s.id)).toEqual(["menu-utama"]);
-    // Viewer has stok:view -> sees Inventaris (Ringkasan Sisa Stok only), not Gudang
+    // Viewer has stok:view & valuasi_stok:view -> sees Inventaris (Ringkasan Sisa Stok & Valuasi Stok), not Gudang
     expect(viewerNav[0].menus.map((m) => m.id)).toEqual([
       "beranda",
       "barang",
       "inventaris",
     ]);
     const viewerInv = viewerNav[0].menus.find((m) => m.id === "inventaris");
-    expect(viewerInv?.submenus.map((s) => s.id)).toEqual(["sisa-stok"]);
+    expect(viewerInv?.submenus.map((s) => s.id)).toEqual([
+      "sisa-stok",
+      "valuasi-stok",
+    ]);
   });
 
   it("filters mobile bottom bar items strictly by RBAC permissions", () => {
@@ -289,6 +292,7 @@ describe("Route RBAC authorization guards", () => {
     expect(canAccessRoute(staff, "/inventaris/penyesuaian/1")).toBe(false);
     expect(canAccessRoute(staff, "/inventaris/opname")).toBe(true);
     expect(canAccessRoute(staff, "/inventaris/opname/123")).toBe(true);
+    expect(canAccessRoute(staff, "/inventaris/valuasi")).toBe(false);
     expect(canAccessRoute(staff, "/akun/profil")).toBe(true);
     expect(canAccessRoute(staff, "/barang/kategori")).toBe(false);
     expect(canAccessRoute(staff, "/barang/merek")).toBe(false);
@@ -305,6 +309,7 @@ describe("Route RBAC authorization guards", () => {
     expect(canAccessRoute(viewer, "/inventaris/mutasi")).toBe(false);
     expect(canAccessRoute(viewer, "/inventaris/opname")).toBe(false);
     expect(canAccessRoute(viewer, "/inventaris/opname/1")).toBe(false);
+    expect(canAccessRoute(viewer, "/inventaris/valuasi")).toBe(true);
     expect(canAccessRoute(viewer, "/pengguna")).toBe(false);
   });
 

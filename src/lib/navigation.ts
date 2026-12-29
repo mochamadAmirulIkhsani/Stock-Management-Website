@@ -136,6 +136,7 @@ export const ACTIVE_FEATURE_IDS: ReadonlySet<string> = new Set([
   "inventaris.penyesuaian",
   "inventaris.transfer",
   "inventaris.opname",
+  "inventaris.valuasi",
   "pemasok",
   "pemasok.semua",
   "pelanggan",
@@ -1009,6 +1010,10 @@ const ROUTE_PERMISSION_RULES: readonly RoutePermissionRule[] = [
   {
     pattern: /^\/inventaris\/opname\/[^/]+$/,
     requiredPermissions: ["stok_opname:view"],
+  },
+  {
+    pattern: /^\/inventaris\/valuasi$/,
+    requiredPermissions: ["valuasi_stok:view"],
   },
   { pattern: /^\/pemasok$/, requiredPermissions: ["pemasok:view"] },
   { pattern: /^\/pelanggan$/, requiredPermissions: ["pelanggan:view"] },

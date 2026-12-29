@@ -2,6 +2,10 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { BarcodeScannerModal } from "@/components/barcode-scanner-modal";
+import {
+  formatIdrCurrency,
+  formatUnitCostIdr,
+} from "@/lib/valuasi-stok-constants";
 
 interface BarangOption {
   id: number;
@@ -39,9 +43,14 @@ interface MutasiItem {
     | "PENYESUAIAN"
     | "TRANSFER_KELUAR"
     | "TRANSFER_MASUK"
+    | "REVALUASI"
     | "VOID";
   quantityDelta: string;
   resultingBalance: string;
+  unitCost: string | null;
+  totalCostDelta: string | null;
+  resultingUnitCost: string | null;
+  resultingTotalValue: string | null;
   note: string | null;
   documentNumber: string | null;
   documentType: string | null;
@@ -788,6 +797,7 @@ export function MutasiClient({
                 <option value="PENYESUAIAN">PENYESUAIAN</option>
                 <option value="TRANSFER_KELUAR">TRANSFER_KELUAR</option>
                 <option value="TRANSFER_MASUK">TRANSFER_MASUK</option>
+                <option value="REVALUASI">REVALUASI</option>
                 <option value="VOID">VOID</option>
               </select>
             </div>
@@ -867,6 +877,9 @@ export function MutasiClient({
                     <th className="px-4 py-3">Jenis</th>
                     <th className="px-4 py-3 text-right">Perubahan</th>
                     <th className="px-4 py-3 text-right">Sisa Stok</th>
+                    <th className="px-4 py-3 text-right">Biaya Satuan</th>
+                    <th className="px-4 py-3 text-right">Delta Nilai</th>
+                    <th className="px-4 py-3 text-right">Valuasi Stok</th>
                     <th className="px-4 py-3">Catatan</th>
                     <th className="px-4 py-3">Oleh</th>
                     {canVoid && <th className="px-4 py-3 text-right">Aksi</th>}
@@ -881,7 +894,9 @@ export function MutasiClient({
                           ? "bg-[#FF453A]"
                           : row.type === "OPNAME" || row.type === "PENYESUAIAN"
                             ? "bg-[#FF9F0A]"
-                            : "bg-[#7b7266]";
+                            : row.type === "REVALUASI"
+                              ? "bg-[#00E5FF]"
+                              : "bg-[#7b7266]";
                     return (
                     <tr key={row.id} className="transition-colors duration-150 hover:bg-[#252525]">
                       <td className="whitespace-nowrap px-4 py-3 font-mono text-xs tabular-nums text-[#98989D]">
@@ -939,6 +954,29 @@ export function MutasiClient({
                       </td>
                       <td className="whitespace-nowrap px-4 py-3 text-right font-mono text-xs tabular-nums text-[#98989D]">
                         {row.resultingBalance} {row.satuanName}
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-3 text-right font-mono text-xs tabular-nums text-[#98989D]">
+                        {row.unitCost !== null ? formatUnitCostIdr(row.unitCost) : "—"}
+                      </td>
+                      <td
+                        className={`whitespace-nowrap px-4 py-3 text-right font-mono text-xs tabular-nums ${
+                          row.totalCostDelta === null
+                            ? "text-[#98989D]"
+                            : Number(row.totalCostDelta) > 0
+                              ? "text-[#32D74B]"
+                              : Number(row.totalCostDelta) < 0
+                                ? "text-[#FF453A]"
+                                : "text-white"
+                        }`}
+                      >
+                        {row.totalCostDelta !== null
+                          ? `${Number(row.totalCostDelta) > 0 ? "+" : ""}${formatIdrCurrency(row.totalCostDelta)}`
+                          : "—"}
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-3 text-right font-mono text-xs tabular-nums text-[#00E5FF]">
+                        {row.resultingTotalValue !== null
+                          ? formatIdrCurrency(row.resultingTotalValue)
+                          : "—"}
                       </td>
                       <td className="px-4 py-3 text-xs text-[#98989D]">
                         {row.note ?? <span className="text-[#98989D]">-</span>}
