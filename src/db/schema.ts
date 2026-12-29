@@ -478,6 +478,68 @@ export const stokOpnameItems = pgTable("stok_opname_items", {
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
+export const barangMasuk = pgTable("barang_masuk", {
+  id: serial("id").primaryKey(),
+  documentNumber: text("document_number").notNull().unique(),
+  gudangId: integer("gudang_id")
+    .notNull()
+    .references(() => gudang.id, { onDelete: "restrict" }),
+  sourceType: text("source_type").notNull().default("LANGSUNG"),
+  pesananPembelianId: integer("pesanan_pembelian_id"),
+  pemasokId: integer("pemasok_id").references(() => pemasok.id, {
+    onDelete: "restrict",
+  }),
+  receivedAt: timestamp("received_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+  externalRef: text("external_ref"),
+  notes: text("notes"),
+  status: text("status").notNull().default("DRAFT"),
+  createdBy: integer("created_by")
+    .notNull()
+    .references(() => users.id, { onDelete: "restrict" }),
+  postedBy: integer("posted_by").references(() => users.id, {
+    onDelete: "restrict",
+  }),
+  postedAt: timestamp("posted_at", { withTimezone: true }),
+  cancelledBy: integer("cancelled_by").references(() => users.id, {
+    onDelete: "restrict",
+  }),
+  cancelledAt: timestamp("cancelled_at", { withTimezone: true }),
+  cancelNote: text("cancel_note"),
+  voidedBy: integer("voided_by").references(() => users.id, {
+    onDelete: "restrict",
+  }),
+  voidedAt: timestamp("voided_at", { withTimezone: true }),
+  voidNote: text("void_note"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const barangMasukItems = pgTable("barang_masuk_items", {
+  id: serial("id").primaryKey(),
+  barangMasukId: integer("barang_masuk_id")
+    .notNull()
+    .references(() => barangMasuk.id, { onDelete: "cascade" }),
+  barangId: integer("barang_id")
+    .notNull()
+    .references(() => barang.id, { onDelete: "restrict" }),
+  lokasiId: integer("lokasi_id").references(() => lokasiGudang.id, {
+    onDelete: "set null",
+  }),
+  pesananPembelianItemId: integer("pesanan_pembelian_item_id"),
+  quantity: numeric("quantity", { precision: 12, scale: 2 }).notNull(),
+  hargaBeliSatuan: numeric("harga_beli_satuan", {
+    precision: 18,
+    scale: 4,
+  }).notNull(),
+  subtotal: numeric("subtotal", { precision: 18, scale: 2 }).notNull(),
+  notes: text("notes"),
+  mutasiId: integer("mutasi_id").references(() => mutasiStok.id, {
+    onDelete: "restrict",
+  }),
+});
+
 export type Role = typeof roles.$inferSelect;
 export type Permission = typeof permissions.$inferSelect;
 export type RolePermission = typeof rolePermissions.$inferSelect;
@@ -504,4 +566,6 @@ export type TransferStok = typeof transferStok.$inferSelect;
 export type TransferStokItem = typeof transferStokItems.$inferSelect;
 export type StokOpname = typeof stokOpname.$inferSelect;
 export type StokOpnameItem = typeof stokOpnameItems.$inferSelect;
+export type BarangMasuk = typeof barangMasuk.$inferSelect;
+export type BarangMasukItem = typeof barangMasukItems.$inferSelect;
 export type AuditLog = typeof auditLog.$inferSelect;
