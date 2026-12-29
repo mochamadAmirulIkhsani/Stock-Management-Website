@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { AppShell } from "@/components/app-shell";
 import { ForbiddenView } from "@/components/forbidden-view";
 import { getDb } from "@/db";
-import { gudang, pelanggan } from "@/db/schema";
+import { barang, gudang, pelanggan } from "@/db/schema";
 import { getSession, hasPermission } from "@/lib/auth";
 import { isSetupComplete } from "@/lib/setup";
 import { getShellBusinessName } from "@/lib/shell-context";
@@ -28,13 +28,14 @@ export default async function RiwayatPengeluaranPage() {
   }
 
   const db = getDb();
-  const [businessName, warehouses, customers] = await Promise.all([
+  const [businessName, warehouses, customers, products] = await Promise.all([
     getShellBusinessName(),
     db
       .select({
         id: gudang.id,
         kodeGudang: gudang.kodeGudang,
         namaGudang: gudang.namaGudang,
+        isArchived: gudang.isArchived,
       })
       .from(gudang)
       .orderBy(desc(gudang.isDefault), asc(gudang.namaGudang), asc(gudang.id)),
@@ -47,6 +48,15 @@ export default async function RiwayatPengeluaranPage() {
       .from(pelanggan)
       .where(eq(pelanggan.isArchived, false))
       .orderBy(asc(pelanggan.namaPelanggan), asc(pelanggan.id)),
+    db
+      .select({
+        id: barang.id,
+        kodeSku: barang.kodeSku,
+        namaBarang: barang.namaBarang,
+        isArchived: barang.isArchived,
+      })
+      .from(barang)
+      .orderBy(asc(barang.namaBarang), asc(barang.id)),
   ]);
 
   return (
@@ -59,6 +69,7 @@ export default async function RiwayatPengeluaranPage() {
         <RiwayatPengeluaranClient
           warehouses={warehouses}
           customers={customers}
+          products={products}
         />
       </main>
     </AppShell>

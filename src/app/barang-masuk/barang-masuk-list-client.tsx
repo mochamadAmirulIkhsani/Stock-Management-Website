@@ -15,6 +15,7 @@ interface WarehouseOption {
   kodeGudang: string;
   namaGudang: string;
   isDefault: boolean;
+  isArchived?: boolean;
 }
 
 interface SupplierOption {
@@ -171,6 +172,7 @@ export function BarangMasukListClient({
             {warehouses.map((w) => (
               <option key={w.id} value={w.id}>
                 {w.kodeGudang} — {w.namaGudang}
+                {w.isArchived ? " (Arsip)" : ""}
               </option>
             ))}
           </select>

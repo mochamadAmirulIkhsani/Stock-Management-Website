@@ -72,7 +72,9 @@ export async function PATCH(
     }
 
     if (
-      parsed.data.items?.some((item) => item.unitCost !== null) &&
+      parsed.data.items?.some(
+        (item) => item.unitCost !== undefined && item.unitCost !== null
+      ) &&
       !hasPermission(actor, "valuasi_stok:manage")
     ) {
       throw new ForbiddenError(

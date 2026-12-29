@@ -19,13 +19,16 @@ import { generateDocumentNumber } from "@/lib/document-numbering";
 import {
   formatCentsToDecimal,
   MutasiStokError,
-  optionalUnitCostSchema,
   parseDecimalToCents,
   postWarehouseMutationsInTx,
   voidDocumentMutationsInTx,
 } from "@/lib/mutasi-stok";
 import { escapeIlike } from "@/lib/sql-utils";
-import { parseUnitCostToMicro } from "@/lib/valuasi-stok-constants";
+import {
+  formatMicroToUnitCost,
+  MAX_UNIT_COST_MICRO,
+  parseUnitCostToMicro,
+} from "@/lib/valuasi-stok-constants";
 import {
   STOK_OPNAME_STATUSES,
   type StokOpnameConflictItem,
@@ -113,6 +116,39 @@ const countedStokValueSchema = z
     }
   );
 
+const patchUnitCostSchema = z
+  .union([z.string(), z.number(), z.null()])
+  .optional()
+  .transform((val) => {
+    if (val === undefined) return undefined;
+    if (val === null) return null;
+    const str = typeof val === "number" ? String(val) : val.trim();
+    return str === "" ? null : str;
+  })
+  .refine(
+    (val) =>
+      val === undefined || val === null || /^\d+(\.\d{1,4})?$/.test(val),
+    {
+      message:
+        "Biaya satuan harus berupa angka non-negatif (maksimal 4 angka desimal).",
+    }
+  )
+  .refine(
+    (val) =>
+      val === undefined ||
+      val === null ||
+      parseUnitCostToMicro(val) <= MAX_UNIT_COST_MICRO,
+    {
+      message: "Biaya satuan melebihi batas maksimum.",
+    }
+  )
+  .transform((val) => {
+    if (val === undefined) return undefined;
+    return val === null
+      ? null
+      : formatMicroToUnitCost(parseUnitCostToMicro(val));
+  });
+
 export const updateStokOpnameDraftSchema = z.object({
   notes: z
     .union([z.string(), z.null()])
@@ -134,7 +170,7 @@ export const updateStokOpnameDraftSchema = z.object({
           .int("ID barang tidak valid.")
           .positive("ID barang tidak valid."),
         countedStok: countedStokValueSchema,
-        unitCost: optionalUnitCostSchema,
+        unitCost: patchUnitCostSchema,
         notes: z
           .union([z.string(), z.null()])
           .optional()

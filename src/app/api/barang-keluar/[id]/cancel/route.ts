@@ -22,8 +22,23 @@ export async function POST(
       );
     }
 
-    const body = await req.json().catch(() => ({}));
-    const parsed = barangKeluarCancelSchema.safeParse(body ?? {});
+    let body: unknown = {};
+    const contentLength = req.headers.get("content-length");
+    if (contentLength !== "0") {
+      try {
+        const text = await req.text();
+        if (text.trim().length > 0) {
+          body = JSON.parse(text);
+        }
+      } catch {
+        return NextResponse.json(
+          { error: "Format data JSON tidak valid." },
+          { status: 400 }
+        );
+      }
+    }
+
+    const parsed = barangKeluarCancelSchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json(
         {

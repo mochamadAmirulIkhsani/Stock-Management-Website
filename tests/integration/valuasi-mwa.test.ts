@@ -969,4 +969,86 @@ describe("M3.1 — Mesin Valuasi Stok MWA, Snapshot Ledger, & Revaluasi Biaya (#
     expect(asOfRowA.biayaRataRata).toBe("10000.0000");
     expect(asOfRowA.nilaiPersediaan).toBe("100000.00");
   });
+
+  it("preserves saved unitCost on PATCH /api/stok-opname/[id] when unitCost is omitted and clears it only when explicitly null", async () => {
+    const opnCreate = await postOpnameCreate(
+      new Request("http://localhost/api/stok-opname", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", cookie: adminCookie },
+        body: JSON.stringify({
+          gudangId: gudangUtamaId,
+          barangIds: [barangAId],
+          notes: "Opname uji preserve unitCost",
+        }),
+      })
+    );
+    expect(opnCreate.status).toBe(201);
+    const opnId = (await opnCreate.json()).item.id;
+
+    // 1. Admin sets countedStok + unitCost
+    const setCostRes = await patchOpnameDraft(
+      new Request(`http://localhost/api/stok-opname/${opnId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", cookie: adminCookie },
+        body: JSON.stringify({
+          items: [
+            {
+              barangId: barangAId,
+              countedStok: "3",
+              unitCost: "22500",
+              notes: "Hitung awal",
+            },
+          ],
+        }),
+      }),
+      { params: Promise.resolve({ id: String(opnId) }) }
+    );
+    expect(setCostRes.status).toBe(200);
+    const afterSet = (await setCostRes.json()).item;
+    expect(afterSet.items[0].unitCost).toBe("22500.0000");
+
+    // 2. Manager (no valuasi_stok:manage) patches countedStok & notes WITHOUT sending unitCost -> 200 and unitCost is preserved!
+    const partialRes = await patchOpnameDraft(
+      new Request(`http://localhost/api/stok-opname/${opnId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", cookie: managerCookie },
+        body: JSON.stringify({
+          items: [
+            {
+              barangId: barangAId,
+              countedStok: "4",
+              notes: "Revisi hitung ulang",
+            },
+          ],
+        }),
+      }),
+      { params: Promise.resolve({ id: String(opnId) }) }
+    );
+    expect(partialRes.status).toBe(200);
+    const afterPartial = (await partialRes.json()).item;
+    expect(afterPartial.items[0].countedStok).toBe("4.00");
+    expect(afterPartial.items[0].notes).toBe("Revisi hitung ulang");
+    expect(afterPartial.items[0].unitCost).toBe("22500.0000");
+
+    // 3. Explicitly sending unitCost: null clears it
+    const clearRes = await patchOpnameDraft(
+      new Request(`http://localhost/api/stok-opname/${opnId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", cookie: adminCookie },
+        body: JSON.stringify({
+          items: [
+            {
+              barangId: barangAId,
+              countedStok: "4",
+              unitCost: null,
+            },
+          ],
+        }),
+      }),
+      { params: Promise.resolve({ id: String(opnId) }) }
+    );
+    expect(clearRes.status).toBe(200);
+    const afterClear = (await clearRes.json()).item;
+    expect(afterClear.items[0].unitCost).toBeNull();
+  });
 });

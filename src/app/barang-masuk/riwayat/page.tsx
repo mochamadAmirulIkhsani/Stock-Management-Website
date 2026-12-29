@@ -35,9 +35,9 @@ export default async function RiwayatPenerimaanPage() {
         id: gudang.id,
         kodeGudang: gudang.kodeGudang,
         namaGudang: gudang.namaGudang,
+        isArchived: gudang.isArchived,
       })
       .from(gudang)
-      .where(eq(gudang.isArchived, false))
       .orderBy(desc(gudang.isDefault), asc(gudang.namaGudang), asc(gudang.id)),
     db
       .select({

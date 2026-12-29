@@ -1066,6 +1066,7 @@ export interface ListRiwayatPengeluaranFilters {
   q?: string;
   gudangId?: number;
   pelangganId?: number;
+  barangId?: number;
   reason?: string;
   from?: string;
   to?: string;
@@ -1114,6 +1115,10 @@ export async function listRiwayatPengeluaran(
 
   if (filters.pelangganId) {
     conditions.push(eq(barangKeluar.pelangganId, filters.pelangganId));
+  }
+
+  if (filters.barangId) {
+    conditions.push(eq(mutasiStok.barangId, filters.barangId));
   }
 
   if (

@@ -12,6 +12,7 @@ interface WarehouseOption {
   id: number;
   kodeGudang: string;
   namaGudang: string;
+  isArchived?: boolean;
 }
 
 interface SupplierOption {
@@ -158,6 +159,7 @@ export function RiwayatPenerimaanClient({ warehouses, suppliers }: Props) {
             {warehouses.map((w) => (
               <option key={w.id} value={w.id}>
                 {w.kodeGudang} — {w.namaGudang}
+                {w.isArchived ? " (Arsip)" : ""}
               </option>
             ))}
           </select>

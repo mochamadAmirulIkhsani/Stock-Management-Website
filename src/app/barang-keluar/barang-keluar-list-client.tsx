@@ -16,6 +16,7 @@ interface WarehouseOption {
   id: number;
   kodeGudang: string;
   namaGudang: string;
+  isArchived?: boolean;
 }
 
 interface CustomerOption {
@@ -225,6 +226,7 @@ export function BarangKeluarListClient({
               {warehouses.map((w) => (
                 <option key={w.id} value={String(w.id)}>
                   {w.kodeGudang} — {w.namaGudang}
+                  {w.isArchived ? " (Arsip)" : ""}
                 </option>
               ))}
             </select>

@@ -130,6 +130,63 @@ interface ValuationSnapshot {
   resultingTotalValueCents: bigint;
 }
 
+function applyMwaAddition(
+  state: WarehouseValuationState,
+  deltaQtyCents: bigint,
+  resultingQtyCents: bigint,
+  unitCostMicro: bigint
+): ValuationSnapshot {
+  const totalCostDeltaCents = mulQtyAndUnitCostToValueCents(
+    deltaQtyCents,
+    unitCostMicro
+  );
+  const resultingTotalValueCents = state.totalValueCents + totalCostDeltaCents;
+  const resultingUnitCostMicro =
+    resultingQtyCents > 0n
+      ? divValueCentsByQtyCentsToUnitCostMicro(
+          resultingTotalValueCents,
+          resultingQtyCents
+        )
+      : 0n;
+  return {
+    unitCostMicro,
+    totalCostDeltaCents,
+    resultingUnitCostMicro,
+    resultingTotalValueCents,
+  };
+}
+
+function applyMwaDeduction(
+  state: WarehouseValuationState,
+  deltaQtyCents: bigint,
+  resultingQtyCents: bigint
+): ValuationSnapshot {
+  const unitCostMicro = state.unitCostMicro;
+  if (resultingQtyCents === 0n) {
+    return {
+      unitCostMicro,
+      totalCostDeltaCents: -state.totalValueCents,
+      resultingUnitCostMicro: 0n,
+      resultingTotalValueCents: 0n,
+    };
+  }
+  const deduct = mulQtyAndUnitCostToValueCents(-deltaQtyCents, unitCostMicro);
+  if (state.totalValueCents - deduct <= 0n) {
+    return {
+      unitCostMicro,
+      totalCostDeltaCents: -state.totalValueCents,
+      resultingUnitCostMicro: 0n,
+      resultingTotalValueCents: 0n,
+    };
+  }
+  return {
+    unitCostMicro,
+    totalCostDeltaCents: -deduct,
+    resultingUnitCostMicro: state.unitCostMicro,
+    resultingTotalValueCents: state.totalValueCents - deduct,
+  };
+}
+
 function computeVoidValuationSnapshot(
   state: WarehouseValuationState,
   resultingQtyCents: bigint,
@@ -387,106 +444,60 @@ export async function postWarehouseMutationsInTx(
         ? parseUnitCostToMicro(String(bRow.harga_beli_default))
         : 0n;
 
-    let unitCostMicro = 0n;
-    let totalCostDeltaCents = 0n;
-    let resultingUnitCostMicro = 0n;
-    let resultingTotalValueCents = 0n;
+    let snapshot: ValuationSnapshot;
 
     if (line.type === "MASUK") {
-      unitCostMicro =
+      const unitCostMicro =
         line.unitCostMicro !== undefined && line.unitCostMicro !== null
           ? line.unitCostMicro
           : defaultBuyMicro;
-      totalCostDeltaCents = mulQtyAndUnitCostToValueCents(deltaQty, unitCostMicro);
-      resultingTotalValueCents = state.totalValueCents + totalCostDeltaCents;
-      resultingUnitCostMicro =
-        resultingQty > 0n
-          ? divValueCentsByQtyCentsToUnitCostMicro(
-              resultingTotalValueCents,
-              resultingQty
-            )
-          : 0n;
+      snapshot = applyMwaAddition(state, deltaQty, resultingQty, unitCostMicro);
     } else if (line.type === "KELUAR" || line.type === "TRANSFER_KELUAR") {
-      unitCostMicro = state.unitCostMicro;
+      snapshot = applyMwaDeduction(state, deltaQty, resultingQty);
       if (line.type === "TRANSFER_KELUAR" && line.transferCostKey) {
-        transferCostByKey.set(line.transferCostKey, unitCostMicro);
-      }
-      if (resultingQty === 0n) {
-        totalCostDeltaCents = -state.totalValueCents;
-        resultingTotalValueCents = 0n;
-        resultingUnitCostMicro = 0n;
-      } else {
-        const deduct = mulQtyAndUnitCostToValueCents(-deltaQty, unitCostMicro);
-        if (state.totalValueCents - deduct <= 0n) {
-          totalCostDeltaCents = -state.totalValueCents;
-          resultingTotalValueCents = 0n;
-          resultingUnitCostMicro = 0n;
-        } else {
-          totalCostDeltaCents = -deduct;
-          resultingTotalValueCents = state.totalValueCents - deduct;
-          resultingUnitCostMicro = state.unitCostMicro;
-        }
+        transferCostByKey.set(line.transferCostKey, snapshot.unitCostMicro);
       }
     } else if (line.type === "TRANSFER_MASUK") {
-      unitCostMicro =
+      const unitCostMicro =
         line.unitCostMicro !== undefined && line.unitCostMicro !== null
           ? line.unitCostMicro
           : line.transferCostKey
             ? (transferCostByKey.get(line.transferCostKey) ?? 0n)
             : 0n;
-      totalCostDeltaCents = mulQtyAndUnitCostToValueCents(deltaQty, unitCostMicro);
-      resultingTotalValueCents = state.totalValueCents + totalCostDeltaCents;
-      resultingUnitCostMicro =
-        resultingQty > 0n
-          ? divValueCentsByQtyCentsToUnitCostMicro(
-              resultingTotalValueCents,
-              resultingQty
-            )
-          : 0n;
+      snapshot = applyMwaAddition(state, deltaQty, resultingQty, unitCostMicro);
     } else {
       // PENYESUAIAN or OPNAME
       if (deltaQty < 0n) {
-        unitCostMicro = state.unitCostMicro;
-        if (resultingQty === 0n) {
-          totalCostDeltaCents = -state.totalValueCents;
-          resultingTotalValueCents = 0n;
-          resultingUnitCostMicro = 0n;
-        } else {
-          const deduct = mulQtyAndUnitCostToValueCents(-deltaQty, unitCostMicro);
-          if (state.totalValueCents - deduct <= 0n) {
-            totalCostDeltaCents = -state.totalValueCents;
-            resultingTotalValueCents = 0n;
-            resultingUnitCostMicro = 0n;
-          } else {
-            totalCostDeltaCents = -deduct;
-            resultingTotalValueCents = state.totalValueCents - deduct;
-            resultingUnitCostMicro = state.unitCostMicro;
-          }
-        }
+        snapshot = applyMwaDeduction(state, deltaQty, resultingQty);
       } else if (deltaQty > 0n) {
-        if (line.unitCostMicro !== undefined && line.unitCostMicro !== null) {
-          unitCostMicro = line.unitCostMicro;
-        } else if (state.unitCostMicro > 0n) {
-          unitCostMicro = state.unitCostMicro;
-        } else {
-          unitCostMicro = defaultBuyMicro;
-        }
-        totalCostDeltaCents = mulQtyAndUnitCostToValueCents(deltaQty, unitCostMicro);
-        resultingTotalValueCents = state.totalValueCents + totalCostDeltaCents;
-        resultingUnitCostMicro =
-          resultingQty > 0n
-            ? divValueCentsByQtyCentsToUnitCostMicro(
-                resultingTotalValueCents,
-                resultingQty
-              )
-            : 0n;
+        const unitCostMicro =
+          line.unitCostMicro !== undefined && line.unitCostMicro !== null
+            ? line.unitCostMicro
+            : state.unitCostMicro > 0n
+              ? state.unitCostMicro
+              : defaultBuyMicro;
+        snapshot = applyMwaAddition(
+          state,
+          deltaQty,
+          resultingQty,
+          unitCostMicro
+        );
       } else {
-        unitCostMicro = state.unitCostMicro;
-        totalCostDeltaCents = 0n;
-        resultingUnitCostMicro = state.unitCostMicro;
-        resultingTotalValueCents = state.totalValueCents;
+        snapshot = {
+          unitCostMicro: state.unitCostMicro,
+          totalCostDeltaCents: 0n,
+          resultingUnitCostMicro: state.unitCostMicro,
+          resultingTotalValueCents: state.totalValueCents,
+        };
       }
     }
+
+    const {
+      unitCostMicro,
+      totalCostDeltaCents,
+      resultingUnitCostMicro,
+      resultingTotalValueCents,
+    } = snapshot;
 
     runningCents.set(key, resultingCents);
     runningState.set(key, {

@@ -24,6 +24,7 @@ export async function GET(req: Request) {
     const to = url.searchParams.get("to") ?? undefined;
     const gudangIdRaw = url.searchParams.get("gudangId");
     const pelangganIdRaw = url.searchParams.get("pelangganId");
+    const barangIdRaw = url.searchParams.get("barangId");
     const pageRaw = url.searchParams.get("page");
     const pageSizeRaw = url.searchParams.get("pageSize");
     const formatRaw = url.searchParams.get("format");
@@ -34,6 +35,18 @@ export async function GET(req: Request) {
     const pelangganId = pelangganIdRaw
       ? (parsePositiveIntId(pelangganIdRaw) ?? undefined)
       : undefined;
+
+    let barangId: number | undefined;
+    if (barangIdRaw) {
+      const parsedBarangId = parsePositiveIntId(barangIdRaw);
+      if (!parsedBarangId) {
+        return NextResponse.json(
+          { error: "ID barang tidak valid." },
+          { status: 400 }
+        );
+      }
+      barangId = parsedBarangId;
+    }
 
     if (formatRaw) {
       const format = parseReportFormat(formatRaw);
@@ -49,6 +62,7 @@ export async function GET(req: Request) {
           q,
           gudangId,
           pelangganId,
+          barangId,
           reason,
           from,
           to,
@@ -149,6 +163,7 @@ export async function GET(req: Request) {
       q,
       gudangId,
       pelangganId,
+      barangId,
       reason,
       from,
       to,

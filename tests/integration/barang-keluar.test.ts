@@ -895,4 +895,100 @@ describe("Barang Keluar (OUT) Multi-Baris, Riwayat Pengeluaran, & Riwayat Pelang
     );
     expect(mgrVoid.status).toBe(403);
   });
+
+  it("filters GET /api/barang-keluar/riwayat strictly by barangId and returns 400 on invalid barangId", async () => {
+    // Post a multi-line Barang Keluar covering both barangA and barangB
+    const createRes = await postBarangKeluarCreate(
+      new Request("http://localhost/api/barang-keluar", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", cookie: adminCookie },
+        body: JSON.stringify({
+          gudangId: gudangUtamaId,
+          reason: "PEMAKAIAN_INTERNAL",
+          postImmediately: true,
+          items: [
+            { barangId: barangAId, quantity: "2" },
+            { barangId: barangBId, quantity: "1" },
+          ],
+        }),
+      })
+    );
+    expect(createRes.status).toBe(201);
+
+    // Filter strictly to barangA
+    const resA = await getBarangKeluarRiwayat(
+      new Request(
+        `http://localhost/api/barang-keluar/riwayat?barangId=${barangAId}`,
+        { headers: { cookie: staffCookie } }
+      )
+    );
+    expect(resA.status).toBe(200);
+    const dataA = await resA.json();
+    expect(dataA.total).toBe(1);
+    expect(dataA.items).toHaveLength(1);
+    expect(dataA.items[0].barangId).toBe(barangAId);
+
+    // Filter strictly to barangB
+    const resB = await getBarangKeluarRiwayat(
+      new Request(
+        `http://localhost/api/barang-keluar/riwayat?barangId=${barangBId}`,
+        { headers: { cookie: staffCookie } }
+      )
+    );
+    expect(resB.status).toBe(200);
+    const dataB = await resB.json();
+    expect(dataB.total).toBe(1);
+    expect(dataB.items).toHaveLength(1);
+    expect(dataB.items[0].barangId).toBe(barangBId);
+
+    // Invalid barangId values -> 400
+    for (const invalidVal of ["abc", "0", "-5", "1.5"]) {
+      const badRes = await getBarangKeluarRiwayat(
+        new Request(
+          `http://localhost/api/barang-keluar/riwayat?barangId=${invalidVal}`,
+          { headers: { cookie: staffCookie } }
+        )
+      );
+      expect(badRes.status).toBe(400);
+    }
+  });
+
+  it("rejects malformed JSON on POST /api/barang-keluar/[id]/cancel with 400 while allowing empty body", async () => {
+    const createRes = await postBarangKeluarCreate(
+      new Request("http://localhost/api/barang-keluar", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", cookie: adminCookie },
+        body: JSON.stringify({
+          gudangId: gudangUtamaId,
+          reason: "PEMAKAIAN_INTERNAL",
+          items: [{ barangId: barangAId, quantity: "1" }],
+        }),
+      })
+    );
+    expect(createRes.status).toBe(201);
+    const doc = (await createRes.json()).item;
+
+    // Malformed JSON -> 400
+    const badRes = await postBarangKeluarCancel(
+      new Request(`http://localhost/api/barang-keluar/${doc.id}/cancel`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", cookie: managerCookie },
+        body: "{bad json",
+      }),
+      { params: Promise.resolve({ id: String(doc.id) }) }
+    );
+    expect(badRes.status).toBe(400);
+    expect((await badRes.json()).error).toBe("Format data JSON tidak valid.");
+
+    // Empty body -> 200
+    const emptyRes = await postBarangKeluarCancel(
+      new Request(`http://localhost/api/barang-keluar/${doc.id}/cancel`, {
+        method: "POST",
+        headers: { cookie: managerCookie },
+      }),
+      { params: Promise.resolve({ id: String(doc.id) }) }
+    );
+    expect(emptyRes.status).toBe(200);
+    expect((await emptyRes.json()).item.status).toBe("DIBATALKAN");
+  });
 });

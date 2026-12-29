@@ -35,6 +35,7 @@ export default async function BarangKeluarListPage() {
         id: gudang.id,
         kodeGudang: gudang.kodeGudang,
         namaGudang: gudang.namaGudang,
+        isArchived: gudang.isArchived,
       })
       .from(gudang)
       .orderBy(desc(gudang.isDefault), asc(gudang.namaGudang), asc(gudang.id)),

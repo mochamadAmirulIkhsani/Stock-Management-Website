@@ -13,6 +13,7 @@ interface WarehouseOption {
   id: number;
   kodeGudang: string;
   namaGudang: string;
+  isArchived?: boolean;
 }
 
 interface CustomerOption {
@@ -21,9 +22,17 @@ interface CustomerOption {
   namaPelanggan: string;
 }
 
+interface ProductOption {
+  id: number;
+  kodeSku: string;
+  namaBarang: string;
+  isArchived?: boolean;
+}
+
 interface RiwayatPengeluaranClientProps {
   warehouses: WarehouseOption[];
   customers: CustomerOption[];
+  products: ProductOption[];
 }
 
 function formatDateTimeId(iso: string): string {
@@ -36,11 +45,13 @@ function formatDateTimeId(iso: string): string {
 export function RiwayatPengeluaranClient({
   warehouses,
   customers,
+  products,
 }: RiwayatPengeluaranClientProps) {
   const [items, setItems] = useState<RiwayatPengeluaranRow[]>([]);
   const [q, setQ] = useState("");
   const [gudangId, setGudangId] = useState("");
   const [pelangganId, setPelangganId] = useState("");
+  const [barangId, setBarangId] = useState("");
   const [reason, setReason] = useState("");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
@@ -56,6 +67,7 @@ export function RiwayatPengeluaranClient({
       if (q.trim()) params.set("q", q.trim());
       if (gudangId) params.set("gudangId", gudangId);
       if (pelangganId) params.set("pelangganId", pelangganId);
+      if (barangId) params.set("barangId", barangId);
       if (reason) params.set("reason", reason);
       if (from) params.set("from", from);
       if (to) params.set("to", to);
@@ -66,7 +78,7 @@ export function RiwayatPengeluaranClient({
       }
       return params.toString();
     },
-    [q, gudangId, pelangganId, reason, from, to]
+    [q, gudangId, pelangganId, barangId, reason, from, to]
   );
 
   const loadRiwayat = useCallback(async () => {
@@ -100,6 +112,7 @@ export function RiwayatPengeluaranClient({
     setQ("");
     setGudangId("");
     setPelangganId("");
+    setBarangId("");
     setReason("");
     setFrom("");
     setTo("");
@@ -180,6 +193,7 @@ export function RiwayatPengeluaranClient({
               {warehouses.map((w) => (
                 <option key={w.id} value={String(w.id)}>
                   {w.kodeGudang} — {w.namaGudang}
+                  {w.isArchived ? " (Arsip)" : ""}
                 </option>
               ))}
             </select>
@@ -236,7 +250,32 @@ export function RiwayatPengeluaranClient({
           </div>
         </div>
 
-        <div className="grid gap-3 sm:grid-cols-3">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div>
+            <label
+              htmlFor="riwayat-barang"
+              className="mb-1 block text-xs font-medium text-[#98989D]"
+            >
+              Barang
+            </label>
+            <select
+              id="riwayat-barang"
+              value={barangId}
+              onChange={(e) => {
+                setBarangId(e.target.value);
+                setPage(1);
+              }}
+              className="w-full rounded-lg border border-[#2C2C2E] bg-[#121212] px-3 py-2 text-sm text-white focus:border-[#00E5FF] focus:outline-none"
+            >
+              <option value="">Semua Barang</option>
+              {products.map((p) => (
+                <option key={p.id} value={String(p.id)}>
+                  {p.kodeSku} — {p.namaBarang}
+                  {p.isArchived ? " (Arsip)" : ""}
+                </option>
+              ))}
+            </select>
+          </div>
           <div>
             <label
               htmlFor="riwayat-from"

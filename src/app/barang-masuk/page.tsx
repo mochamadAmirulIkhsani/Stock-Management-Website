@@ -36,9 +36,9 @@ export default async function BarangMasukPage() {
         kodeGudang: gudang.kodeGudang,
         namaGudang: gudang.namaGudang,
         isDefault: gudang.isDefault,
+        isArchived: gudang.isArchived,
       })
       .from(gudang)
-      .where(eq(gudang.isArchived, false))
       .orderBy(desc(gudang.isDefault), asc(gudang.namaGudang), asc(gudang.id)),
     db
       .select({
