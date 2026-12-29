@@ -97,6 +97,7 @@ export default async function PesananPembelianDetailPage(props: {
             hasPermission(session, "pesanan_pembelian:edit")
           }
           canCancel={hasPermission(session, "pesanan_pembelian:cancel")}
+          canCreateBarangMasuk={hasPermission(session, "barang_masuk:create")}
         />
       </main>
     </AppShell>

@@ -503,7 +503,10 @@ export const barangMasuk = pgTable("barang_masuk", {
     .notNull()
     .references(() => gudang.id, { onDelete: "restrict" }),
   sourceType: text("source_type").notNull().default("LANGSUNG"),
-  pesananPembelianId: integer("pesanan_pembelian_id"),
+  pesananPembelianId: integer("pesanan_pembelian_id").references(
+    () => pesananPembelian.id,
+    { onDelete: "restrict" }
+  ),
   pemasokId: integer("pemasok_id").references(() => pemasok.id, {
     onDelete: "restrict",
   }),
@@ -545,7 +548,10 @@ export const barangMasukItems = pgTable("barang_masuk_items", {
   lokasiId: integer("lokasi_id").references(() => lokasiGudang.id, {
     onDelete: "set null",
   }),
-  pesananPembelianItemId: integer("pesanan_pembelian_item_id"),
+  pesananPembelianItemId: integer("pesanan_pembelian_item_id").references(
+    () => pesananPembelianItems.id,
+    { onDelete: "restrict" }
+  ),
   quantity: numeric("quantity", { precision: 12, scale: 2 }).notNull(),
   hargaBeliSatuan: numeric("harga_beli_satuan", {
     precision: 18,

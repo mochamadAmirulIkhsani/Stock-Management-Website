@@ -1335,7 +1335,7 @@ export async function getPesananPembelianById(
 
   if (!row) return null;
 
-  const [lineRows, postedInbRow] = await Promise.all([
+  const [lineRows, linkedInbRows] = await Promise.all([
     db
       .select({
         id: pesananPembelianItems.id,
@@ -1359,14 +1359,17 @@ export async function getPesananPembelianById(
       .where(eq(pesananPembelianItems.pesananPembelianId, id))
       .orderBy(asc(pesananPembelianItems.id)),
     db
-      .select({ count: sql<number>`count(*)::int` })
+      .select({
+        id: barangMasuk.id,
+        documentNumber: barangMasuk.documentNumber,
+        receivedAt: barangMasuk.receivedAt,
+        status: barangMasuk.status,
+        totalQuantity: sql<string>`(SELECT COALESCE(SUM(bmi.quantity), 0)::numeric(12, 2)::text FROM barang_masuk_items bmi WHERE bmi.barang_masuk_id = ${barangMasuk.id})`,
+        totalValue: sql<string>`(SELECT COALESCE(SUM(bmi.subtotal), 0)::numeric(18, 2)::text FROM barang_masuk_items bmi WHERE bmi.barang_masuk_id = ${barangMasuk.id})`,
+      })
       .from(barangMasuk)
-      .where(
-        and(
-          eq(barangMasuk.pesananPembelianId, id),
-          eq(barangMasuk.status, "TERPOSTING")
-        )
-      ),
+      .where(eq(barangMasuk.pesananPembelianId, id))
+      .orderBy(desc(barangMasuk.receivedAt), desc(barangMasuk.id)),
   ]);
 
   const poItemIds = lineRows.map((l) => l.id);
@@ -1458,7 +1461,15 @@ export async function getPesananPembelianById(
     cancelNote: row.cancelNote,
     rejectedReason: row.rejectedReason,
     revisionCount: row.revisionCount,
-    hasPostedBarangMasuk: Number(postedInbRow[0]?.count ?? 0) > 0,
+    hasPostedBarangMasuk: linkedInbRows.some((r) => r.status === "TERPOSTING"),
+    linkedReceipts: linkedInbRows.map((r) => ({
+      id: r.id,
+      documentNumber: r.documentNumber,
+      receivedAt: r.receivedAt.toISOString(),
+      status: r.status,
+      totalQuantity: String(r.totalQuantity ?? "0.00"),
+      totalValue: String(r.totalValue ?? "0.00"),
+    })),
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
     items: lineRows.map((l) => {

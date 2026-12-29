@@ -304,6 +304,14 @@ export interface PesananPembelianDetailView {
   rejectedReason: string | null;
   revisionCount: number;
   hasPostedBarangMasuk: boolean;
+  linkedReceipts: Array<{
+    id: number;
+    documentNumber: string;
+    receivedAt: string;
+    status: string;
+    totalQuantity: string;
+    totalValue: string;
+  }>;
   createdAt: string;
   updatedAt: string;
   items: PesananPembelianItemView[];

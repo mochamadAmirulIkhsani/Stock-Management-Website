@@ -57,6 +57,7 @@ export interface BarangMasukListItem {
   gudangNama: string;
   sourceType: BarangMasukSourceType;
   pesananPembelianId: number | null;
+  pesananPembelianNumber: string | null;
   pemasokId: number | null;
   pemasokKode: string | null;
   pemasokNama: string | null;
@@ -118,6 +119,7 @@ export interface BarangMasukDetail {
   gudangNama: string;
   sourceType: BarangMasukSourceType;
   pesananPembelianId: number | null;
+  pesananPembelianNumber: string | null;
   pemasokId: number | null;
   pemasokKode: string | null;
   pemasokNama: string | null;
