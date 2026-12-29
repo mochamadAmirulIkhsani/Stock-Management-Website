@@ -527,6 +527,60 @@ describe("M4.5: Kinerja Pemasok & Riwayat Pembelian (#63)", () => {
       expect(allTimeBody.items[0].activeCompletedPoCount).toBe(4);
       expect(allTimeBody.items[0].totalPoValueIdr).toBe("4250000.00");
     });
+
+    it("classifies a receipt at 00:30 WIB (17:30 UTC previous day) after expectedDate as late using configured timezone", async () => {
+      const db = getDb();
+      const [poTz] = await db
+        .insert(pesananPembelian)
+        .values({
+          documentNumber: "PO-202606-0001",
+          pemasokId: pemasokBId,
+          gudangId: gudangUtamaId,
+          poDate: new Date("2026-06-01T08:00:00.000Z"),
+          expectedDate: new Date("2026-06-10T00:00:00.000Z"),
+          subtotalNet: "500000.00",
+          ppnAmount: "0.00",
+          grandTotal: "500000.00",
+          status: "SELESAI",
+          createdBy: adminUserId,
+        })
+        .returning({ id: pesananPembelian.id });
+
+      await db.insert(pesananPembelianItems).values({
+        pesananPembelianId: poTz.id,
+        barangId: barangAId,
+        quantityOrdered: "10.00",
+        quantityReceived: "10.00",
+        unitPrice: "50000.0000",
+        netUnitPrice: "50000.0000",
+        lineSubtotalNet: "500000.00",
+      });
+
+      // 2026-06-11 00:30 WIB (Asia/Jakarta = UTC+7) == 2026-06-10T17:30:00.000Z
+      await db.insert(barangMasuk).values({
+        documentNumber: "INB-202606-0001",
+        gudangId: gudangUtamaId,
+        sourceType: "PESANAN_PEMBELIAN",
+        pesananPembelianId: poTz.id,
+        pemasokId: pemasokBId,
+        receivedAt: new Date("2026-06-10T17:30:00.000Z"),
+        status: "TERPOSTING",
+        createdBy: adminUserId,
+      });
+
+      const res = await getKinerjaPemasok(
+        new Request(
+          `http://localhost/api/pemasok/kinerja?pemasokId=${pemasokBId}&from=2026-06-01&to=2026-06-30`,
+          { headers: { cookie: adminCookie } }
+        )
+      );
+      expect(res.status).toBe(200);
+      const body = await res.json();
+      expect(body.items).toHaveLength(1);
+      expect(body.items[0].deliveredPoCount).toBe(1);
+      expect(body.items[0].onTimePoCount).toBe(0);
+      expect(body.items[0].onTimeDeliveryRate).toBe(0);
+    });
   });
 
   describe("GET /api/pembelian/riwayat", () => {

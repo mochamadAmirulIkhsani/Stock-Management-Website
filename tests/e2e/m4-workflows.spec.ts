@@ -259,7 +259,7 @@ test.describe("Milestone 4 E2E Workflows (PR -> Approval -> PO -> Partial INB ->
       .getAttribute("value");
     await prBarangSelect.selectOption(prBarangVal!);
 
-    await page.getByPlaceholder("Qty").fill("10");
+    await page.getByPlaceholder("Jumlah").fill("10");
     await page.getByPlaceholder("Est. Harga (Rp)").fill("20000");
     await page.getByRole("button", { name: "Simpan & Ajukan" }).click();
 

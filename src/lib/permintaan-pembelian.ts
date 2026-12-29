@@ -517,6 +517,14 @@ export async function withdrawPermintaanPembelian(
   db: AppDatabase = getDb()
 ): Promise<PermintaanPembelianDetailView> {
   await db.transaction(async (tx) => {
+    // Lock persetujuan_requests before document row to match persetujuan.ts lock order (ADR-0002)
+    await withdrawActiveApprovalInTx(tx, {
+      documentType: "PR",
+      documentId: id,
+      actor,
+      note,
+    });
+
     const lockRes = await tx.execute<{
       id: number;
       document_number: string;
@@ -538,13 +546,6 @@ export async function withdrawPermintaanPembelian(
         409
       );
     }
-
-    await withdrawActiveApprovalInTx(tx, {
-      documentType: "PR",
-      documentId: id,
-      actor,
-      note,
-    });
 
     await tx
       .update(permintaanPembelian)

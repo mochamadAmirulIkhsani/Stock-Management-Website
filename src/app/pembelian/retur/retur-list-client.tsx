@@ -215,7 +215,7 @@ export function ReturListClient({
                   <th className="px-4 py-3">Gudang</th>
                   <th className="px-4 py-3">Referensi / Sumber</th>
                   <th className="px-4 py-3">Alasan</th>
-                  <th className="px-4 py-3 text-right">Qty / Nilai MWA</th>
+                  <th className="px-4 py-3 text-right">Jumlah / Nilai MWA</th>
                   <th className="px-4 py-3">Status</th>
                 </tr>
               </thead>

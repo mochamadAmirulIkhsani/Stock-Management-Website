@@ -29,6 +29,11 @@ interface PersetujuanClientProps {
     disetujui: number;
     ditolak: number;
   };
+  users?: Array<{
+    id: number;
+    username: string;
+    namaLengkap: string | null;
+  }>;
 }
 
 const TABS: readonly {
@@ -61,6 +66,7 @@ export function PersetujuanClient({
   initialTotal,
   initialTotalPages,
   initialCounts,
+  users = [],
 }: PersetujuanClientProps) {
   const router = useRouter();
   const [items, setItems] = useState(initialItems);
@@ -71,6 +77,8 @@ export function PersetujuanClient({
 
   const [q, setQ] = useState("");
   const [docType, setDocType] = useState("");
+  const [submittedBy, setSubmittedBy] = useState("");
+  const [decidedBy, setDecidedBy] = useState("");
   const [fromDate, setFromDate] = useState("");
   const [toDate, setToDate] = useState("");
   const [loading, setLoading] = useState(false);
@@ -96,6 +104,8 @@ export function PersetujuanClient({
         });
         if (q.trim()) sp.set("q", q.trim());
         if (docType) sp.set("documentType", docType);
+        if (submittedBy) sp.set("submittedBy", submittedBy);
+        if (decidedBy) sp.set("decidedBy", decidedBy);
         if (fromDate) sp.set("from", fromDate);
         if (toDate) sp.set("to", toDate);
 
@@ -114,7 +124,7 @@ export function PersetujuanClient({
         setLoading(false);
       }
     },
-    [activeTab, q, docType, fromDate, toDate]
+    [activeTab, q, docType, submittedBy, decidedBy, fromDate, toDate]
   );
 
   useEffect(() => {
@@ -367,6 +377,36 @@ export function PersetujuanClient({
             Filter
           </button>
         </div>
+        {activeTab === "riwayat" && users.length > 0 && (
+          <>
+            <select
+              value={submittedBy}
+              onChange={(e) => setSubmittedBy(e.target.value)}
+              aria-label="Filter Pengaju"
+              className="min-h-[40px] rounded-lg border border-[#2C2C2E] bg-[#121212] px-3 py-2 text-sm text-white focus:border-[#00E5FF] focus:outline-none sm:col-span-2"
+            >
+              <option value="">Semua Pengaju</option>
+              {users.map((u) => (
+                <option key={u.id} value={String(u.id)}>
+                  {u.namaLengkap?.trim() || u.username} ({u.username})
+                </option>
+              ))}
+            </select>
+            <select
+              value={decidedBy}
+              onChange={(e) => setDecidedBy(e.target.value)}
+              aria-label="Filter Penyetuju"
+              className="min-h-[40px] rounded-lg border border-[#2C2C2E] bg-[#121212] px-3 py-2 text-sm text-white focus:border-[#00E5FF] focus:outline-none sm:col-span-2"
+            >
+              <option value="">Semua Penyetuju</option>
+              {users.map((u) => (
+                <option key={u.id} value={String(u.id)}>
+                  {u.namaLengkap?.trim() || u.username} ({u.username})
+                </option>
+              ))}
+            </select>
+          </>
+        )}
       </form>
 
       <div className="overflow-x-auto rounded-2xl border border-[#2C2C2E] bg-[#1E1E1E]">

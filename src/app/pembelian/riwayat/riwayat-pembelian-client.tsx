@@ -311,7 +311,7 @@ export function RiwayatPembelianClient({
                 <th className="px-4 py-3">Nomor Dokumen</th>
                 <th className="px-4 py-3">Pemasok</th>
                 <th className="px-4 py-3">Gudang</th>
-                <th className="px-4 py-3 text-right">Qty</th>
+                <th className="px-4 py-3 text-right">Jumlah</th>
                 <th className="px-4 py-3 text-right">Nilai (IDR)</th>
                 <th className="px-4 py-3">Status</th>
               </tr>

@@ -907,8 +907,8 @@ async function submitOrPostBarangKeluarInTx(
     header.gudang_id,
     lines
   );
-  const thresholdCents = BigInt(
-    Math.round(approvalSettings.outboundApprovalThresholdIdr * 100)
+  const thresholdCents = parseDecimalToCentsBigInt(
+    String(approvalSettings.outboundApprovalThresholdIdr)
   );
 
   if (docValueCents < thresholdCents) {
@@ -1117,6 +1117,21 @@ export async function withdrawBarangKeluar(
   db: AppDatabase = getDb()
 ): Promise<BarangKeluarDetail> {
   await db.transaction(async (tx) => {
+    // Lock persetujuan_requests before document row to match persetujuan.ts lock order (ADR-0002)
+    try {
+      await withdrawActiveApprovalInTx(tx, {
+        documentType: "OUT",
+        documentId: id,
+        actor,
+        note,
+      });
+    } catch (err) {
+      if (err instanceof PersetujuanError) {
+        throw new BarangKeluarError(err.message, err.status);
+      }
+      throw err;
+    }
+
     const lockRes = await tx.execute<{
       id: number;
       status: string;
@@ -1132,20 +1147,6 @@ export async function withdrawBarangKeluar(
         "Hanya dokumen Barang Keluar berstatus Menunggu Persetujuan yang dapat ditarik kembali.",
         409
       );
-    }
-
-    try {
-      await withdrawActiveApprovalInTx(tx, {
-        documentType: "OUT",
-        documentId: id,
-        actor,
-        note,
-      });
-    } catch (err) {
-      if (err instanceof PersetujuanError) {
-        throw new BarangKeluarError(err.message, err.status);
-      }
-      throw err;
     }
 
     await tx

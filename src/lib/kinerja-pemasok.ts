@@ -13,6 +13,8 @@ import type {
   KinerjaPemasokResponse,
   KinerjaPemasokRow,
 } from "@/lib/kinerja-pemasok-constants";
+import { escapeIlike } from "@/lib/sql-utils";
+import { getUmumSettings } from "@/lib/system-settings";
 import {
   formatCentsBigIntToDecimal,
   parseDecimalToCentsBigInt,
@@ -35,10 +37,6 @@ const DELIVERY_QUALIFYING_PO_STATUSES = [
   "DITERIMA_SEBAGIAN",
   "SELESAI",
 ] as const;
-
-function escapeIlike(input: string): string {
-  return input.replace(/[\\%_]/g, (m) => `\\${m}`);
-}
 
 export function parseDateBound(
   raw: string | undefined,
@@ -177,7 +175,7 @@ export async function getKinerjaPemasok(
       deliveryPos.map((p) => [p.id, p.pemasokId])
     );
 
-    const [latestReceiptRows, poItemRows] = await Promise.all([
+    const [latestReceiptRows, poItemRows, umumSettings] = await Promise.all([
       db
         .select({
           pesananPembelianId: barangMasuk.pesananPembelianId,
@@ -199,6 +197,7 @@ export async function getKinerjaPemasok(
         })
         .from(pesananPembelianItems)
         .where(inArray(pesananPembelianItems.pesananPembelianId, deliveryPoIds)),
+      getUmumSettings(db),
     ]);
 
     const latestByPo = new Map<number, Date>();
@@ -212,6 +211,10 @@ export async function getKinerjaPemasok(
       }
     }
 
+    const calendarDateFmt = new Intl.DateTimeFormat("en-CA", {
+      timeZone: umumSettings.timezone || "Asia/Jakarta",
+    });
+
     for (const po of deliveryPos) {
       const latest = latestByPo.get(po.id);
       if (!latest) continue;
@@ -219,9 +222,9 @@ export async function getKinerjaPemasok(
         po.pemasokId,
         (deliveredPoCountBySupplier.get(po.pemasokId) ?? 0) + 1
       );
-      // Compare calendar dates (YYYY-MM-DD) because PO expectedDate is stored at 00:00:00Z
-      const latestDateStr = latest.toISOString().slice(0, 10);
-      const expectedDateStr = po.expectedDate.toISOString().slice(0, 10);
+      // Compare calendar dates (YYYY-MM-DD) in the configured business timezone
+      const latestDateStr = calendarDateFmt.format(latest);
+      const expectedDateStr = calendarDateFmt.format(po.expectedDate);
       if (latestDateStr <= expectedDateStr) {
         onTimeCountBySupplier.set(
           po.pemasokId,

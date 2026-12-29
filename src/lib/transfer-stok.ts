@@ -1113,6 +1113,21 @@ export async function withdrawTransferStok(
   note?: string | null
 ): Promise<TransferStokDetailView> {
   await db.transaction(async (tx) => {
+    // Lock persetujuan_requests before document row to match persetujuan.ts lock order (ADR-0002)
+    try {
+      await withdrawActiveApprovalInTx(tx, {
+        documentType: "TRF",
+        documentId: id,
+        actor,
+        note,
+      });
+    } catch (err) {
+      if (err instanceof PersetujuanError) {
+        throw new TransferStokError(err.message, err.status);
+      }
+      throw err;
+    }
+
     const lockRes = await tx.execute<{
       id: number;
       status: string;
@@ -1131,20 +1146,6 @@ export async function withdrawTransferStok(
         "Hanya dokumen Transfer Stok berstatus Menunggu Persetujuan yang dapat ditarik kembali.",
         409
       );
-    }
-
-    try {
-      await withdrawActiveApprovalInTx(tx, {
-        documentType: "TRF",
-        documentId: id,
-        actor,
-        note,
-      });
-    } catch (err) {
-      if (err instanceof PersetujuanError) {
-        throw new TransferStokError(err.message, err.status);
-      }
-      throw err;
     }
 
     await tx

@@ -24,6 +24,7 @@ import {
   pemasok,
   pesananPembelian,
   pesananPembelianItems,
+  returPembelian,
   satuan,
   stokGudang,
   users,
@@ -1483,12 +1484,31 @@ export async function voidBarangMasuk(
       );
     }
 
+    // Reject VOID if any posted Retur Pembelian references this Barang Masuk
+    const [postedRetur] = await tx
+      .select({ documentNumber: returPembelian.documentNumber })
+      .from(returPembelian)
+      .where(
+        and(
+          eq(returPembelian.barangMasukId, id),
+          eq(returPembelian.status, "TERPOSTING")
+        )
+      )
+      .limit(1);
+    if (postedRetur) {
+      throw new BarangMasukError(
+        `Barang Masuk ${existing.document_number} tidak dapat di-VOID karena masih memiliki Retur Pembelian terposting (${postedRetur.documentNumber}). Lakukan VOID pada Retur Pembelian terlebih dahulu.`,
+        409
+      );
+    }
+
     // Lock PO & lines in the same order as postBarangMasukInTx to prevent deadlocks
     let lockedPo: { id: number; is_short_closed: boolean } | null = null;
     let lockedPoItems: Array<{
       id: number;
       quantity_ordered: string;
       quantity_received: string;
+      quantity_returned: string;
     }> = [];
     const voidedByPoItem = new Map<number, bigint>();
 
@@ -1512,8 +1532,9 @@ export async function voidBarangMasuk(
           id: number;
           quantity_ordered: string;
           quantity_received: string;
+          quantity_returned: string;
         }>(sql`
-          SELECT id, quantity_ordered, quantity_received
+          SELECT id, quantity_ordered, quantity_received, quantity_returned
           FROM pesanan_pembelian_items
           WHERE pesanan_pembelian_id = ${lockedPo.id}
           ORDER BY id ASC
@@ -1523,6 +1544,7 @@ export async function voidBarangMasuk(
           id: Number(r.id),
           quantity_ordered: String(r.quantity_ordered),
           quantity_received: String(r.quantity_received),
+          quantity_returned: String(r.quantity_returned),
         }));
 
         const inbLines = await tx
@@ -1539,6 +1561,24 @@ export async function voidBarangMasuk(
             voidedByPoItem.set(
               line.pesananPembelianItemId,
               (voidedByPoItem.get(line.pesananPembelianItemId) ?? 0n) + qtyCents
+            );
+          }
+        }
+
+        // Prevent quantity_received from dropping below quantity_returned on PO lines
+        for (const poItem of lockedPoItems) {
+          const subCents = voidedByPoItem.get(poItem.id) ?? 0n;
+          if (subCents === 0n) continue;
+          const curReceivedCents = parseDecimalToCentsBigInt(
+            poItem.quantity_received
+          );
+          const curReturnedCents = parseDecimalToCentsBigInt(
+            poItem.quantity_returned
+          );
+          if (curReceivedCents - subCents < curReturnedCents) {
+            throw new BarangMasukError(
+              `Barang Masuk ${existing.document_number} tidak dapat di-VOID karena jumlah diterima pada Pesanan Pembelian akan lebih kecil dari jumlah yang sudah diretur. Lakukan VOID pada Retur Pembelian terkait terlebih dahulu.`,
+              409
             );
           }
         }

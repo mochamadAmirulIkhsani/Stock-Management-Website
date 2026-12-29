@@ -159,8 +159,9 @@ const KEAMANAN_FIELD_LABELS: Record<keyof KeamananSettings, string> = {
   idleTimeoutMinutes: "Batas diam sesi (menit)",
 };
 
-export async function getUmumSettings(): Promise<UmumSettings> {
-  const db = getDb();
+export async function getUmumSettings(
+  db: Pick<AppDatabase, "select"> = getDb()
+): Promise<UmumSettings> {
   const [row] = await db
     .select({ value: systemSettings.value })
     .from(systemSettings)

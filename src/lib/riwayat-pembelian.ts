@@ -28,6 +28,7 @@ import {
   type RiwayatPembelianResponse,
   type RiwayatPembelianRow,
 } from "@/lib/riwayat-pembelian-constants";
+import { escapeIlike } from "@/lib/sql-utils";
 import {
   formatCentsBigIntToDecimal,
   parseDecimalToCentsBigInt,
@@ -46,10 +47,6 @@ export interface ListRiwayatPembelianFilters {
   page?: number;
   pageSize?: number;
   exportAll?: boolean;
-}
-
-function escapeIlike(input: string): string {
-  return input.replace(/[\\%_]/g, (m) => `\\${m}`);
 }
 
 export async function listRiwayatPembelian(

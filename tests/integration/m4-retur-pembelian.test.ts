@@ -4,6 +4,7 @@ import { closePool, getDb } from "@/db";
 import { runMigrations } from "@/db/migrate";
 import {
   barang,
+  barangMasuk,
   gudang,
   lokasiGudang,
   mutasiStok,
@@ -30,6 +31,7 @@ import { POST as postReturPost } from "@/app/api/retur-pembelian/[id]/post/route
 import { POST as postReturCancel } from "@/app/api/retur-pembelian/[id]/cancel/route";
 import { POST as postReturVoid } from "@/app/api/retur-pembelian/[id]/void/route";
 import { POST as postBarangMasukCreate } from "@/app/api/barang-masuk/route";
+import { POST as postBarangMasukVoid } from "@/app/api/barang-masuk/[id]/void/route";
 import { POST as postPoCreate } from "@/app/api/pesanan-pembelian/route";
 import { POST as postPoSubmit } from "@/app/api/pesanan-pembelian/[id]/submit/route";
 import { startTestDatabase, type TestDatabase } from "../helpers/pg-test-harness";
@@ -906,5 +908,164 @@ describe("M4.4: Retur Pembelian (RET) & Ledger RETUR_PEMBELIAN (#62)", () => {
       { params: Promise.resolve({ id: String(created.id) }) }
     );
     expect(adminVoid.status).toBe(200);
+  });
+
+  it("blocks VOID on Barang Masuk (409) while a posted Retur Pembelian exists and allows VOID once RET is voided", async () => {
+    const po = await createAndIssuePo("10", "15000");
+    const poItemId = po.items[0].id as number;
+    const inb = await receivePo(po.id, poItemId, "10", "15000");
+    const inbItemId = inb.items[0].id as number;
+
+    // 1. Post BARANG_MASUK-linked RET (qty 4)
+    const retInbRes = await postReturCreate(
+      new Request("http://localhost/api/retur-pembelian", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Cookie: purchasingCookie,
+        },
+        body: JSON.stringify({
+          gudangId: gudangUtamaId,
+          pemasokId: pemasokAId,
+          sourceType: "BARANG_MASUK",
+          barangMasukId: inb.id,
+          reason: "Barang Rusak",
+          postImmediately: true,
+          items: [
+            {
+              barangId: barangAId,
+              barangMasukItemId: inbItemId,
+              quantity: "4",
+            },
+          ],
+        }),
+      })
+    );
+    expect(retInbRes.status).toBe(201);
+    const retInb = (await retInbRes.json()).item;
+
+    // 2. Attempt VOID on INB -> MUST fail with 409 and leave DB unchanged
+    const blockedInbVoid = await postBarangMasukVoid(
+      new Request(`http://localhost/api/barang-masuk/${inb.id}/void`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Cookie: adminCookie,
+        },
+        body: JSON.stringify({ note: "Coba void saat ada RET aktif" }),
+      }),
+      { params: Promise.resolve({ id: String(inb.id) }) }
+    );
+    expect(blockedInbVoid.status).toBe(409);
+
+    const db = getDb();
+    const [inbUnchanged] = await db
+      .select()
+      .from(barangMasuk)
+      .where(eq(barangMasuk.id, inb.id));
+    expect(inbUnchanged?.status).toBe("TERPOSTING");
+
+    const [poItemUnchanged] = await db
+      .select()
+      .from(pesananPembelianItems)
+      .where(eq(pesananPembelianItems.id, poItemId));
+    expect(poItemUnchanged?.quantityReceived).toBe("10.00");
+    expect(poItemUnchanged?.quantityReturned).toBe("4.00");
+
+    // 3. VOID the INB-linked RET, then create a PO-linked RET (barangMasukId = null)
+    const voidRetInb = await postReturVoid(
+      new Request(`http://localhost/api/retur-pembelian/${retInb.id}/void`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Cookie: adminCookie,
+        },
+        body: JSON.stringify({ note: "Void RET INB dulu" }),
+      }),
+      { params: Promise.resolve({ id: String(retInb.id) }) }
+    );
+    expect(voidRetInb.status).toBe(200);
+
+    const retPoRes = await postReturCreate(
+      new Request("http://localhost/api/retur-pembelian", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Cookie: purchasingCookie,
+        },
+        body: JSON.stringify({
+          gudangId: gudangUtamaId,
+          pemasokId: pemasokAId,
+          sourceType: "PESANAN_PEMBELIAN",
+          pesananPembelianId: po.id,
+          reason: "Tidak Sesuai Spesifikasi",
+          postImmediately: true,
+          items: [
+            {
+              barangId: barangAId,
+              pesananPembelianItemId: poItemId,
+              quantity: "3",
+            },
+          ],
+        }),
+      })
+    );
+    expect(retPoRes.status).toBe(201);
+    const retPo = (await retPoRes.json()).item;
+
+    // Attempt VOID on INB while PO-linked RET exists (would drop quantity_received 10-10=0 < 3) -> 409
+    const blockedPoGuard = await postBarangMasukVoid(
+      new Request(`http://localhost/api/barang-masuk/${inb.id}/void`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Cookie: adminCookie,
+        },
+        body: JSON.stringify({ note: "Coba void saat ada RET PO aktif" }),
+      }),
+      { params: Promise.resolve({ id: String(inb.id) }) }
+    );
+    expect(blockedPoGuard.status).toBe(409);
+
+    // 4. VOID the PO-linked RET -> now VOID on INB MUST succeed (200)
+    const voidRetPo = await postReturVoid(
+      new Request(`http://localhost/api/retur-pembelian/${retPo.id}/void`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Cookie: adminCookie,
+        },
+        body: JSON.stringify({ note: "Void RET PO dulu" }),
+      }),
+      { params: Promise.resolve({ id: String(retPo.id) }) }
+    );
+    expect(voidRetPo.status).toBe(200);
+
+    const allowedInbVoid = await postBarangMasukVoid(
+      new Request(`http://localhost/api/barang-masuk/${inb.id}/void`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Cookie: adminCookie,
+        },
+        body: JSON.stringify({ note: "Void INB setelah semua RET di-VOID" }),
+      }),
+      { params: Promise.resolve({ id: String(inb.id) }) }
+    );
+    expect(allowedInbVoid.status).toBe(200);
+    const voidedInb = (await allowedInbVoid.json()).item;
+    expect(voidedInb.status).toBe("DI_VOID");
+
+    const [poAfterVoid] = await db
+      .select()
+      .from(pesananPembelian)
+      .where(eq(pesananPembelian.id, po.id));
+    const [poItemAfterVoid] = await db
+      .select()
+      .from(pesananPembelianItems)
+      .where(eq(pesananPembelianItems.id, poItemId));
+    expect(poAfterVoid?.status).toBe("DITERBITKAN");
+    expect(poItemAfterVoid?.quantityReceived).toBe("0.00");
+    expect(poItemAfterVoid?.quantityReturned).toBe("0.00");
   });
 });

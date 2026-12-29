@@ -246,7 +246,7 @@ export function ReturDetailClient({
           </div>
         )}
         <div>
-          <div className="text-xs text-[#98989D]">Total Qty / Nilai MWA</div>
+          <div className="text-xs text-[#98989D]">Total Jumlah / Nilai MWA</div>
           <div className="mt-1 font-mono text-sm font-semibold text-white">
             {Number(detail.totalQuantity)} ·{" "}
             {detail.status === "TERPOSTING" || detail.status === "DI_VOID"
@@ -289,7 +289,7 @@ export function ReturDetailClient({
               <tr>
                 <th className="px-4 py-3">Barang</th>
                 <th className="px-4 py-3">Lokasi</th>
-                <th className="px-4 py-3 text-right">Qty Retur</th>
+                <th className="px-4 py-3 text-right">Jumlah Retur</th>
                 <th className="px-4 py-3 text-right">Biaya Satuan (MWA)</th>
                 <th className="px-4 py-3 text-right">Total Nilai</th>
                 <th className="px-4 py-3">Catatan</th>

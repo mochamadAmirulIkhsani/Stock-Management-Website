@@ -194,7 +194,7 @@ export async function buildPesananPembelianPdfResponse(
     const cols = [
       { header: "SKU", width: 65, align: "left" as const },
       { header: "Nama Barang", width: 135, align: "left" as const },
-      { header: "Qty", width: 55, align: "right" as const },
+      { header: "Jumlah", width: 55, align: "right" as const },
       { header: "Harga Satuan", width: 70, align: "right" as const },
       { header: "Diskon", width: 55, align: "right" as const },
       { header: "Harga Netto", width: 65, align: "right" as const },

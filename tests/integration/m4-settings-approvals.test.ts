@@ -935,6 +935,42 @@ describe("M4.1 Purchasing Settings, Inventory Approval Toggles, & Approval Engin
     const riwayat = await riwayatRes.json();
     expect(riwayat.items.length).toBeGreaterThanOrEqual(4);
 
+    // Filter riwayat by submittedBy (adminId) and decidedBy (managerId)
+    const bySubRes = await listPersetujuanRoute(
+      authedReq(
+        `http://localhost/api/persetujuan?tab=riwayat&submittedBy=${adminId}`,
+        managerToken
+      )
+    );
+    expect(bySubRes.status).toBe(200);
+    const bySub = await bySubRes.json();
+    expect(bySub.items.length).toBeGreaterThanOrEqual(4);
+
+    const byWrongSubRes = await listPersetujuanRoute(
+      authedReq(
+        `http://localhost/api/persetujuan?tab=riwayat&submittedBy=${managerId}`,
+        managerToken
+      )
+    );
+    expect(byWrongSubRes.status).toBe(200);
+    expect((await byWrongSubRes.json()).items).toHaveLength(0);
+
+    const byDecidedRes = await listPersetujuanRoute(
+      authedReq(
+        `http://localhost/api/persetujuan?tab=riwayat&decidedBy=${managerId}`,
+        managerToken
+      )
+    );
+    expect(byDecidedRes.status).toBe(200);
+    const byDecided = await byDecidedRes.json();
+    expect(byDecided.items.length).toBeGreaterThanOrEqual(2);
+    // All entries belong to requests decided by managerId (the rejected adj, not the withdrawn adj2)
+    expect(
+      byDecided.items.every(
+        (item: { requestId: number }) => item.requestId === reqRow!.id
+      )
+    ).toBe(true);
+
     // Silence unused imports warning if any
     expect(typeof postOutRoute).toBe("function");
     expect(typeof systemSettings).toBe("object");

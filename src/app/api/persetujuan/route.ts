@@ -12,6 +12,8 @@ export async function GET(req: Request) {
     const rawPage = sp.get("page");
     const rawPageSize = sp.get("pageSize");
     const rawActorId = sp.get("actorId");
+    const rawSubmittedBy = sp.get("submittedBy");
+    const rawDecidedBy = sp.get("decidedBy");
 
     const result = await listPersetujuan(
       {
@@ -21,8 +23,16 @@ export async function GET(req: Request) {
         domain: sp.get("domain") ?? undefined,
         action: sp.get("action") ?? undefined,
         actorId:
-          rawActorId && /^\d+$/.test(rawActorId)
+          rawActorId && /^[1-9]\d*$/.test(rawActorId)
             ? Number(rawActorId)
+            : undefined,
+        submittedBy:
+          rawSubmittedBy && /^[1-9]\d*$/.test(rawSubmittedBy)
+            ? Number(rawSubmittedBy)
+            : undefined,
+        decidedBy:
+          rawDecidedBy && /^[1-9]\d*$/.test(rawDecidedBy)
+            ? Number(rawDecidedBy)
             : undefined,
         from: sp.get("from") ?? undefined,
         to: sp.get("to") ?? undefined,

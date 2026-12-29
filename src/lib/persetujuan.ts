@@ -267,6 +267,8 @@ export interface ListPersetujuanFilters {
   domain?: string;
   action?: string;
   actorId?: number;
+  submittedBy?: number;
+  decidedBy?: number;
   from?: string;
   to?: string;
   page?: number;
@@ -387,6 +389,12 @@ export async function listPersetujuan(
     if (filters.actorId) {
       conditions.push(eq(persetujuanHistory.actorId, filters.actorId));
     }
+    if (filters.submittedBy) {
+      conditions.push(eq(persetujuanRequests.submittedBy, filters.submittedBy));
+    }
+    if (filters.decidedBy) {
+      conditions.push(eq(persetujuanRequests.decidedBy, filters.decidedBy));
+    }
     const fromDate = parseDateStart(filters.from);
     if (fromDate) {
       conditions.push(gte(persetujuanHistory.createdAt, fromDate));
@@ -491,6 +499,12 @@ export async function listPersetujuan(
     (APPROVAL_DOMAINS as readonly string[]).includes(filters.domain)
   ) {
     conditions.push(eq(persetujuanRequests.domain, filters.domain));
+  }
+  if (filters.submittedBy) {
+    conditions.push(eq(persetujuanRequests.submittedBy, filters.submittedBy));
+  }
+  if (filters.decidedBy) {
+    conditions.push(eq(persetujuanRequests.decidedBy, filters.decidedBy));
   }
   const fromDate = parseDateStart(filters.from);
   if (fromDate) {
@@ -1046,37 +1060,67 @@ async function markDocumentRejectedInTx(
       await tx
         .update(penyesuaianStok)
         .set({ status: "DITOLAK", rejectedReason: reason, updatedAt: now })
-        .where(eq(penyesuaianStok.id, documentId));
+        .where(
+          and(
+            eq(penyesuaianStok.id, documentId),
+            eq(penyesuaianStok.status, "MENUNGGU_PERSETUJUAN")
+          )
+        );
       break;
     case "OPN":
       await tx
         .update(stokOpname)
         .set({ status: "DITOLAK", rejectedReason: reason, updatedAt: now })
-        .where(eq(stokOpname.id, documentId));
+        .where(
+          and(
+            eq(stokOpname.id, documentId),
+            eq(stokOpname.status, "MENUNGGU_PERSETUJUAN")
+          )
+        );
       break;
     case "TRF":
       await tx
         .update(transferStok)
         .set({ status: "DITOLAK", rejectedReason: reason, updatedAt: now })
-        .where(eq(transferStok.id, documentId));
+        .where(
+          and(
+            eq(transferStok.id, documentId),
+            eq(transferStok.status, "MENUNGGU_PERSETUJUAN")
+          )
+        );
       break;
     case "OUT":
       await tx
         .update(barangKeluar)
         .set({ status: "DITOLAK", rejectedReason: reason, updatedAt: now })
-        .where(eq(barangKeluar.id, documentId));
+        .where(
+          and(
+            eq(barangKeluar.id, documentId),
+            eq(barangKeluar.status, "MENUNGGU_PERSETUJUAN")
+          )
+        );
       break;
     case "PR":
       await tx
         .update(permintaanPembelian)
         .set({ status: "DITOLAK", rejectedReason: reason, updatedAt: now })
-        .where(eq(permintaanPembelian.id, documentId));
+        .where(
+          and(
+            eq(permintaanPembelian.id, documentId),
+            eq(permintaanPembelian.status, "MENUNGGU_PERSETUJUAN")
+          )
+        );
       break;
     case "PO":
       await tx
         .update(pesananPembelian)
         .set({ status: "DITOLAK", rejectedReason: reason, updatedAt: now })
-        .where(eq(pesananPembelian.id, documentId));
+        .where(
+          and(
+            eq(pesananPembelian.id, documentId),
+            eq(pesananPembelian.status, "MENUNGGU_PERSETUJUAN")
+          )
+        );
       break;
   }
 }
@@ -1092,37 +1136,67 @@ async function revertDocumentToDraftInTx(
       await tx
         .update(penyesuaianStok)
         .set({ status: "DRAFT", updatedAt: now })
-        .where(eq(penyesuaianStok.id, documentId));
+        .where(
+          and(
+            eq(penyesuaianStok.id, documentId),
+            eq(penyesuaianStok.status, "MENUNGGU_PERSETUJUAN")
+          )
+        );
       break;
     case "OPN":
       await tx
         .update(stokOpname)
         .set({ status: "DRAFT", updatedAt: now })
-        .where(eq(stokOpname.id, documentId));
+        .where(
+          and(
+            eq(stokOpname.id, documentId),
+            eq(stokOpname.status, "MENUNGGU_PERSETUJUAN")
+          )
+        );
       break;
     case "TRF":
       await tx
         .update(transferStok)
         .set({ status: "DRAFT", updatedAt: now })
-        .where(eq(transferStok.id, documentId));
+        .where(
+          and(
+            eq(transferStok.id, documentId),
+            eq(transferStok.status, "MENUNGGU_PERSETUJUAN")
+          )
+        );
       break;
     case "OUT":
       await tx
         .update(barangKeluar)
         .set({ status: "DRAFT", updatedAt: now })
-        .where(eq(barangKeluar.id, documentId));
+        .where(
+          and(
+            eq(barangKeluar.id, documentId),
+            eq(barangKeluar.status, "MENUNGGU_PERSETUJUAN")
+          )
+        );
       break;
     case "PR":
       await tx
         .update(permintaanPembelian)
         .set({ status: "DRAFT", updatedAt: now })
-        .where(eq(permintaanPembelian.id, documentId));
+        .where(
+          and(
+            eq(permintaanPembelian.id, documentId),
+            eq(permintaanPembelian.status, "MENUNGGU_PERSETUJUAN")
+          )
+        );
       break;
     case "PO":
       await tx
         .update(pesananPembelian)
         .set({ status: "DRAFT", updatedAt: now })
-        .where(eq(pesananPembelian.id, documentId));
+        .where(
+          and(
+            eq(pesananPembelian.id, documentId),
+            eq(pesananPembelian.status, "MENUNGGU_PERSETUJUAN")
+          )
+        );
       break;
   }
 }

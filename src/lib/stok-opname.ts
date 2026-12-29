@@ -1341,6 +1341,21 @@ export async function withdrawStokOpnameSession(
   db: AppDatabase = getDb()
 ): Promise<StokOpnameDetailView> {
   return db.transaction(async (tx) => {
+    // Lock persetujuan_requests before document row to match persetujuan.ts lock order (ADR-0002)
+    try {
+      await withdrawActiveApprovalInTx(tx, {
+        documentType: "OPN",
+        documentId: id,
+        actor,
+        note,
+      });
+    } catch (err) {
+      if (err instanceof PersetujuanError) {
+        throw new StokOpnameError(err.message, err.status);
+      }
+      throw err;
+    }
+
     const lockRes = await tx.execute<{
       id: number;
       document_number: string;
@@ -1360,20 +1375,6 @@ export async function withdrawStokOpnameSession(
         "Hanya sesi stok opname berstatus Menunggu Persetujuan yang dapat ditarik kembali.",
         409
       );
-    }
-
-    try {
-      await withdrawActiveApprovalInTx(tx, {
-        documentType: "OPN",
-        documentId: id,
-        actor,
-        note,
-      });
-    } catch (err) {
-      if (err instanceof PersetujuanError) {
-        throw new StokOpnameError(err.message, err.status);
-      }
-      throw err;
     }
 
     await tx

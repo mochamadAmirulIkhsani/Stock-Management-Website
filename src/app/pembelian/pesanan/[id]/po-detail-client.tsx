@@ -386,7 +386,7 @@ export function PoDetailClient({
                 <tr>
                   <th className="px-4 py-2.5">Nomor INB</th>
                   <th className="px-4 py-2.5">Tanggal Terima</th>
-                  <th className="px-4 py-2.5 text-right">Total Qty</th>
+                  <th className="px-4 py-2.5 text-right">Total Jumlah</th>
                   <th className="px-4 py-2.5 text-right">Total Nilai</th>
                   <th className="px-4 py-2.5">Status</th>
                 </tr>

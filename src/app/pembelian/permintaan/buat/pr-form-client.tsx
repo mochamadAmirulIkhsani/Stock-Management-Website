@@ -297,7 +297,7 @@ export function PrFormClient({
                     )
                   )
                 }
-                placeholder="Qty"
+                placeholder="Jumlah"
                 className="rounded border border-[#2E2E2E] bg-[#181818] px-2.5 py-1.5 text-sm text-[#F5F5F7] sm:col-span-2"
               />
               <input
