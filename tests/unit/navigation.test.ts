@@ -166,16 +166,21 @@ describe("Navigation RBAC & Progressive Disclosure", () => {
     ]);
   });
 
-  it("filters mobile bottom bar items strictly by RBAC permissions", () => {
+  it("filters mobile bottom bar items strictly by RBAC permissions and routes + Masuk / - Keluar to M3 document forms", () => {
     const staff = makeUser(
       SYSTEM_ROLE_SLUGS.WAREHOUSE_STAFF,
       DEFAULT_ROLE_PERMISSIONS.warehouse_staff
     );
-    expect(getVisibleMobileBottomBarItems(staff).map((i) => i.id)).toEqual([
-      "beranda",
-      "masuk",
-      "keluar",
-      "barang",
+    expect(
+      getVisibleMobileBottomBarItems(staff).map((i) => ({
+        id: i.id,
+        href: i.href,
+      }))
+    ).toEqual([
+      { id: "beranda", href: "/" },
+      { id: "masuk", href: "/barang-masuk/catat" },
+      { id: "keluar", href: "/barang-keluar/catat" },
+      { id: "barang", href: "/barang" },
     ]);
 
     const viewer = makeUser(
@@ -191,10 +196,15 @@ describe("Navigation RBAC & Progressive Disclosure", () => {
       SYSTEM_ROLE_SLUGS.PURCHASING_STAFF,
       DEFAULT_ROLE_PERMISSIONS.purchasing_staff
     );
-    expect(getVisibleMobileBottomBarItems(purchasing).map((i) => i.id)).toEqual([
-      "beranda",
-      "masuk",
-      "barang",
+    expect(
+      getVisibleMobileBottomBarItems(purchasing).map((i) => ({
+        id: i.id,
+        href: i.href,
+      }))
+    ).toEqual([
+      { id: "beranda", href: "/" },
+      { id: "masuk", href: "/barang-masuk/catat" },
+      { id: "barang", href: "/barang" },
     ]);
   });
 });
@@ -382,16 +392,38 @@ describe("Hybrid Quick Create RBAC & Progressive Disclosure", () => {
     expect(getVisibleQuickCreateActions(viewer)).toEqual([]);
   });
 
-  it("shows only permitted Milestone 1 operational actions for Staf Gudang (navigate mode)", () => {
+  it("shows only permitted operational actions for Staf Gudang (navigate mode to M3 INB/OUT forms)", () => {
     const staff = makeUser(
       SYSTEM_ROLE_SLUGS.WAREHOUSE_STAFF,
       DEFAULT_ROLE_PERMISSIONS.warehouse_staff
     );
     const actions = getVisibleQuickCreateActions(staff);
-    expect(actions.map((a) => ({ id: a.id, mode: a.mode, href: a.href }))).toEqual([
-      { id: "barang-masuk", mode: "navigate", href: "/inventaris/mutasi?type=MASUK" },
-      { id: "barang-keluar", mode: "navigate", href: "/inventaris/mutasi?type=KELUAR" },
-      { id: "transfer-stok", mode: "navigate", href: "/inventaris/transfer/buat" },
+    expect(
+      actions.map((a) => ({
+        id: a.id,
+        featureId: a.featureId,
+        mode: a.mode,
+        href: a.href,
+      }))
+    ).toEqual([
+      {
+        id: "barang-masuk",
+        featureId: "barang-masuk.catat",
+        mode: "navigate",
+        href: "/barang-masuk/catat",
+      },
+      {
+        id: "barang-keluar",
+        featureId: "barang-keluar.catat",
+        mode: "navigate",
+        href: "/barang-keluar/catat",
+      },
+      {
+        id: "transfer-stok",
+        featureId: "inventaris.transfer",
+        mode: "navigate",
+        href: "/inventaris/transfer/buat",
+      },
     ]);
   });
 

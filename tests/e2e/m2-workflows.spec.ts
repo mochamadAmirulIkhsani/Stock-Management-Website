@@ -390,7 +390,8 @@ test.describe("Milestone 2 End-to-End Workflows (Desktop 1280px, Mobile 390px, R
     expect(opnRes?.status()).toBe(200);
 
     // Staf Gudang Global Search omits restricted M2 groups, shows TRF & OPN
-    await page.keyboard.press("Control+k");
+    await page.getByTestId("global-search-trigger").click();
+    await expect(page.getByTestId("global-search-modal")).toBeVisible();
     await page.getByTestId("global-search-input").fill("E2E");
     await expect(page.getByTestId("search-group-merek")).toHaveCount(0);
     await expect(page.getByTestId("search-group-pemasok")).toHaveCount(0);

@@ -5,6 +5,8 @@ import { getDb } from "@/db";
 import {
   adjustmentReasons,
   barang,
+  barangKeluar,
+  barangMasuk,
   gudang,
   kategori,
   merek,
@@ -24,6 +26,10 @@ import {
   hasPermission,
   requireAuth,
 } from "@/lib/auth";
+import {
+  BARANG_KELUAR_REASON_LABELS,
+  type BarangKeluarReason,
+} from "@/lib/barang-keluar-constants";
 import { TIPE_PELANGGAN_LABELS, type TipePelanggan } from "@/lib/counterparties-constants";
 import { getVisibleNavigation } from "@/lib/navigation";
 import { escapeIlike } from "@/lib/sql-utils";
@@ -45,6 +51,8 @@ export interface GlobalSearchGroup {
     | "pemasok"
     | "pelanggan"
     | "gudang"
+    | "barang_masuk"
+    | "barang_keluar"
     | "penyesuaian_stok"
     | "transfer_stok"
     | "stok_opname"
@@ -316,7 +324,124 @@ export async function GET(req: Request) {
       }
     }
 
-    // 6. Penyesuaian Stok — ADJ (requires penyesuaian_stok:view)
+    // 6. Barang Masuk — INB (requires barang_masuk:view)
+    if (hasPermission(session, "barang_masuk:view")) {
+      const inbRows = await db
+        .select({
+          id: barangMasuk.id,
+          documentNumber: barangMasuk.documentNumber,
+          status: barangMasuk.status,
+          externalRef: barangMasuk.externalRef,
+          notes: barangMasuk.notes,
+          namaGudang: gudang.namaGudang,
+          namaPemasok: pemasok.namaPemasok,
+        })
+        .from(barangMasuk)
+        .innerJoin(gudang, eq(barangMasuk.gudangId, gudang.id))
+        .leftJoin(pemasok, eq(barangMasuk.pemasokId, pemasok.id))
+        .where(
+          pattern
+            ? or(
+                ilike(barangMasuk.documentNumber, pattern),
+                ilike(barangMasuk.externalRef, pattern),
+                ilike(barangMasuk.notes, pattern),
+                ilike(gudang.namaGudang, pattern),
+                ilike(gudang.kodeGudang, pattern),
+                ilike(pemasok.namaPemasok, pattern)
+              )
+            : undefined
+        )
+        .orderBy(desc(barangMasuk.createdAt), desc(barangMasuk.id))
+        .limit(MAX_ITEMS_PER_GROUP);
+
+      if (inbRows.length > 0) {
+        groups.push({
+          id: "barang_masuk",
+          label: "Barang Masuk (INB)",
+          seeAllHref: "/barang-masuk",
+          items: inbRows.map((row) => ({
+            id: `inb-${row.id}`,
+            title: row.namaPemasok
+              ? `${row.documentNumber} · ${row.namaPemasok}`
+              : `${row.documentNumber} · ${row.namaGudang}`,
+            code: row.status,
+            meta: [
+              row.namaGudang,
+              row.externalRef ? `Ref: ${row.externalRef}` : null,
+              row.notes?.trim() || null,
+            ]
+              .filter(Boolean)
+              .join(" · "),
+            href: `/barang-masuk/${row.id}`,
+          })),
+        });
+      }
+    }
+
+    // 7. Barang Keluar — OUT (requires barang_keluar:view)
+    if (hasPermission(session, "barang_keluar:view")) {
+      const outRows = await db
+        .select({
+          id: barangKeluar.id,
+          documentNumber: barangKeluar.documentNumber,
+          status: barangKeluar.status,
+          reason: barangKeluar.reason,
+          externalRef: barangKeluar.externalRef,
+          notes: barangKeluar.notes,
+          namaGudang: gudang.namaGudang,
+          namaPelanggan: pelanggan.namaPelanggan,
+        })
+        .from(barangKeluar)
+        .innerJoin(gudang, eq(barangKeluar.gudangId, gudang.id))
+        .leftJoin(pelanggan, eq(barangKeluar.pelangganId, pelanggan.id))
+        .where(
+          pattern
+            ? or(
+                ilike(barangKeluar.documentNumber, pattern),
+                ilike(barangKeluar.externalRef, pattern),
+                ilike(barangKeluar.notes, pattern),
+                ilike(barangKeluar.reason, pattern),
+                ilike(gudang.namaGudang, pattern),
+                ilike(gudang.kodeGudang, pattern),
+                ilike(pelanggan.namaPelanggan, pattern)
+              )
+            : undefined
+        )
+        .orderBy(desc(barangKeluar.createdAt), desc(barangKeluar.id))
+        .limit(MAX_ITEMS_PER_GROUP);
+
+      if (outRows.length > 0) {
+        groups.push({
+          id: "barang_keluar",
+          label: "Barang Keluar (OUT)",
+          seeAllHref: "/barang-keluar",
+          items: outRows.map((row) => {
+            const reasonLabel =
+              row.reason in BARANG_KELUAR_REASON_LABELS
+                ? BARANG_KELUAR_REASON_LABELS[row.reason as BarangKeluarReason]
+                : row.reason;
+            return {
+              id: `out-${row.id}`,
+              title: row.namaPelanggan
+                ? `${row.documentNumber} · ${row.namaPelanggan}`
+                : `${row.documentNumber} · ${reasonLabel}`,
+              code: row.status,
+              meta: [
+                row.namaGudang,
+                reasonLabel,
+                row.externalRef ? `Ref: ${row.externalRef}` : null,
+                row.notes?.trim() || null,
+              ]
+                .filter(Boolean)
+                .join(" · "),
+              href: `/barang-keluar/${row.id}`,
+            };
+          }),
+        });
+      }
+    }
+
+    // 8. Penyesuaian Stok — ADJ (requires penyesuaian_stok:view)
     if (hasPermission(session, "penyesuaian_stok:view")) {
       const adjRows = await db
         .select({
