@@ -6,6 +6,7 @@ import {
   TIPE_PELANGGAN_VALUES,
   type PelangganItem,
 } from "@/lib/counterparties-constants";
+import { PelangganRiwayatDrawer } from "./pelanggan-riwayat-drawer";
 
 interface PelangganClientProps {
   initialQuery?: string;
@@ -45,6 +46,8 @@ export function PelangganClient({
   const [npwp, setNpwp] = useState("");
   const [notes, setNotes] = useState("");
   const [formError, setFormError] = useState<string | null>(null);
+  const [riwayatPelanggan, setRiwayatPelanggan] =
+    useState<PelangganItem | null>(null);
 
   const loadPelanggan = useCallback(async () => {
     setLoading(true);
@@ -315,14 +318,14 @@ export function PelangganClient({
                 <th className="px-4 py-3">Tipe</th>
                 <th className="px-4 py-3">Kontak (PIC)</th>
                 <th className="px-4 py-3">Status</th>
-                {hasActions && <th className="px-4 py-3 text-right">Aksi</th>}
+                <th className="px-4 py-3 text-right">Aksi</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#2C2C2E]">
               {loading ? (
                 <tr>
                   <td
-                    colSpan={hasActions ? 6 : 5}
+                    colSpan={6}
                     className="px-4 py-10 text-center text-[#98989D]"
                   >
                     Memuat data pelanggan...
@@ -331,7 +334,7 @@ export function PelangganClient({
               ) : items.length === 0 ? (
                 <tr>
                   <td
-                    colSpan={hasActions ? 6 : 5}
+                    colSpan={6}
                     className="px-4 py-10 text-center text-[#98989D]"
                   >
                     Belum ada data pelanggan yang sesuai filter.
@@ -386,42 +389,47 @@ export function PelangganClient({
                         </span>
                       )}
                     </td>
-                    {hasActions && (
-                      <td className="whitespace-nowrap px-4 py-3 text-right">
-                        <div className="inline-flex items-center gap-2">
-                          {canEdit && (
-                            <>
-                              <button
-                                type="button"
-                                disabled={submitting}
-                                onClick={() => openEditModal(item)}
-                                className="rounded-md border border-[#2C2C2E] bg-[#121212] px-2.5 py-1 text-xs font-medium text-white hover:border-[#00E5FF]/50 hover:bg-[#252525]"
-                              >
-                                Ubah
-                              </button>
-                              <button
-                                type="button"
-                                disabled={submitting}
-                                onClick={() => handleToggleArchive(item)}
-                                className="rounded-md border border-[#2C2C2E] bg-[#121212] px-2.5 py-1 text-xs font-medium text-[#98989D] hover:bg-[#252525] hover:text-white"
-                              >
-                                {item.isArchived ? "Aktifkan" : "Arsipkan"}
-                              </button>
-                            </>
-                          )}
-                          {canDelete && (
+                    <td className="whitespace-nowrap px-4 py-3 text-right">
+                      <div className="inline-flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setRiwayatPelanggan(item)}
+                          className="rounded-md border border-[#00E5FF]/40 bg-[#00E5FF]/10 px-2.5 py-1 text-xs font-medium text-[#00E5FF] hover:bg-[#00E5FF]/20"
+                        >
+                          Riwayat
+                        </button>
+                        {hasActions && canEdit && (
+                          <>
                             <button
                               type="button"
                               disabled={submitting}
-                              onClick={() => handleDelete(item)}
-                              className="rounded-md border border-[#FF453A]/30 bg-[#3A1C1C]/40 px-2.5 py-1 text-xs font-medium text-[#FF453A] hover:bg-[#3A1C1C]"
+                              onClick={() => openEditModal(item)}
+                              className="rounded-md border border-[#2C2C2E] bg-[#121212] px-2.5 py-1 text-xs font-medium text-white hover:border-[#00E5FF]/50 hover:bg-[#252525]"
                             >
-                              Hapus
+                              Ubah
                             </button>
-                          )}
-                        </div>
-                      </td>
-                    )}
+                            <button
+                              type="button"
+                              disabled={submitting}
+                              onClick={() => handleToggleArchive(item)}
+                              className="rounded-md border border-[#2C2C2E] bg-[#121212] px-2.5 py-1 text-xs font-medium text-[#98989D] hover:bg-[#252525] hover:text-white"
+                            >
+                              {item.isArchived ? "Aktifkan" : "Arsipkan"}
+                            </button>
+                          </>
+                        )}
+                        {hasActions && canDelete && (
+                          <button
+                            type="button"
+                            disabled={submitting}
+                            onClick={() => handleDelete(item)}
+                            className="rounded-md border border-[#FF453A]/30 bg-[#3A1C1C]/40 px-2.5 py-1 text-xs font-medium text-[#FF453A] hover:bg-[#3A1C1C]"
+                          >
+                            Hapus
+                          </button>
+                        )}
+                      </div>
+                    </td>
                   </tr>
                 ))
               )}
@@ -666,6 +674,15 @@ export function PelangganClient({
             </form>
           </div>
         </div>
+      )}
+
+      {riwayatPelanggan && (
+        <PelangganRiwayatDrawer
+          pelangganId={riwayatPelanggan.id}
+          pelangganKode={riwayatPelanggan.kodePelanggan}
+          pelangganNama={riwayatPelanggan.namaPelanggan}
+          onClose={() => setRiwayatPelanggan(null)}
+        />
       )}
     </div>
   );
