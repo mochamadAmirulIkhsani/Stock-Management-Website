@@ -41,11 +41,12 @@ describe("Navigation RBAC & Progressive Disclosure", () => {
       s.menus.flatMap((m) => m.submenus.map((sub) => sub.id))
     );
 
-    // M1 + M2.2 + M2.3 + M2.4 shipped modules are visible
+    // M1 + M2.2 + M2.3 + M2.4 + M3.2 shipped modules are visible
     expect(allMenuIds).toEqual([
       "beranda",
       "barang",
       "inventaris",
+      "barang-masuk",
       "pemasok",
       "pelanggan",
       "gudang",
@@ -55,8 +56,7 @@ describe("Navigation RBAC & Progressive Disclosure", () => {
       "pengaturan",
     ]);
 
-    // Unshipped M2-M5 modules remain hidden (zero placeholder pages)
-    expect(allMenuIds).not.toContain("barang-masuk");
+    // Unshipped M3-M5 modules remain hidden (zero placeholder pages)
     expect(allMenuIds).not.toContain("barang-keluar");
     expect(allMenuIds).not.toContain("pembelian");
     expect(allMenuIds).not.toContain("persetujuan");
@@ -69,8 +69,11 @@ describe("Navigation RBAC & Progressive Disclosure", () => {
     // Unshipped M3-M5 submenus inside active parents are still hidden until shipped
     expect(allSubmenuIds).not.toContain("cadangan-pemulihan");
 
-    // M1 + M2 + M3.1 shipped submenus are present
+    // M1 + M2 + M3.1 + M3.2 shipped submenus are present
     expect(allSubmenuIds).toContain("valuasi-stok");
+    expect(allSubmenuIds).toContain("semua-masuk");
+    expect(allSubmenuIds).toContain("catat-masuk");
+    expect(allSubmenuIds).toContain("riwayat-penerimaan");
     expect(allSubmenuIds).toContain("semua-barang");
     expect(allSubmenuIds).toContain("kategori");
     expect(allSubmenuIds).toContain("merek");
@@ -108,6 +111,7 @@ describe("Navigation RBAC & Progressive Disclosure", () => {
       "beranda",
       "barang",
       "inventaris",
+      "barang-masuk",
       "pemasok",
       "pelanggan",
       "gudang",
@@ -135,6 +139,7 @@ describe("Navigation RBAC & Progressive Disclosure", () => {
       "beranda",
       "barang",
       "inventaris",
+      "barang-masuk",
     ]);
 
     const viewer = makeUser(
@@ -293,6 +298,10 @@ describe("Route RBAC authorization guards", () => {
     expect(canAccessRoute(staff, "/inventaris/opname")).toBe(true);
     expect(canAccessRoute(staff, "/inventaris/opname/123")).toBe(true);
     expect(canAccessRoute(staff, "/inventaris/valuasi")).toBe(false);
+    expect(canAccessRoute(staff, "/barang-masuk")).toBe(true);
+    expect(canAccessRoute(staff, "/barang-masuk/catat")).toBe(true);
+    expect(canAccessRoute(staff, "/barang-masuk/riwayat")).toBe(true);
+    expect(canAccessRoute(staff, "/barang-masuk/123")).toBe(true);
     expect(canAccessRoute(staff, "/akun/profil")).toBe(true);
     expect(canAccessRoute(staff, "/barang/kategori")).toBe(false);
     expect(canAccessRoute(staff, "/barang/merek")).toBe(false);
@@ -310,6 +319,9 @@ describe("Route RBAC authorization guards", () => {
     expect(canAccessRoute(viewer, "/inventaris/opname")).toBe(false);
     expect(canAccessRoute(viewer, "/inventaris/opname/1")).toBe(false);
     expect(canAccessRoute(viewer, "/inventaris/valuasi")).toBe(true);
+    expect(canAccessRoute(viewer, "/barang-masuk")).toBe(false);
+    expect(canAccessRoute(viewer, "/barang-masuk/catat")).toBe(false);
+    expect(canAccessRoute(viewer, "/barang-masuk/riwayat")).toBe(false);
     expect(canAccessRoute(viewer, "/pengguna")).toBe(false);
   });
 
