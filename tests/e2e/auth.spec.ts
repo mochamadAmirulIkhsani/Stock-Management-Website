@@ -127,7 +127,7 @@ test.describe("Authentication & Sign-In/Out E2E", () => {
     ).toBeVisible();
 
     // 5. Sign out from UI
-    await page.getByRole("button", { name: "Keluar" }).click();
+    await page.getByRole("button", { name: "Keluar", exact: true }).click();
     await expect(page).toHaveURL(`${BASE_URL}/login`);
 
     // 6. Revisiting / redirects back to /login

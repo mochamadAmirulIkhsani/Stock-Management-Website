@@ -11,6 +11,8 @@ import { runMigrations } from "@/db/migrate";
 import {
   adjustmentReasons,
   barang,
+  barangKeluar,
+  barangMasuk,
   gudang,
   kategori,
   merek,
@@ -55,6 +57,8 @@ describe("Global Search, Lightweight Lookups, and Help Info Integration", () => 
   let adjDocId: number;
   let trfDocId: number;
   let opnDocId: number;
+  let inbDocId: number;
+  let outDocId: number;
 
   beforeAll(async () => {
     testDb = await startTestDatabase();
@@ -330,21 +334,27 @@ describe("Global Search, Lightweight Lookups, and Help Info Integration", () => 
       })
       .returning();
 
-    await db.insert(pemasok).values({
-      kodePemasok: "SUP-ALP1",
-      namaPemasok: "PT Pemasok Alpha Sentosa",
-      contactPerson: "Budi Alpha",
-      phone: "0812-1111-2222",
-      email: "sales@pemasokalpha.id",
-    });
+    const [pemasokAlpha] = await db
+      .insert(pemasok)
+      .values({
+        kodePemasok: "SUP-ALP1",
+        namaPemasok: "PT Pemasok Alpha Sentosa",
+        contactPerson: "Budi Alpha",
+        phone: "0812-1111-2222",
+        email: "sales@pemasokalpha.id",
+      })
+      .returning();
 
-    await db.insert(pelanggan).values({
-      kodePelanggan: "CUS-ALP1",
-      namaPelanggan: "CV Pelanggan Alpha Jaya",
-      tipePelanggan: "GROSIR",
-      contactPerson: "Siti Alpha",
-      phone: "0813-3333-4444",
-    });
+    const [pelangganAlpha] = await db
+      .insert(pelanggan)
+      .values({
+        kodePelanggan: "CUS-ALP1",
+        namaPelanggan: "CV Pelanggan Alpha Jaya",
+        tipePelanggan: "GROSIR",
+        contactPerson: "Siti Alpha",
+        phone: "0813-3333-4444",
+      })
+      .returning();
 
     const [firstReason] = await db.select().from(adjustmentReasons).limit(1);
     const [adjRow] = await db
@@ -385,6 +395,40 @@ describe("Global Search, Lightweight Lookups, and Help Info Integration", () => 
       })
       .returning();
     opnDocId = opnRow.id;
+
+    const [inbRow] = await db
+      .insert(barangMasuk)
+      .values({
+        documentNumber: "INB-202612-0001",
+        gudangId: defaultGudang.id,
+        sourceType: "LANGSUNG",
+        pemasokId: pemasokAlpha.id,
+        externalRef: "SJ-ALPHA-01",
+        notes: "Penerimaan Alpha batch 1",
+        status: "TERPOSTING",
+        createdBy: superAdmin.id,
+        postedBy: superAdmin.id,
+        postedAt: new Date(),
+      })
+      .returning();
+    inbDocId = inbRow.id;
+
+    const [outRow] = await db
+      .insert(barangKeluar)
+      .values({
+        documentNumber: "OUT-202612-0001",
+        gudangId: defaultGudang.id,
+        reason: "PENJUALAN",
+        pelangganId: pelangganAlpha.id,
+        externalRef: "INV-ALPHA-01",
+        notes: "Pengeluaran Alpha penjualan batch 1",
+        status: "TERPOSTING",
+        createdBy: superAdmin.id,
+        postedBy: superAdmin.id,
+        postedAt: new Date(),
+      })
+      .returning();
+    outDocId = outRow.id;
 
     await db.insert(mutasiStok).values({
       gudangId: defaultGudang.id,
@@ -626,6 +670,90 @@ describe("Global Search, Lightweight Lookups, and Help Info Integration", () => 
       expect(viewerIds).not.toContain("penyesuaian_stok");
       expect(viewerIds).not.toContain("transfer_stok");
       expect(viewerIds).not.toContain("stok_opname");
+    });
+
+    it("returns M3 Barang Masuk (INB) and Barang Keluar (OUT) documents and enforces barang_masuk:view / barang_keluar:view RBAC", async () => {
+      // Super Admin finds both INB and OUT by Nomor Dokumen and by keyword
+      const inbRes = await searchGet(
+        authedReq(
+          "http://localhost:3000/api/search?q=INB-202612-0001",
+          superAdminCookie
+        )
+      );
+      expect(inbRes.status).toBe(200);
+      const inbData = await inbRes.json();
+      const inbGroup = inbData.groups.find(
+        (g: { id: string }) => g.id === "barang_masuk"
+      );
+      expect(inbGroup).toBeDefined();
+      expect(inbGroup.seeAllHref).toBe("/barang-masuk");
+      expect(inbGroup.items[0]).toMatchObject({
+        href: `/barang-masuk/${inbDocId}`,
+        code: "TERPOSTING",
+      });
+      expect(inbGroup.items[0].title).toContain("INB-202612-0001");
+
+      const outRes = await searchGet(
+        authedReq(
+          "http://localhost:3000/api/search?q=OUT-202612-0001",
+          superAdminCookie
+        )
+      );
+      expect(outRes.status).toBe(200);
+      const outData = await outRes.json();
+      const outGroup = outData.groups.find(
+        (g: { id: string }) => g.id === "barang_keluar"
+      );
+      expect(outGroup).toBeDefined();
+      expect(outGroup.seeAllHref).toBe("/barang-keluar");
+      expect(outGroup.items[0]).toMatchObject({
+        href: `/barang-keluar/${outDocId}`,
+        code: "TERPOSTING",
+      });
+      expect(outGroup.items[0].title).toContain("OUT-202612-0001");
+
+      // Staf Gudang has both barang_masuk:view and barang_keluar:view -> sees both
+      const staffRes = await searchGet(
+        authedReq("http://localhost:3000/api/search?q=Alpha", staffCookie)
+      );
+      const staffGroupIds = (await staffRes.json()).groups.map(
+        (g: { id: string }) => g.id
+      );
+      expect(staffGroupIds).toContain("barang_masuk");
+      expect(staffGroupIds).toContain("barang_keluar");
+
+      // Staf Pembelian has barang_masuk:view, NOT barang_keluar:view -> sees INB only
+      const purchRes = await searchGet(
+        authedReq("http://localhost:3000/api/search?q=Alpha", purchasingCookie)
+      );
+      const purchGroupIds = (await purchRes.json()).groups.map(
+        (g: { id: string }) => g.id
+      );
+      expect(purchGroupIds).toContain("barang_masuk");
+      expect(purchGroupIds).not.toContain("barang_keluar");
+
+      // Pemantau has neither barang_masuk:view nor barang_keluar:view -> omits both
+      const viewerRes = await searchGet(
+        authedReq("http://localhost:3000/api/search?q=Alpha", viewerCookie)
+      );
+      const viewerGroupIds = (await viewerRes.json()).groups.map(
+        (g: { id: string }) => g.id
+      );
+      expect(viewerGroupIds).not.toContain("barang_masuk");
+      expect(viewerGroupIds).not.toContain("barang_keluar");
+
+      // Custom role with ONLY barang_masuk:create (no barang_masuk:view) -> omits barang_masuk
+      const masukOnlyRes = await searchGet(
+        authedReq(
+          "http://localhost:3000/api/search?q=INB-202612-0001",
+          masukOnlyCookie
+        )
+      );
+      const masukOnlyIds = (await masukOnlyRes.json()).groups.map(
+        (g: { id: string }) => g.id
+      );
+      expect(masukOnlyIds).not.toContain("barang_masuk");
+      expect(masukOnlyIds).not.toContain("barang_keluar");
     });
 
     it("escapes ILIKE wildcard characters (% and _) safely", async () => {

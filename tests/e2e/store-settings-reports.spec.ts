@@ -182,7 +182,7 @@ test.describe("Store Settings & Multi-Format Report Exports E2E", () => {
     expect(mutasiPdf.suggestedFilename()).toContain(".pdf");
 
     // 5. Logout & login as Staf -> verify 403 / Akses Ditolak
-    await page.getByRole("button", { name: "Keluar" }).click();
+    await page.getByRole("button", { name: "Keluar", exact: true }).click();
     await expect(page).toHaveURL(`${BASE_URL}/login`);
 
     await page.getByLabel("Username atau Email").fill("staf_t18");

@@ -264,7 +264,7 @@ test.describe("Topbar Utilities: Global Search (Ctrl+K), Hybrid Quick Create, an
     await expect(page.getByTestId("quick-create-action-tambah-pengguna")).toHaveCount(0);
 
     await page.getByTestId("quick-create-action-barang-masuk").click();
-    await expect(page).toHaveURL(`${BASE_URL}/inventaris/mutasi?type=MASUK`);
+    await expect(page).toHaveURL(`${BASE_URL}/barang-masuk/catat`);
   });
 
   test("Pemantau: Quick Create is completely hidden; Global Search & Help & Support respect RBAC", async ({

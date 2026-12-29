@@ -143,7 +143,7 @@ test.describe("Stok Opname, VOID Reversal & Mutasi History E2E", () => {
     await expect(page.locator("tbody")).toContainText("Void Mutasi");
 
     // 7. Sign out and sign in as Staf
-    await page.getByRole("button", { name: "Keluar" }).click();
+    await page.getByRole("button", { name: "Keluar", exact: true }).click();
     await expect(page).toHaveURL(`${BASE_URL}/login`);
     await page.getByLabel("Username atau Email").fill("staf_e2e");
     await page.getByLabel("Kata Sandi").fill("StafSandi123!");

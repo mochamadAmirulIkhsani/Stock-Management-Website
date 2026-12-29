@@ -170,8 +170,8 @@ test.describe("Unified 2-Level App Shell, Canonical Routes, 308 Redirects & 403 
     await expect(page.getByTestId("sidebar-menu-pelanggan")).toBeVisible();
     await expect(page.getByTestId("sidebar-section-manajemen")).toHaveCount(0);
     await expect(page.getByTestId("sidebar-menu-pembelian")).toHaveCount(0);
-    await expect(page.getByTestId("sidebar-menu-barang-masuk")).toHaveCount(0);
-    await expect(page.getByTestId("sidebar-menu-barang-keluar")).toHaveCount(0);
+    await expect(page.getByTestId("sidebar-menu-barang-masuk")).toBeVisible();
+    await expect(page.getByTestId("sidebar-menu-barang-keluar")).toBeVisible();
 
     // Single-accordion: expanding Barang then Inventaris closes Barang
     await page.getByTestId("sidebar-menu-barang").click();
