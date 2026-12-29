@@ -92,6 +92,13 @@
       "when": 1799000000000,
       "tag": "0012_m2_stok_opname",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1799100000000,
+      "tag": "0013_m3_valuasi_mwa_foundation",
+      "breakpoints": true
     }
   ]
 }
