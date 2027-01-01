@@ -3,6 +3,11 @@ import { NextResponse } from "next/server";
 import { getDb } from "@/db";
 import { barang, kategori, merek, satuan } from "@/db/schema";
 import {
+  extractClientIp,
+  recordAuditLog,
+  type AuditAction,
+} from "@/lib/audit";
+import {
   authErrorResponse,
   requireAnyPermission,
   requirePermission,
@@ -74,7 +79,7 @@ export function createLookupCollectionHandlers(config: LookupTableConfig) {
 
   async function POST(req: Request) {
     try {
-      await requirePermission(managePermission, req);
+      const actor = await requirePermission(managePermission, req);
       const body = await req.json().catch(() => null);
       const parsed = masterNameSchema.safeParse(body);
       if (!parsed.success) {
@@ -102,6 +107,18 @@ export function createLookupCollectionHandlers(config: LookupTableConfig) {
         .insert(table)
         .values({ name: parsed.data.name })
         .returning();
+
+      const entityUpper = config.labelLower.toUpperCase();
+      await recordAuditLog({
+        actorUserId: actor.id,
+        actorUsername: actor.username,
+        action: `${entityUpper}_CREATE` as AuditAction,
+        entityType: entityUpper,
+        entityId: created.id,
+        ipAddress: extractClientIp(req),
+        metadata: { name: created.name },
+        details: `Tambah ${config.labelCapitalized} "${created.name}".`,
+      });
 
       return NextResponse.json({ item: created }, { status: 201 });
     } catch (err) {
@@ -131,7 +148,7 @@ export function createLookupItemHandlers(config: LookupTableConfig) {
     context: { params: Promise<{ id: string }> }
   ) {
     try {
-      await requirePermission(managePermission, req);
+      const actor = await requirePermission(managePermission, req);
       const { id: rawId } = await context.params;
       const id = parsePositiveIntId(rawId);
       if (!id) {
@@ -179,6 +196,18 @@ export function createLookupItemHandlers(config: LookupTableConfig) {
         );
       }
 
+      const entityUpper = labelLower.toUpperCase();
+      await recordAuditLog({
+        actorUserId: actor.id,
+        actorUsername: actor.username,
+        action: `${entityUpper}_UPDATE` as AuditAction,
+        entityType: entityUpper,
+        entityId: updated.id,
+        ipAddress: extractClientIp(req),
+        metadata: { name: updated.name },
+        details: `Perbarui ${labelCapitalized} menjadi "${updated.name}".`,
+      });
+
       return NextResponse.json({ item: updated }, { status: 200 });
     } catch (err) {
       const authRes = authErrorResponse(err);
@@ -198,7 +227,7 @@ export function createLookupItemHandlers(config: LookupTableConfig) {
     context: { params: Promise<{ id: string }> }
   ) {
     try {
-      await requirePermission(managePermission, req);
+      const actor = await requirePermission(managePermission, req);
       const { id: rawId } = await context.params;
       const id = parsePositiveIntId(rawId);
       if (!id) {
@@ -230,6 +259,18 @@ export function createLookupItemHandlers(config: LookupTableConfig) {
           { status: 404 }
         );
       }
+
+      const entityUpper = labelLower.toUpperCase();
+      await recordAuditLog({
+        actorUserId: actor.id,
+        actorUsername: actor.username,
+        action: `${entityUpper}_DELETE` as AuditAction,
+        entityType: entityUpper,
+        entityId: deleted.id,
+        ipAddress: extractClientIp(req),
+        metadata: { name: deleted.name },
+        details: `Hapus ${labelCapitalized} "${deleted.name}".`,
+      });
 
       return NextResponse.json({ ok: true, item: deleted }, { status: 200 });
     } catch (err) {

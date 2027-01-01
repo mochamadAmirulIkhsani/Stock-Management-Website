@@ -9,6 +9,7 @@ import {
   storeSettings,
   users,
 } from "@/db/schema";
+import { recordAuditLog } from "@/lib/audit";
 import {
   DEFAULT_ADJUSTMENT_REASONS,
   DEFAULT_DOCUMENT_NUMBERING_CONFIGS,
@@ -182,6 +183,18 @@ export async function completeInitialSetup(
         }))
       )
       .onConflictDoNothing();
+
+    await recordAuditLog(
+      {
+        stream: "SYSTEM",
+        actorUserId: createdAdmin.id,
+        actorUsername: input.username,
+        action: "SYSTEM_INIT",
+        entityType: "SYSTEM",
+        details: `Inisialisasi awal aplikasi selesai untuk usaha "${input.businessName}".`,
+      },
+      tx
+    );
 
     return {
       adminUserId: createdAdmin.id,

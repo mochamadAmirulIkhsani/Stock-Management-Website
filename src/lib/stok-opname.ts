@@ -669,6 +669,19 @@ export async function createStokOpnameDraft(
       })
     );
 
+    await recordAuditLog(
+      {
+        actorUserId: actor.id,
+        actorUsername: actor.username,
+        action: "OPNAME_CREATE",
+        entityType: "OPN",
+        entityId: createdHeader!.id,
+        documentNumber: createdHeader!.documentNumber,
+        details: `Buat draf Stok Opname ${createdHeader!.documentNumber} (${targetBarangIds.length} barang).`,
+      },
+      tx
+    );
+
     const detail = await getStokOpnameDetail(createdHeader!.id, tx);
     return detail!;
   });
@@ -1314,7 +1327,10 @@ export async function finalizeStokOpnameSession(
         {
           actorUserId: actor.id,
           actorUsername: actor.username,
-          action: "STOK_OPNAME",
+          action: "OPNAME_SUBMIT",
+          entityType: "OPN",
+          entityId: opname.id,
+          documentNumber: opname.document_number,
           details: `Mengajukan Stok Opname ${opname.document_number} untuk persetujuan.`,
         },
         tx
@@ -1385,6 +1401,19 @@ export async function withdrawStokOpnameSession(
       })
       .where(eq(stokOpname.id, id));
 
+    await recordAuditLog(
+      {
+        actorUserId: actor.id,
+        actorUsername: actor.username,
+        action: "OPNAME_WITHDRAW",
+        entityType: "OPN",
+        entityId: opname.id,
+        documentNumber: opname.document_number,
+        details: `Penarikan pengajuan Stok Opname ${opname.document_number}.`,
+      },
+      tx
+    );
+
     const detail = await getStokOpnameDetail(id, tx);
     return detail!;
   });
@@ -1429,7 +1458,10 @@ export async function cancelStokOpnameDraft(
       {
         actorUserId: actor.id,
         actorUsername: actor.username,
-        action: "STOK_OPNAME",
+        action: "OPNAME_CANCEL",
+        entityType: "OPN",
+        entityId: opname.id,
+        documentNumber: opname.document_number,
         details: `Pembatalan draf Stok Opname ${opname.document_number}.`,
       },
       tx
@@ -1514,6 +1546,19 @@ export async function voidStokOpnameSession(
           updatedAt: now,
         })
         .where(eq(stokOpname.id, id));
+
+      await recordAuditLog(
+        {
+          actorUserId: actor.id,
+          actorUsername: actor.username,
+          action: "OPNAME_VOID",
+          entityType: "OPN",
+          entityId: opname.id,
+          documentNumber: opname.document_number,
+          details: `VOID Stok Opname ${opname.document_number}. Catatan: ${voidNote}`,
+        },
+        tx
+      );
 
       const detail = await getStokOpnameDetail(id, tx);
       return {

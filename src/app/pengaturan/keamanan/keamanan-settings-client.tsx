@@ -2,6 +2,11 @@
 
 import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
+import {
+  AUDIT_RETENTION_LABELS,
+  AUDIT_RETENTION_VALUES,
+  type AuditRetention,
+} from "@/lib/system-settings-constants";
 import type { KeamananSettings } from "@/lib/system-settings";
 
 interface KeamananSettingsClientProps {
@@ -39,6 +44,9 @@ export function KeamananSettingsClient({
   const [idleTimeoutMinutes, setIdleTimeoutMinutes] = useState(
     initialSettings.idleTimeoutMinutes
   );
+  const [auditRetention, setAuditRetention] = useState<AuditRetention>(
+    initialSettings.auditRetention ?? "PERMANENT"
+  );
 
   const [submitting, setSubmitting] = useState(false);
   const [confirmMassLogout, setConfirmMassLogout] = useState(false);
@@ -66,6 +74,7 @@ export function KeamananSettingsClient({
           lockoutDurationMinutes: Number(lockoutDurationMinutes),
           sessionTtlDays: Number(sessionTtlDays),
           idleTimeoutMinutes: Number(idleTimeoutMinutes),
+          auditRetention,
         }),
       });
       const data = await res.json();
@@ -82,6 +91,7 @@ export function KeamananSettingsClient({
       setLockoutDurationMinutes(data.lockoutDurationMinutes);
       setSessionTtlDays(data.sessionTtlDays);
       setIdleTimeoutMinutes(data.idleTimeoutMinutes);
+      setAuditRetention(data.auditRetention ?? "PERMANENT");
       setSuccess("Pengaturan keamanan berhasil disimpan.");
       router.refresh();
     } catch {
@@ -355,6 +365,43 @@ export function KeamananSettingsClient({
                 Default 480 menit (8 jam).
               </p>
             </div>
+          </div>
+        </section>
+
+        <section className="space-y-4 rounded-2xl border border-[#2C2C2E] bg-[#1E1E1E] p-6">
+          <div>
+            <h2 className="text-lg font-semibold text-white">
+              Retensi Log Aktivitas
+            </h2>
+            <p className="mt-1 text-xs text-[#98989D]">
+              Tentukan berapa lama catatan Log Aktivitas disimpan sebelum
+              dibersihkan otomatis. Pilihan Permanen tidak pernah menghapus log.
+            </p>
+          </div>
+
+          <div>
+            <label
+              htmlFor="audit-retention"
+              className="block text-sm font-medium text-white"
+            >
+              Periode Retensi
+            </label>
+            <select
+              id="audit-retention"
+              name="auditRetention"
+              disabled={!canManage}
+              value={auditRetention}
+              onChange={(e) =>
+                setAuditRetention(e.target.value as AuditRetention)
+              }
+              className="mt-1 min-h-[44px] w-full max-w-xs rounded-lg border border-[#2C2C2E] bg-[#121212] px-3 py-2 text-sm text-white focus:border-[#00E5FF] focus:outline-none disabled:opacity-60"
+            >
+              {AUDIT_RETENTION_VALUES.map((val) => (
+                <option key={val} value={val}>
+                  {AUDIT_RETENTION_LABELS[val]}
+                </option>
+              ))}
+            </select>
           </div>
 
           {canManage && (

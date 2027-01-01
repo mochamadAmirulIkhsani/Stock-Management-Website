@@ -5,7 +5,10 @@ import { getDb } from "@/db";
 import { storeSettings } from "@/db/schema";
 import { recordAuditLog } from "@/lib/audit";
 import { authErrorResponse, requirePermission } from "@/lib/auth";
-import { formatSettingsDiff } from "@/lib/system-settings";
+import {
+  buildSettingsDiffMetadata,
+  formatSettingsDiff,
+} from "@/lib/system-settings";
 import {
   InvalidLogoError,
   removeUploadedFile,
@@ -250,26 +253,28 @@ export async function PATCH(req: Request) {
             setupCompletedAt: storeSettings.setupCompletedAt,
           });
 
+        const beforeProfile = {
+          businessName: current.businessName,
+          addressContact: current.addressContact,
+          npwp: current.npwp,
+          telepon: current.telepon,
+          emailUsaha: current.emailUsaha,
+          website: current.website,
+          logoPath: current.logoPath,
+        };
+        const afterProfile = {
+          businessName: row.businessName,
+          addressContact: row.addressContact,
+          npwp: row.npwp,
+          telepon: row.telepon,
+          emailUsaha: row.emailUsaha,
+          website: row.website,
+          logoPath: row.logoPath,
+        };
         const diffText = formatSettingsDiff(
           "Profil Usaha",
-          {
-            businessName: current.businessName,
-            addressContact: current.addressContact,
-            npwp: current.npwp,
-            telepon: current.telepon,
-            emailUsaha: current.emailUsaha,
-            website: current.website,
-            logoPath: current.logoPath,
-          },
-          {
-            businessName: row.businessName,
-            addressContact: row.addressContact,
-            npwp: row.npwp,
-            telepon: row.telepon,
-            emailUsaha: row.emailUsaha,
-            website: row.website,
-            logoPath: row.logoPath,
-          },
+          beforeProfile,
+          afterProfile,
           PROFIL_USAHA_LABELS
         );
 
@@ -278,6 +283,13 @@ export async function PATCH(req: Request) {
             actorUserId: admin.id,
             actorUsername: admin.username,
             action: "SETTINGS_UPDATE",
+            entityType: "SETTINGS",
+            entityId: "profil-usaha",
+            metadata: buildSettingsDiffMetadata(
+              "profil-usaha",
+              beforeProfile,
+              afterProfile
+            ),
             details: diffText,
           },
           tx

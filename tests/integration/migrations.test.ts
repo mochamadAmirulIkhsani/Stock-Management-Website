@@ -75,14 +75,57 @@ describe("Database migrations (idempotent startup)", () => {
     expect(auditCols.rows.map((r) => r.column_name)).toEqual(
       expect.arrayContaining([
         "id",
+        "stream",
         "actor_user_id",
         "actor_username",
         "action",
+        "entity_type",
+        "entity_id",
+        "document_number",
+        "metadata",
+        "ip_address",
         "target_user_id",
         "target_username",
         "details",
         "created_at",
       ])
     );
+
+    const auditIndexes = await testDb.pool.query<{ indexname: string }>(`
+      SELECT indexname FROM pg_indexes
+      WHERE schemaname = 'public' AND tablename = 'audit_log'
+    `);
+    expect(auditIndexes.rows.map((r) => r.indexname)).toContain(
+      "audit_log_stream_created_at_idx"
+    );
+
+    const keamananSetting = await testDb.pool.query<{ value: Record<string, unknown> }>(`
+      SELECT value FROM system_settings WHERE key = 'keamanan'
+    `);
+    expect(keamananSetting.rows[0]?.value?.auditRetention).toBe("PERMANENT");
+
+    expect(tableNames).toContain("notifications");
+    expect(tableNames).toContain("notification_alert_states");
+    expect(tableNames).toContain("user_notification_preferences");
+
+    const notifIndexes = await testDb.pool.query<{ indexname: string }>(`
+      SELECT indexname FROM pg_indexes
+      WHERE schemaname = 'public' AND tablename = 'notifications'
+    `);
+    const notifIndexNames = notifIndexes.rows.map((r) => r.indexname);
+    expect(notifIndexNames).toContain("notifications_recipient_read_created_idx");
+    expect(notifIndexNames).toContain("notifications_dedup_key_idx");
+
+    const notifikasiSetting = await testDb.pool.query<{
+      value: Record<string, unknown>;
+    }>(`
+      SELECT value FROM system_settings WHERE key = 'notifikasi'
+    `);
+    expect(notifikasiSetting.rows[0]?.value).toEqual({
+      lowStock: true,
+      approval: true,
+      operational: true,
+      security: true,
+    });
   });
 });

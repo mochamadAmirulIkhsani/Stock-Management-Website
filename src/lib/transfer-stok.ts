@@ -11,6 +11,8 @@ import {
   transferStokItems,
   users,
 } from "@/db/schema";
+import { recordAuditLog } from "@/lib/audit";
+import { notifyTransferDispatchedInTx } from "@/lib/notifications";
 import { generateDocumentNumber } from "@/lib/document-numbering";
 import { getGudangSettings } from "@/lib/gudang";
 import {
@@ -330,6 +332,13 @@ async function dispatchInTx(
       updatedAt: now,
     })
     .where(eq(transferStok.id, transfer.id));
+
+  await notifyTransferDispatchedInTx(tx, {
+    transferId: transfer.id,
+    documentNumber: transfer.documentNumber,
+    sourceGudangId: transfer.sourceGudangId,
+    destGudangId: transfer.destGudangId,
+  });
 }
 
 async function terimaLangsungInTx(
@@ -869,6 +878,19 @@ export async function createTransferStok(
       )
       .returning();
 
+    await recordAuditLog(
+      {
+        actorUserId: actor.id,
+        actorUsername: actor.username,
+        action: "TRANSFER_CREATE",
+        entityType: "TRF",
+        entityId: header!.id,
+        documentNumber,
+        details: `Buat Transfer Stok ${documentNumber} (${insertedItems.length} baris barang).`,
+      },
+      tx
+    );
+
     if (input.action === "DISPATCH" || input.action === "TERIMA_LANGSUNG") {
       if (approvalSettings.requireTransferApproval) {
         await tx
@@ -1018,8 +1040,32 @@ export async function executeDispatchTransferInTx(
 
   if (options.directReceive) {
     await terimaLangsungInTx(tx as TransferTx, header, items, actor);
+    await recordAuditLog(
+      {
+        actorUserId: actor.id,
+        actorUsername: actor.username,
+        action: "TRANSFER_RECEIVE",
+        entityType: "TRF",
+        entityId: header.id,
+        documentNumber: header.documentNumber,
+        details: `Transfer Stok ${header.documentNumber} diterima langsung.`,
+      },
+      tx
+    );
   } else {
     await dispatchInTx(tx as TransferTx, header, items, actor);
+    await recordAuditLog(
+      {
+        actorUserId: actor.id,
+        actorUsername: actor.username,
+        action: "TRANSFER_DISPATCH",
+        entityType: "TRF",
+        entityId: header.id,
+        documentNumber: header.documentNumber,
+        details: `Pengiriman Transfer Stok ${header.documentNumber} dimulai.`,
+      },
+      tx
+    );
   }
 }
 
@@ -1130,9 +1176,10 @@ export async function withdrawTransferStok(
 
     const lockRes = await tx.execute<{
       id: number;
+      document_number: string;
       status: string;
     }>(sql`
-      SELECT id, status
+      SELECT id, document_number, status
       FROM transfer_stok
       WHERE id = ${id}
       FOR UPDATE
@@ -1155,6 +1202,19 @@ export async function withdrawTransferStok(
         updatedAt: new Date(),
       })
       .where(eq(transferStok.id, id));
+
+    await recordAuditLog(
+      {
+        actorUserId: actor.id,
+        actorUsername: actor.username,
+        action: "TRANSFER_WITHDRAW",
+        entityType: "TRF",
+        entityId: existing.id,
+        documentNumber: existing.document_number,
+        details: `Penarikan pengajuan Transfer Stok ${existing.document_number}.`,
+      },
+      tx
+    );
   });
 
   const detail = await getTransferStokDetail(db, id);
@@ -1250,6 +1310,19 @@ export async function receiveTransferStok(
         updatedAt: now,
       })
       .where(eq(transferStok.id, existing.id));
+
+    await recordAuditLog(
+      {
+        actorUserId: actor.id,
+        actorUsername: actor.username,
+        action: "TRANSFER_RECEIVE",
+        entityType: "TRF",
+        entityId: existing.id,
+        documentNumber: existing.document_number,
+        details: `Penerimaan Transfer Stok ${existing.document_number} selesai.`,
+      },
+      tx
+    );
   });
 
   const detail = await getTransferStokDetail(db, id);
@@ -1302,6 +1375,19 @@ export async function cancelTransferStok(
           updatedAt: now,
         })
         .where(eq(transferStok.id, existing.id));
+
+      await recordAuditLog(
+        {
+          actorUserId: actor.id,
+          actorUsername: actor.username,
+          action: "TRANSFER_CANCEL",
+          entityType: "TRF",
+          entityId: existing.id,
+          documentNumber: existing.document_number,
+          details: `Pembatalan Transfer Stok ${existing.document_number}.${note ? ` Catatan: ${note}` : ""}`,
+        },
+        tx
+      );
       return;
     }
 
@@ -1340,6 +1426,19 @@ export async function cancelTransferStok(
           updatedAt: now,
         })
         .where(eq(transferStok.id, existing.id));
+
+      await recordAuditLog(
+        {
+          actorUserId: actor.id,
+          actorUsername: actor.username,
+          action: "TRANSFER_CANCEL",
+          entityType: "TRF",
+          entityId: existing.id,
+          documentNumber: existing.document_number,
+          details: `Pembatalan Transfer Stok ${existing.document_number} (Dalam Perjalanan). Catatan: ${trimmedNote}`,
+        },
+        tx
+      );
       return;
     }
 
@@ -1407,6 +1506,19 @@ export async function voidTransferStok(
         updatedAt: now,
       })
       .where(eq(transferStok.id, existing.id));
+
+    await recordAuditLog(
+      {
+        actorUserId: actor.id,
+        actorUsername: actor.username,
+        action: "TRANSFER_VOID",
+        entityType: "TRF",
+        entityId: existing.id,
+        documentNumber: existing.document_number,
+        details: `VOID Transfer Stok ${existing.document_number}. Catatan: ${trimmedNote}`,
+      },
+      tx
+    );
   });
 
   const detail = await getTransferStokDetail(db, id);

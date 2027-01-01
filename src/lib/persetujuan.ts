@@ -26,6 +26,7 @@ import {
   users,
 } from "@/db/schema";
 import { recordAuditLog } from "@/lib/audit";
+import { notifyApprovalDecidedInTx } from "@/lib/notifications";
 import {
   BarangKeluarError,
   executePostBarangKeluarInTx,
@@ -1039,6 +1040,17 @@ export async function approvePersetujuan(
       },
       tx
     );
+
+    await notifyApprovalDecidedInTx(tx, {
+      decision: "DISETUJUI",
+      documentType: reqRow.document_type,
+      documentId: reqRow.document_id,
+      documentNumber: reqRow.document_number,
+      submittedBy: reqRow.submitted_by,
+      decidedByUsername: actor.username,
+      note: trimmedNote,
+      cycleNumber: reqRow.cycle_number,
+    });
   });
 
   const detail = await getPersetujuanDetail(requestId, actor, db);
@@ -1297,6 +1309,17 @@ export async function rejectPersetujuan(
       },
       tx
     );
+
+    await notifyApprovalDecidedInTx(tx, {
+      decision: "DITOLAK",
+      documentType: reqRow.document_type,
+      documentId: reqRow.document_id,
+      documentNumber: reqRow.document_number,
+      submittedBy: reqRow.submitted_by,
+      decidedByUsername: actor.username,
+      note: trimmedReason,
+      cycleNumber: reqRow.cycle_number,
+    });
   });
 
   const detail = await getPersetujuanDetail(requestId, actor, db);

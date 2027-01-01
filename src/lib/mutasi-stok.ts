@@ -12,6 +12,7 @@ import {
 } from "@/db/schema";
 import { recordAuditLog, type AuditAction } from "@/lib/audit";
 import { parsePositiveIntId } from "@/lib/master-data";
+import { evaluateLowStockAlertsInTx } from "@/lib/notifications";
 import {
   divValueCentsByQtyCentsToUnitCostMicro,
   formatCentsBigIntToDecimal,
@@ -582,6 +583,27 @@ export async function postWarehouseMutationsInTx(
     }
   }
 
+  // 7. Evaluate low/out-of-stock notifications (per-Gudang & global)
+  const pairDeltas = new Map<
+    string,
+    { gudangId: number; barangId: number; netDeltaCents: number }
+  >();
+  const barangDeltas = new Map<number, number>();
+  for (const line of input.lines) {
+    const key = pairKey(line.gudangId, line.barangId);
+    const existingPair = pairDeltas.get(key);
+    pairDeltas.set(key, {
+      gudangId: line.gudangId,
+      barangId: line.barangId,
+      netDeltaCents: (existingPair?.netDeltaCents ?? 0) + line.quantityDeltaCents,
+    });
+    barangDeltas.set(
+      line.barangId,
+      (barangDeltas.get(line.barangId) ?? 0) + line.quantityDeltaCents
+    );
+  }
+  await evaluateLowStockAlertsInTx(tx, { pairDeltas, barangDeltas });
+
   return {
     mutasi: createdMutasi,
     updatedBarangById,
@@ -916,6 +938,30 @@ export async function voidDocumentMutationsInTx(
     },
     tx
   );
+
+  const voidPairDeltas = new Map<
+    string,
+    { gudangId: number; barangId: number; netDeltaCents: number }
+  >();
+  const voidBarangDeltas = new Map<number, number>();
+  for (const row of orderedReversals) {
+    const reversalCents = -parseDecimalToCents(String(row.quantity_delta));
+    const key = pairKey(row.gudang_id, row.barang_id);
+    const prev = voidPairDeltas.get(key);
+    voidPairDeltas.set(key, {
+      gudangId: row.gudang_id,
+      barangId: row.barang_id,
+      netDeltaCents: (prev?.netDeltaCents ?? 0) + reversalCents,
+    });
+    voidBarangDeltas.set(
+      row.barang_id,
+      (voidBarangDeltas.get(row.barang_id) ?? 0) + reversalCents
+    );
+  }
+  await evaluateLowStockAlertsInTx(tx, {
+    pairDeltas: voidPairDeltas,
+    barangDeltas: voidBarangDeltas,
+  });
 
   return {
     voidMutasi,
@@ -1398,6 +1444,20 @@ export async function voidStockMutation(
         })
         .where(eq(barang.id, targetRow.barang_id))
         .returning();
+
+      await evaluateLowStockAlertsInTx(tx, {
+        pairDeltas: new Map([
+          [
+            pairKey(targetRow.gudang_id, targetRow.barang_id),
+            {
+              gudangId: targetRow.gudang_id,
+              barangId: targetRow.barang_id,
+              netDeltaCents: reversalDeltaCents,
+            },
+          ],
+        ]),
+        barangDeltas: new Map([[targetRow.barang_id, reversalDeltaCents]]),
+      });
 
       await recordAuditLog(
         {

@@ -4,22 +4,32 @@ import { getDb, type AppDatabase } from "@/db";
 import { systemSettings } from "@/db/schema";
 import { recordAuditLog } from "@/lib/audit";
 import {
+  DEFAULT_NOTIFIKASI_SETTINGS,
+  type NotifikasiSettings,
+} from "@/lib/notifications-constants";
+import {
+  AUDIT_RETENTION_VALUES,
+  AUDIT_RETENTION_LABELS,
   DEFAULT_INVENTARIS_APPROVAL_SETTINGS,
   DEFAULT_PEMBELIAN_SETTINGS,
   SUPPORTED_CURRENCIES,
   SUPPORTED_DATE_FORMATS,
   SUPPORTED_TIMEZONES,
+  type AuditRetention,
   type InventarisApprovalSettings,
   type PembelianSettings,
   type UmumSettings,
 } from "@/lib/system-settings-constants";
 
 export {
+  AUDIT_RETENTION_VALUES,
+  AUDIT_RETENTION_LABELS,
   DEFAULT_INVENTARIS_APPROVAL_SETTINGS,
   DEFAULT_PEMBELIAN_SETTINGS,
   SUPPORTED_CURRENCIES,
   SUPPORTED_DATE_FORMATS,
   SUPPORTED_TIMEZONES,
+  type AuditRetention,
   type InventarisApprovalSettings,
   type PembelianSettings,
   type UmumSettings,
@@ -84,6 +94,11 @@ export const keamananSettingsSchema = z.object({
     .int("Batas waktu diam harus bilangan bulat.")
     .min(5, "Batas waktu diam minimal 5 menit.")
     .max(1440, "Batas waktu diam maksimal 1440 menit."),
+  auditRetention: z
+    .enum(AUDIT_RETENTION_VALUES, {
+      errorMap: () => ({ message: "Kebijakan retensi log aktivitas tidak valid." }),
+    })
+    .default("PERMANENT"),
 });
 
 export type KeamananSettings = z.infer<typeof keamananSettingsSchema>;
@@ -97,6 +112,7 @@ export const DEFAULT_KEAMANAN_SETTINGS: KeamananSettings = {
   lockoutDurationMinutes: 15,
   sessionTtlDays: 7,
   idleTimeoutMinutes: 480,
+  auditRetention: "PERMANENT",
 };
 
 const SECRET_KEY_PATTERN =
@@ -141,6 +157,35 @@ export function formatSettingsDiff(
   return `${sectionLabel}: ${diffs.join("; ")}`;
 }
 
+export function buildSettingsDiffMetadata(
+  sectionKey: string,
+  before: Record<string, unknown>,
+  after: Record<string, unknown>
+): Record<string, unknown> {
+  const keys = new Set([...Object.keys(before), ...Object.keys(after)]);
+  const beforeSafe: Record<string, unknown> = {};
+  const afterSafe: Record<string, unknown> = {};
+  const changedFields: string[] = [];
+
+  for (const key of keys) {
+    if (SECRET_KEY_PATTERN.test(key)) continue;
+    const prevVal = before[key] ?? null;
+    const nextVal = after[key] ?? null;
+    if (prevVal !== nextVal) {
+      beforeSafe[key] = prevVal;
+      afterSafe[key] = nextVal;
+      changedFields.push(key);
+    }
+  }
+
+  return {
+    section: sectionKey,
+    changedFields,
+    before: beforeSafe,
+    after: afterSafe,
+  };
+}
+
 const UMUM_FIELD_LABELS: Record<keyof UmumSettings, string> = {
   currency: "Mata uang",
   timezone: "Zona waktu",
@@ -157,6 +202,7 @@ const KEAMANAN_FIELD_LABELS: Record<keyof KeamananSettings, string> = {
   lockoutDurationMinutes: "Durasi kunci akun (menit)",
   sessionTtlDays: "Masa berlaku sesi (hari)",
   idleTimeoutMinutes: "Batas diam sesi (menit)",
+  auditRetention: "Retensi log aktivitas",
 };
 
 export async function getUmumSettings(
@@ -210,6 +256,9 @@ export async function updateUmumSettings(
         actorUserId: actor.id,
         actorUsername: actor.username,
         action: "SETTINGS_UPDATE",
+        entityType: "SETTINGS",
+        entityId: "umum",
+        metadata: buildSettingsDiffMetadata("umum", previous, input),
         details: formatSettingsDiff(
           "Pengaturan Umum",
           previous,
@@ -274,6 +323,9 @@ export async function updateKeamananSettings(
         actorUserId: actor.id,
         actorUsername: actor.username,
         action: "SETTINGS_UPDATE",
+        entityType: "SETTINGS",
+        entityId: "keamanan",
+        metadata: buildSettingsDiffMetadata("keamanan", previous, input),
         details: formatSettingsDiff(
           "Pengaturan Keamanan",
           previous,
@@ -455,6 +507,9 @@ export async function updatePembelianSettings(
         actorUserId: actor.id,
         actorUsername: actor.username,
         action: "SETTINGS_UPDATE",
+        entityType: "SETTINGS",
+        entityId: "pembelian",
+        metadata: buildSettingsDiffMetadata("pembelian", previous, input),
         details: formatSettingsDiff(
           "Pengaturan Pembelian",
           previous,
@@ -522,11 +577,96 @@ export async function updateInventarisApprovalSettings(
         actorUserId: actor.id,
         actorUsername: actor.username,
         action: "SETTINGS_UPDATE",
+        entityType: "SETTINGS",
+        entityId: "inventaris",
+        metadata: buildSettingsDiffMetadata("inventaris", previous, input),
         details: formatSettingsDiff(
           "Pengaturan Persetujuan Inventaris",
           previous,
           input,
           INVENTARIS_APPROVAL_FIELD_LABELS
+        ),
+      },
+      tx
+    );
+  });
+
+  return input;
+}
+
+export const notifikasiSettingsSchema = z.object({
+  lowStock: z.boolean(),
+  approval: z.boolean(),
+  operational: z.boolean(),
+  security: z.boolean(),
+});
+
+const NOTIFIKASI_FIELD_LABELS: Record<keyof NotifikasiSettings, string> = {
+  lowStock: "Stok Menipis & Habis",
+  approval: "Siklus Persetujuan",
+  operational: "Tonggak Operasional",
+  security: "Keamanan Akun Pribadi",
+};
+
+export async function getNotifikasiSettings(
+  db: Pick<AppDatabase, "select"> = getDb()
+): Promise<NotifikasiSettings> {
+  const [row] = await db
+    .select({ value: systemSettings.value })
+    .from(systemSettings)
+    .where(eq(systemSettings.key, "notifikasi"))
+    .limit(1);
+
+  if (!row) {
+    return { ...DEFAULT_NOTIFIKASI_SETTINGS };
+  }
+
+  const parsed = notifikasiSettingsSchema.safeParse({
+    ...DEFAULT_NOTIFIKASI_SETTINGS,
+    ...(typeof row.value === "object" && row.value !== null ? row.value : {}),
+  });
+
+  return parsed.success ? parsed.data : { ...DEFAULT_NOTIFIKASI_SETTINGS };
+}
+
+export async function updateNotifikasiSettings(
+  input: NotifikasiSettings,
+  actor: { id: number; username: string },
+  db: AppDatabase = getDb()
+): Promise<NotifikasiSettings> {
+  const previous = await getNotifikasiSettings(db);
+
+  await db.transaction(async (tx) => {
+    await tx
+      .insert(systemSettings)
+      .values({
+        key: "notifikasi",
+        value: input,
+        updatedAt: new Date(),
+        updatedBy: actor.id,
+      })
+      .onConflictDoUpdate({
+        target: systemSettings.key,
+        set: {
+          value: input,
+          updatedAt: new Date(),
+          updatedBy: actor.id,
+        },
+      });
+
+    await recordAuditLog(
+      {
+        actorUserId: actor.id,
+        actorUsername: actor.username,
+        action: "SETTINGS_UPDATE",
+        entityType: "SETTINGS",
+        entityId: "notifikasi",
+        metadata: buildSettingsDiffMetadata("notifikasi", previous, input),
+        details: formatSettingsDiff(
+          "Pengaturan Notifikasi",
+          previous,
+          input,
+          NOTIFIKASI_FIELD_LABELS
         ),
       },
       tx

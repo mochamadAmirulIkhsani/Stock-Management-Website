@@ -2,6 +2,7 @@ import { and, eq, isNotNull, ne, sql } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { getDb } from "@/db";
 import { barang, kategori, merek, satuan, stokGudang } from "@/db/schema";
+import { extractClientIp, recordAuditLog } from "@/lib/audit";
 import { authErrorResponse, requirePermission } from "@/lib/auth";
 import {
   barangUpdateSchema,
@@ -80,7 +81,7 @@ export async function PATCH(
   context: { params: Promise<{ id: string }> }
 ) {
   try {
-    await requirePermission("barang:edit", req);
+    const actor = await requirePermission("barang:edit", req);
     const { id: rawId } = await context.params;
     const id = parsePositiveIntId(rawId);
     if (!id) {
@@ -98,7 +99,7 @@ export async function PATCH(
 
     const db = getDb();
     const [existing] = await db
-      .select({ id: barang.id })
+      .select({ id: barang.id, isArchived: barang.isArchived })
       .from(barang)
       .where(eq(barang.id, id))
       .limit(1);
@@ -197,6 +198,29 @@ export async function PATCH(
       .where(eq(barang.id, id))
       .returning();
 
+    const action =
+      parsed.data.isArchived === true && !existing.isArchived
+        ? "BARANG_ARCHIVE"
+        : parsed.data.isArchived === false && existing.isArchived
+          ? "BARANG_RESTORE"
+          : "BARANG_UPDATE";
+
+    await recordAuditLog({
+      actorUserId: actor.id,
+      actorUsername: actor.username,
+      action,
+      entityType: "BARANG",
+      entityId: updated.id,
+      ipAddress: extractClientIp(req),
+      metadata: { kodeSku: updated.kodeSku, namaBarang: updated.namaBarang },
+      details:
+        action === "BARANG_ARCHIVE"
+          ? `Arsipkan Barang ${updated.kodeSku} — ${updated.namaBarang}.`
+          : action === "BARANG_RESTORE"
+            ? `Pulihkan Barang ${updated.kodeSku} — ${updated.namaBarang}.`
+            : `Perbarui Barang ${updated.kodeSku} — ${updated.namaBarang}.`,
+    });
+
     return NextResponse.json({ item: updated }, { status: 200 });
   } catch (err) {
     const authRes = authErrorResponse(err);
@@ -217,7 +241,7 @@ export async function DELETE(
   context: { params: Promise<{ id: string }> }
 ) {
   try {
-    await requirePermission("barang:delete", req);
+    const actor = await requirePermission("barang:delete", req);
     const { id: rawId } = await context.params;
     const id = parsePositiveIntId(rawId);
     if (!id) {
@@ -226,7 +250,7 @@ export async function DELETE(
 
     const db = getDb();
     const [existing] = await db
-      .select({ id: barang.id })
+      .select({ id: barang.id, isArchived: barang.isArchived })
       .from(barang)
       .where(eq(barang.id, id))
       .limit(1);
@@ -250,6 +274,21 @@ export async function DELETE(
         .delete(stokGudang)
         .where(and(eq(stokGudang.barangId, id), sql`${stokGudang.sisaStok} = 0`));
       const [row] = await tx.delete(barang).where(eq(barang.id, id)).returning();
+      if (row) {
+        await recordAuditLog(
+          {
+            actorUserId: actor.id,
+            actorUsername: actor.username,
+            action: "BARANG_DELETE",
+            entityType: "BARANG",
+            entityId: row.id,
+            ipAddress: extractClientIp(req),
+            metadata: { kodeSku: row.kodeSku, namaBarang: row.namaBarang },
+            details: `Hapus Barang ${row.kodeSku} — ${row.namaBarang}.`,
+          },
+          tx
+        );
+      }
       return row;
     });
     return NextResponse.json({ ok: true, item: deleted }, { status: 200 });

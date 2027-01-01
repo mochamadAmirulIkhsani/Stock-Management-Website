@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { NotificationBell } from "@/components/notification-bell";
 import type { SessionUser } from "@/lib/auth";
 import {
   TIPE_PELANGGAN_LABELS,
@@ -295,6 +296,9 @@ export function TopbarUtilities({ user }: { user: SessionUser }) {
             )}
           </div>
         )}
+
+        {/* Notification Bell with 30s Adaptive Polling */}
+        <NotificationBell />
 
         {/* Help & Support Trigger */}
         <button

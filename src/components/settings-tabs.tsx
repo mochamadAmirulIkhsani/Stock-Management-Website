@@ -8,7 +8,9 @@ interface SettingsTabsProps {
     | "gudang"
     | "penomoran-dokumen"
     | "inventaris"
-    | "pembelian";
+    | "pembelian"
+    | "notifikasi"
+    | "cadangan";
 }
 
 const TABS = [
@@ -23,6 +25,8 @@ const TABS = [
   },
   { id: "inventaris", label: "Inventaris", href: "/pengaturan/inventaris" },
   { id: "pembelian", label: "Pembelian", href: "/pengaturan/pembelian" },
+  { id: "notifikasi", label: "Notifikasi", href: "/pengaturan/notifikasi" },
+  { id: "cadangan", label: "Cadangan & Pemulihan", href: "/pengaturan/cadangan" },
 ] as const;
 
 export function SettingsTabs({ activeTab }: SettingsTabsProps) {

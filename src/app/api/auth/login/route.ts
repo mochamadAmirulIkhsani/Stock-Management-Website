@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getDb } from "@/db";
 import { users } from "@/db/schema";
+import { extractClientIp, recordAuditLog } from "@/lib/audit";
 import {
   findUserByIdentifier,
   loadSessionUserById,
@@ -44,8 +45,17 @@ export async function POST(req: Request) {
     );
   }
 
+  const ipAddress = extractClientIp(req);
   const user = await findUserByIdentifier(parsed.data.identifier);
   if (!user) {
+    await recordAuditLog({
+      actorUserId: null,
+      actorUsername: parsed.data.identifier,
+      action: "LOGIN_FAILED",
+      entityType: "USER",
+      ipAddress,
+      details: "Percobaan masuk gagal: akun tidak ditemukan.",
+    });
     return NextResponse.json(
       { error: "Username/email atau kata sandi salah." },
       { status: 401 }
@@ -58,6 +68,17 @@ export async function POST(req: Request) {
       1,
       Math.ceil((user.lockedUntil.getTime() - now.getTime()) / 60_000)
     );
+    await recordAuditLog({
+      actorUserId: user.id,
+      actorUsername: user.username,
+      action: "LOGIN_FAILED",
+      entityType: "USER",
+      entityId: user.id,
+      targetUserId: user.id,
+      targetUsername: user.username,
+      ipAddress,
+      details: `Percobaan masuk ditolak: akun terkunci sementara (${remainingMinutes} menit tersisa).`,
+    });
     return NextResponse.json(
       {
         error: `Akun terkunci sementara karena terlalu banyak percobaan masuk gagal. Coba lagi dalam ${remainingMinutes} menit atau hubungi Super Admin.`,
@@ -92,6 +113,18 @@ export async function POST(req: Request) {
         })
         .where(eq(users.id, user.id));
 
+      await recordAuditLog({
+        actorUserId: user.id,
+        actorUsername: user.username,
+        action: "LOGIN_FAILED",
+        entityType: "USER",
+        entityId: user.id,
+        targetUserId: user.id,
+        targetUsername: user.username,
+        ipAddress,
+        details: `Percobaan masuk gagal (${nextCount}/${keamanan.lockoutMaxAttempts}): akun dikunci sementara selama ${keamanan.lockoutDurationMinutes} menit.`,
+      });
+
       return NextResponse.json(
         {
           error: `Akun terkunci sementara selama ${keamanan.lockoutDurationMinutes} menit karena terlalu banyak percobaan masuk gagal. Hubungi Super Admin untuk membuka kunci lebih awal.`,
@@ -110,6 +143,18 @@ export async function POST(req: Request) {
       })
       .where(eq(users.id, user.id));
 
+    await recordAuditLog({
+      actorUserId: user.id,
+      actorUsername: user.username,
+      action: "LOGIN_FAILED",
+      entityType: "USER",
+      entityId: user.id,
+      targetUserId: user.id,
+      targetUsername: user.username,
+      ipAddress,
+      details: `Percobaan masuk gagal (${nextCount}/${keamanan.lockoutMaxAttempts}): kata sandi salah.`,
+    });
+
     return NextResponse.json(
       { error: "Username/email atau kata sandi salah." },
       { status: 401 }
@@ -117,6 +162,17 @@ export async function POST(req: Request) {
   }
 
   if (!user.isActive) {
+    await recordAuditLog({
+      actorUserId: user.id,
+      actorUsername: user.username,
+      action: "LOGIN_FAILED",
+      entityType: "USER",
+      entityId: user.id,
+      targetUserId: user.id,
+      targetUsername: user.username,
+      ipAddress,
+      details: "Percobaan masuk ditolak: akun tidak aktif.",
+    });
     return NextResponse.json(
       { error: "Akun Anda tidak aktif. Hubungi Admin untuk mengaktifkan kembali." },
       { status: 403 }
@@ -133,6 +189,18 @@ export async function POST(req: Request) {
       lockedUntil: null,
     })
     .where(eq(users.id, user.id));
+
+  await recordAuditLog({
+    actorUserId: user.id,
+    actorUsername: user.username,
+    action: "LOGIN_SUCCESS",
+    entityType: "USER",
+    entityId: user.id,
+    targetUserId: user.id,
+    targetUsername: user.username,
+    ipAddress,
+    details: "Masuk ke aplikasi berhasil.",
+  });
 
   const sessionUser = await loadSessionUserById(user.id);
   if (!sessionUser) {

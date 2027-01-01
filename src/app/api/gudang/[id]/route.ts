@@ -2,6 +2,7 @@ import { eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { getDb } from "@/db";
 import { gudang } from "@/db/schema";
+import { extractClientIp, recordAuditLog } from "@/lib/audit";
 import { authErrorResponse, requirePermission } from "@/lib/auth";
 import {
   checkGudangArchiveBlockers,
@@ -55,7 +56,7 @@ export async function PATCH(
   context: { params: Promise<{ id: string }> }
 ) {
   try {
-    await requirePermission("gudang:manage", req);
+    const actor = await requirePermission("gudang:manage", req);
     const { id: rawId } = await context.params;
     const id = parsePositiveIntId(rawId);
     if (!id) {
@@ -152,11 +153,41 @@ export async function PATCH(
           .where(eq(gudang.id, id))
           .returning();
 
-        if (parsed.data.isDefault === true) {
-          return reassignDefaultGudangInTx(tx, id);
-        }
+        const result =
+          parsed.data.isDefault === true
+            ? await reassignDefaultGudangInTx(tx, id)
+            : saved!;
 
-        return saved!;
+        const action =
+          parsed.data.isArchived === true && !existing.isArchived
+            ? "GUDANG_ARCHIVE"
+            : parsed.data.isArchived === false && existing.isArchived
+              ? "GUDANG_RESTORE"
+              : "GUDANG_UPDATE";
+
+        await recordAuditLog(
+          {
+            actorUserId: actor.id,
+            actorUsername: actor.username,
+            action,
+            entityType: "GUDANG",
+            entityId: result.id,
+            ipAddress: extractClientIp(req),
+            metadata: {
+              kodeGudang: result.kodeGudang,
+              namaGudang: result.namaGudang,
+            },
+            details:
+              action === "GUDANG_ARCHIVE"
+                ? `Arsipkan Gudang ${result.kodeGudang} — ${result.namaGudang}.`
+                : action === "GUDANG_RESTORE"
+                  ? `Pulihkan Gudang ${result.kodeGudang} — ${result.namaGudang}.`
+                  : `Perbarui Gudang ${result.kodeGudang} — ${result.namaGudang}.`,
+          },
+          tx
+        );
+
+        return result;
       });
 
       return NextResponse.json({ item: updated }, { status: 200 });
@@ -184,7 +215,7 @@ export async function DELETE(
   context: { params: Promise<{ id: string }> }
 ) {
   try {
-    await requirePermission("gudang:manage", req);
+    const actor = await requirePermission("gudang:manage", req);
     const { id: rawId } = await context.params;
     const id = parsePositiveIntId(rawId);
     if (!id) {
@@ -232,6 +263,23 @@ export async function DELETE(
           .delete(gudang)
           .where(eq(gudang.id, id))
           .returning();
+
+        await recordAuditLog(
+          {
+            actorUserId: actor.id,
+            actorUsername: actor.username,
+            action: "GUDANG_DELETE",
+            entityType: "GUDANG",
+            entityId: removed!.id,
+            ipAddress: extractClientIp(req),
+            metadata: {
+              kodeGudang: removed!.kodeGudang,
+              namaGudang: removed!.namaGudang,
+            },
+            details: `Hapus Gudang ${removed!.kodeGudang} — ${removed!.namaGudang}.`,
+          },
+          tx
+        );
 
         return removed!;
       });

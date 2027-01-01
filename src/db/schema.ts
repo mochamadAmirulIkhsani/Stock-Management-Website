@@ -1,6 +1,7 @@
 import {
   type AnyPgColumn,
   boolean,
+  index,
   integer,
   jsonb,
   numeric,
@@ -133,20 +134,32 @@ export const barang = pgTable("barang", {
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
-export const auditLog = pgTable("audit_log", {
-  id: serial("id").primaryKey(),
-  actorUserId: integer("actor_user_id").references(() => users.id, {
-    onDelete: "set null",
-  }),
-  actorUsername: text("actor_username").notNull(),
-  action: text("action").notNull(),
-  targetUserId: integer("target_user_id").references(() => users.id, {
-    onDelete: "set null",
-  }),
-  targetUsername: text("target_username"),
-  details: text("details"),
-  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-});
+export const auditLog = pgTable(
+  "audit_log",
+  {
+    id: serial("id").primaryKey(),
+    stream: text("stream").notNull().default("SYSTEM"),
+    actorUserId: integer("actor_user_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    actorUsername: text("actor_username").notNull(),
+    action: text("action").notNull(),
+    entityType: text("entity_type"),
+    entityId: text("entity_id"),
+    documentNumber: text("document_number"),
+    metadata: jsonb("metadata").$type<Record<string, unknown> | null>(),
+    ipAddress: text("ip_address"),
+    targetUserId: integer("target_user_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    targetUsername: text("target_username"),
+    details: text("details"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("audit_log_stream_created_at_idx").on(table.stream, table.createdAt),
+  ]
+);
 
 export const gudang = pgTable("gudang", {
   id: serial("id").primaryKey(),
@@ -938,6 +951,67 @@ export const returPembelianItems = pgTable("retur_pembelian_items", {
   }),
 });
 
+export const notifications = pgTable(
+  "notifications",
+  {
+    id: serial("id").primaryKey(),
+    recipientUserId: integer("recipient_user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    groupCode: text("group_code").notNull(),
+    eventType: text("event_type").notNull(),
+    title: text("title").notNull(),
+    message: text("message").notNull(),
+    documentType: text("document_type"),
+    documentId: integer("document_id"),
+    documentNumber: text("document_number"),
+    href: text("href"),
+    dedupKey: text("dedup_key"),
+    isRead: boolean("is_read").notNull().default(false),
+    readAt: timestamp("read_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    index("notifications_recipient_read_created_idx").on(
+      table.recipientUserId,
+      table.isRead,
+      table.createdAt
+    ),
+    index("notifications_dedup_key_idx").on(table.dedupKey),
+  ]
+);
+
+export const notificationAlertStates = pgTable("notification_alert_states", {
+  dedupKey: text("dedup_key").primaryKey(),
+  groupCode: text("group_code").notNull(),
+  alertLevel: text("alert_level").notNull().default("ACTIVE"),
+  isActive: boolean("is_active").notNull().default(true),
+  lastTriggeredAt: timestamp("last_triggered_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+  resolvedAt: timestamp("resolved_at", { withTimezone: true }),
+  updatedAt: timestamp("updated_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+});
+
+export const userNotificationPreferences = pgTable(
+  "user_notification_preferences",
+  {
+    userId: integer("user_id")
+      .primaryKey()
+      .references(() => users.id, { onDelete: "cascade" }),
+    lowStockEnabled: boolean("low_stock_enabled").notNull().default(true),
+    operationalEnabled: boolean("operational_enabled").notNull().default(true),
+    securityEnabled: boolean("security_enabled").notNull().default(true),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  }
+);
+
 export type Role = typeof roles.$inferSelect;
 export type Permission = typeof permissions.$inferSelect;
 export type RolePermission = typeof rolePermissions.$inferSelect;
@@ -978,3 +1052,7 @@ export type PrPoConversion = typeof prPoConversions.$inferSelect;
 export type ReturPembelian = typeof returPembelian.$inferSelect;
 export type ReturPembelianItem = typeof returPembelianItems.$inferSelect;
 export type AuditLog = typeof auditLog.$inferSelect;
+export type Notification = typeof notifications.$inferSelect;
+export type NotificationAlertState = typeof notificationAlertStates.$inferSelect;
+export type UserNotificationPreference =
+  typeof userNotificationPreferences.$inferSelect;

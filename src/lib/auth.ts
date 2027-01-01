@@ -4,6 +4,7 @@ import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { getDb } from "@/db";
 import { permissions, rolePermissions, roles, users } from "@/db/schema";
+import { isRestoreInProgress, RestoreInProgressError } from "@/lib/backup";
 import {
   ALL_PERMISSION_CODES,
   SYSTEM_ROLE_SLUGS,
@@ -342,6 +343,27 @@ export function hasAllPermissions(
 }
 
 export async function requireAuth(req?: Request): Promise<SessionUser> {
+  if (req && isRestoreInProgress()) {
+    const method = req.method.toUpperCase();
+    if (
+      method === "POST" ||
+      method === "PUT" ||
+      method === "PATCH" ||
+      method === "DELETE"
+    ) {
+      let pathname = "";
+      try {
+        pathname = new URL(req.url).pathname;
+      } catch {
+        pathname = "";
+      }
+      if (pathname !== "/api/admin/restore") {
+        throw new RestoreInProgressError(
+          "Sistem sedang melakukan pemulihan cadangan. Operasi perubahan data sementara diblokir."
+        );
+      }
+    }
+  }
   const user = await getSession(req);
   if (!user) {
     throw new UnauthorizedError();
@@ -383,6 +405,9 @@ export async function requireAllPermissions(
 }
 
 export function authErrorResponse(err: unknown): NextResponse | null {
+  if (err instanceof RestoreInProgressError) {
+    return NextResponse.json({ error: err.message }, { status: 503 });
+  }
   if (err instanceof UnauthorizedError) {
     return NextResponse.json({ error: err.message }, { status: 401 });
   }
