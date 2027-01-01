@@ -199,16 +199,21 @@ describe("Per-Account User Activity (/api/admin/users/activity) — Ticket #38",
     const superSummary = data.summaries.find((s: { username: string }) => s.username === "super_utama");
     const stafDuaSummary = data.summaries.find((s: { id: number }) => s.id === stafDuaId);
     expect(superSummary.lastLoginAt).toBeTruthy();
-    expect(superSummary.totalActions).toBe(3); // USER_CREATE + PASSWORD_RESET + SETTINGS_UPDATE
+    expect(superSummary.totalActions).toBe(4); // LOGIN_SUCCESS + USER_CREATE + PASSWORD_RESET + SETTINGS_UPDATE
     expect(stafDuaSummary.lastLoginAt).toBeNull();
     expect(stafDuaSummary.totalActions).toBe(1); // targeted by USER_CREATE
 
-    // History for staf_satu (id=2) should only contain PASSWORD_RESET (not USER_CREATE for staf_dua, not SETTINGS_UPDATE)
-    expect(data.history).toHaveLength(1);
+    // History for staf_satu (id=2) should contain PASSWORD_RESET and LOGIN_SUCCESS (not USER_CREATE for staf_dua, not SETTINGS_UPDATE)
+    expect(data.history).toHaveLength(2);
     expect(data.history[0]).toMatchObject({
       action: "PASSWORD_RESET",
       targetUserId: 2,
       targetUsername: "staf_satu",
+    });
+    expect(data.history[1]).toMatchObject({
+      action: "LOGIN_SUCCESS",
+      actorUserId: 2,
+      actorUsername: "staf_satu",
     });
 
     // Filter super_utama (id=1) with action=USER_CREATE

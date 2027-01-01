@@ -60,9 +60,12 @@ export async function resetAdminPassword(
 
     await recordAuditLog(
       {
+        stream: "SYSTEM",
         actorUserId: null,
         actorUsername: "CLI (admin:reset-password)",
         action: "PASSWORD_RESET",
+        entityType: "USER",
+        entityId: target.id,
         targetUserId: target.id,
         targetUsername: target.username,
         details: "Reset kata sandi Super Admin melalui CLI (admin:reset-password)",

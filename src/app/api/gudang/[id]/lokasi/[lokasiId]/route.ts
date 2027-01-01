@@ -2,6 +2,7 @@ import { and, eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { getDb } from "@/db";
 import { lokasiGudang, zonaGudang } from "@/db/schema";
+import { extractClientIp, recordAuditLog } from "@/lib/audit";
 import { authErrorResponse, requirePermission } from "@/lib/auth";
 import { lokasiUpdateSchema } from "@/lib/gudang";
 import { getPgErrorCode, parsePositiveIntId } from "@/lib/master-data";
@@ -11,7 +12,7 @@ export async function PATCH(
   context: { params: Promise<{ id: string; lokasiId: string }> }
 ) {
   try {
-    await requirePermission("lokasi_gudang:manage", req);
+    const actor = await requirePermission("lokasi_gudang:manage", req);
     const { id: rawId, lokasiId: rawLokasiId } = await context.params;
     const gudangId = parsePositiveIntId(rawId);
     const lokasiId = parsePositiveIntId(rawLokasiId);
@@ -103,6 +104,21 @@ export async function PATCH(
         );
       }
 
+      await recordAuditLog({
+        actorUserId: actor.id,
+        actorUsername: actor.username,
+        action: "LOKASI_GUDANG_UPDATE",
+        entityType: "LOKASI_GUDANG",
+        entityId: updated.id,
+        ipAddress: extractClientIp(req),
+        metadata: {
+          gudangId,
+          kodeLokasi: updated.kodeLokasi,
+          namaLokasi: updated.namaLokasi,
+        },
+        details: `Perbarui Lokasi Gudang ${updated.kodeLokasi} — ${updated.namaLokasi}.`,
+      });
+
       return NextResponse.json({ item: updated }, { status: 200 });
     } catch (err) {
       if (getPgErrorCode(err) === "23505") {
@@ -125,7 +141,7 @@ export async function DELETE(
   context: { params: Promise<{ id: string; lokasiId: string }> }
 ) {
   try {
-    await requirePermission("lokasi_gudang:manage", req);
+    const actor = await requirePermission("lokasi_gudang:manage", req);
     const { id: rawId, lokasiId: rawLokasiId } = await context.params;
     const gudangId = parsePositiveIntId(rawId);
     const lokasiId = parsePositiveIntId(rawLokasiId);
@@ -154,6 +170,21 @@ export async function DELETE(
           { status: 404 }
         );
       }
+
+      await recordAuditLog({
+        actorUserId: actor.id,
+        actorUsername: actor.username,
+        action: "LOKASI_GUDANG_DELETE",
+        entityType: "LOKASI_GUDANG",
+        entityId: deleted.id,
+        ipAddress: extractClientIp(req),
+        metadata: {
+          gudangId,
+          kodeLokasi: deleted.kodeLokasi,
+          namaLokasi: deleted.namaLokasi,
+        },
+        details: `Hapus Lokasi Gudang ${deleted.kodeLokasi} — ${deleted.namaLokasi}.`,
+      });
 
       return NextResponse.json({ ok: true, item: deleted }, { status: 200 });
     } catch (err) {

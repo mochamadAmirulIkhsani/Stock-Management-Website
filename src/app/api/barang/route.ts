@@ -2,6 +2,7 @@ import { and, asc, count, eq, isNotNull, sql } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { getDb } from "@/db";
 import { barang, kategori, merek, satuan } from "@/db/schema";
+import { extractClientIp, recordAuditLog } from "@/lib/audit";
 import { authErrorResponse, requirePermission } from "@/lib/auth";
 import {
   barangCreateSchema,
@@ -88,7 +89,7 @@ export async function GET(req: Request) {
 
 export async function POST(req: Request) {
   try {
-    await requirePermission("barang:create", req);
+    const actor = await requirePermission("barang:create", req);
     const body = await req.json().catch(() => null);
     const parsed = barangCreateSchema.safeParse(body);
     if (!parsed.success) {
@@ -173,6 +174,17 @@ export async function POST(req: Request) {
         isArchived: false,
       })
       .returning();
+
+    await recordAuditLog({
+      actorUserId: actor.id,
+      actorUsername: actor.username,
+      action: "BARANG_CREATE",
+      entityType: "BARANG",
+      entityId: created.id,
+      ipAddress: extractClientIp(req),
+      metadata: { kodeSku: created.kodeSku, namaBarang: created.namaBarang },
+      details: `Tambah Barang ${created.kodeSku} — ${created.namaBarang}.`,
+    });
 
     return NextResponse.json({ item: created }, { status: 201 });
   } catch (err) {
