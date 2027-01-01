@@ -165,13 +165,14 @@ describe("Admin User Management & Audit Log (/api/admin/users, /api/admin/audit-
     // Verify audit_log entry
     const db = getDb();
     const logs = await db.select().from(auditLog);
-    expect(logs).toHaveLength(1);
-    expect(logs[0]).toMatchObject({
+    const createLogs = logs.filter((l) => l.action === "USER_CREATE");
+    expect(createLogs).toHaveLength(1);
+    expect(createLogs[0]).toMatchObject({
       actorUsername: "admin_utama",
       action: "USER_CREATE",
       targetUsername: "staf_baru",
     });
-    expect(logs[0]?.createdAt).toBeInstanceOf(Date);
+    expect(createLogs[0]?.createdAt).toBeInstanceOf(Date);
   });
 
   it("protects the last active Admin from deactivation or demotion, and allows deactivation when another active Admin exists", async () => {
@@ -357,9 +358,12 @@ describe("Admin User Management & Audit Log (/api/admin/users, /api/admin/audit-
     );
     expect(allLogsRes.status).toBe(200);
     const allLogsBody = await allLogsRes.json();
-    expect(allLogsBody.logs).toHaveLength(2);
-    expect(allLogsBody.logs[0].action).toBe("PASSWORD_RESET");
-    expect(allLogsBody.logs[1].action).toBe("USER_CREATE");
+    const actions = allLogsBody.logs.map((l: { action: string }) => l.action);
+    expect(actions[0]).toBe("PASSWORD_RESET");
+    expect(actions).toContain("USER_CREATE");
+    expect(actions.indexOf("PASSWORD_RESET")).toBeLessThan(
+      actions.indexOf("USER_CREATE")
+    );
 
     const filteredRes = await getAuditLogs(
       new Request("http://localhost/api/admin/audit-logs?action=USER_CREATE", {

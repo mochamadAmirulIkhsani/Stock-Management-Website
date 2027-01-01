@@ -160,7 +160,7 @@ test.describe("Unified 2-Level App Shell, Canonical Routes, 308 Redirects & 403 
     // Breadcrumbs hidden on /
     await expect(page.getByTestId("desktop-breadcrumbs")).toBeEmpty();
 
-    // Progressive disclosure: M1-M4 modules visible, M5 modules hidden even for Super Admin
+    // Progressive disclosure finalized: all 16 modules (M1-M5) visible for Super Admin
     await expect(page.getByTestId("sidebar-section-menu-utama")).toBeVisible();
     await expect(page.getByTestId("sidebar-section-manajemen")).toBeVisible();
     await expect(
@@ -173,8 +173,8 @@ test.describe("Unified 2-Level App Shell, Canonical Routes, 308 Redirects & 403 
     await expect(page.getByTestId("sidebar-menu-persetujuan")).toBeVisible();
     await expect(page.getByTestId("sidebar-menu-barang-masuk")).toBeVisible();
     await expect(page.getByTestId("sidebar-menu-barang-keluar")).toBeVisible();
-    await expect(page.getByTestId("sidebar-menu-laporan")).toHaveCount(0);
-    await expect(page.getByTestId("sidebar-menu-notifikasi")).toHaveCount(0);
+    await expect(page.getByTestId("sidebar-menu-laporan")).toBeVisible();
+    await expect(page.getByTestId("sidebar-menu-notifikasi")).toBeVisible();
 
     // Single-accordion: expanding Barang then Inventaris closes Barang
     await page.getByTestId("sidebar-menu-barang").click();

@@ -213,11 +213,11 @@ test.describe("Milestone 3 End-to-End Workflows (Desktop 1280px, Mobile 390px, R
       sidebar.getByRole("link", { name: "Valuasi Stok" })
     ).toBeVisible();
 
-    // M4 active; M5 modules remain hidden
+    // All 16 modules (M1-M5) active
     await expect(sidebar).toContainText("Pembelian");
     await expect(sidebar).toContainText("Persetujuan");
-    await expect(sidebar).not.toContainText("Laporan & Analitik");
-    await expect(sidebar).not.toContainText("Notifikasi");
+    await expect(sidebar).toContainText("Laporan & Analitik");
+    await expect(sidebar).toContainText("Notifikasi");
 
     // 2. Quick Create -> Barang Masuk navigates directly to /barang-masuk/catat
     await page.getByTestId("quick-create-trigger").click();

@@ -137,8 +137,11 @@ test.describe("Stok Opname, VOID Reversal & Mutasi History E2E", () => {
     await expect(page.locator("tbody")).toContainText("Sudah di-VOID");
     await expect(page.locator("tbody")).toContainText("Salah hitung opname");
 
-    // 6. Verify /admin/audit-log has STOK_OPNAME and MUTASI_VOID
+    // 6. Verify /admin/audit-log redirects to /log-aktivitas/pengguna, and Log Perubahan Inventaris has STOK_OPNAME & MUTASI_VOID
     await page.goto(`${BASE_URL}/admin/audit-log`);
+    await expect(page).toHaveURL(`${BASE_URL}/log-aktivitas/pengguna`);
+    await page.getByRole("link", { name: "Log Perubahan Inventaris" }).first().click();
+    await expect(page).toHaveURL(`${BASE_URL}/log-aktivitas/inventaris`);
     await expect(page.locator("tbody")).toContainText("Stok Opname");
     await expect(page.locator("tbody")).toContainText("Void Mutasi");
 

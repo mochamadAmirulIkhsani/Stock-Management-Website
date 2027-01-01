@@ -292,14 +292,14 @@ export function LogAktivitasStreamClient({
           <label htmlFor="log-search" className="block text-xs text-[#98989D]">
             Cari (Nomor Dokumen / Kode SKU / Detail)
           </label>
-          <div className="mt-1 flex gap-2">
+          <div className="mt-1 flex flex-wrap gap-2">
             <input
               id="log-search"
               type="search"
               placeholder="Contoh: INB-2026, SKU-001..."
               value={q}
               onChange={(e) => setQ(e.target.value)}
-              className="min-h-[40px] flex-1 rounded-lg border border-[#2C2C2E] bg-[#121212] px-3 py-1.5 text-sm text-white placeholder-[#636366] focus:border-[#00E5FF] focus:outline-none"
+              className="min-h-[40px] min-w-0 flex-1 rounded-lg border border-[#2C2C2E] bg-[#121212] px-3 py-1.5 text-sm text-white placeholder-[#636366] focus:border-[#00E5FF] focus:outline-none"
             />
             <button
               type="submit"

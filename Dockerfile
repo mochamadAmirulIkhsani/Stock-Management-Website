@@ -22,7 +22,7 @@ ENV NEXT_TELEMETRY_DISABLED=1
 ENV PORT=3000
 ENV HOSTNAME=0.0.0.0
 
-RUN apk add --no-cache postgresql-client gzip tzdata \
+RUN apk add --no-cache postgresql-client gzip tar tzdata \
   && npm install -g tsx
 
 COPY --from=prod-deps /app/node_modules ./node_modules

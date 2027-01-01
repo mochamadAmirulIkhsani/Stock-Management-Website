@@ -157,11 +157,11 @@ test.describe("Milestone 2 End-to-End Workflows (Desktop 1280px, Mobile 390px, R
     await expect(sidebar).toContainText("Pemasok");
     await expect(sidebar).toContainText("Pelanggan");
     await expect(sidebar).toContainText("Gudang");
-    // M4 active; M5 hidden
+    // All 16 modules (M1-M5) active
     await expect(sidebar).toContainText("Pembelian");
     await expect(sidebar).toContainText("Persetujuan");
-    await expect(sidebar).not.toContainText("Laporan & Analitik");
-    await expect(sidebar).not.toContainText("Notifikasi");
+    await expect(sidebar).toContainText("Laporan & Analitik");
+    await expect(sidebar).toContainText("Notifikasi");
 
     // 2. Master Merek (/barang/merek)
     await page.goto(`${BASE_URL}/barang/merek`);
