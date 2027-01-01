@@ -101,7 +101,7 @@ describe("Base Settings & Security Migration (0006)", () => {
       supportContact: null,
     });
 
-    expect(byKey.get("keamanan")).toEqual({
+    expect(byKey.get("keamanan")).toMatchObject({
       passwordMinLength: 8,
       passwordRequireAlphanumeric: true,
       passwordRequireSymbols: false,
@@ -110,6 +110,7 @@ describe("Base Settings & Security Migration (0006)", () => {
       lockoutDurationMinutes: 15,
       sessionTtlDays: 7,
       idleTimeoutMinutes: 480,
+      auditRetention: "PERMANENT",
     });
 
     // 3. Verify users table has lockout & activity columns

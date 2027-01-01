@@ -118,9 +118,8 @@ export const NAV_SECTIONS: readonly NavSectionDefinition[] = [
 ];
 
 /**
- * Progressive Disclosure Active-Feature Registry (#33 / Spec #34 / Spec #43 / Spec #52 / Spec #58).
- * Milestone 1 through Milestone 4 shipped modules and submenus are active.
- * Milestone 5 modules remain registered in NAV_MENUS but hidden until shipped.
+ * Progressive Disclosure Active-Feature Registry (#33 / Spec #34 / Spec #43 / Spec #52 / Spec #58 / Spec #66).
+ * All 16 sidebar modules and submenus across Milestones 1 through 5 are active with zero placeholders.
  */
 export const ACTIVE_FEATURE_IDS: ReadonlySet<string> = new Set([
   // Seksi 1 — Menu Utama (M1 + M2.2 + M2.3 + M2.4)
@@ -160,14 +159,26 @@ export const ACTIVE_FEATURE_IDS: ReadonlySet<string> = new Set([
   "gudang.zona-lokasi",
   "gudang.kapasitas",
 
-  // Seksi 2 — Manajemen (M4.1 Persetujuan)
+  // Seksi 2 — Manajemen (M4.1 Persetujuan + M5 Laporan & Notifikasi)
   "persetujuan",
   "persetujuan.menunggu",
   "persetujuan.disetujui",
   "persetujuan.ditolak",
   "persetujuan.riwayat",
+  "laporan",
+  "laporan.sisa-stok",
+  "laporan.mutasi-stok",
+  "laporan.valuasi-stok",
+  "laporan.stok-opname",
+  "laporan.pembelian",
+  "laporan.penjualan",
+  "laporan.pemasok",
+  "laporan.pelanggan",
+  "laporan.gudang",
+  "notifikasi",
+  "notifikasi.semua",
 
-  // Seksi 3 — Administrasi Sistem (M1 + M2.1 + M2.4 + M4.1)
+  // Seksi 3 — Administrasi Sistem (M1 + M2.1 + M2.4 + M4.1 + M5)
   "manajemen-pengguna",
   "manajemen-pengguna.semua",
   "manajemen-pengguna.tambah",
@@ -178,6 +189,9 @@ export const ACTIVE_FEATURE_IDS: ReadonlySet<string> = new Set([
   "peran-hak-akses.hak-akses",
   "log-aktivitas",
   "log-aktivitas.pengguna",
+  "log-aktivitas.inventaris",
+  "log-aktivitas.dokumen",
+  "log-aktivitas.sistem",
   "pengaturan",
   "pengaturan.umum",
   "pengaturan.profil-usaha",
@@ -186,6 +200,8 @@ export const ACTIVE_FEATURE_IDS: ReadonlySet<string> = new Set([
   "pengaturan.penomoran-dokumen",
   "pengaturan.inventaris",
   "pengaturan.pembelian",
+  "pengaturan.notifikasi",
+  "pengaturan.cadangan",
 ]);
 
 export function isFeatureActive(featureId: string): boolean {
@@ -523,6 +539,62 @@ export const NAV_MENUS: readonly NavMenuDefinition[] = [
         href: "/laporan/sisa-stok",
         requiredPermissions: ["laporan_inventaris:view"],
       },
+      {
+        id: "lap-mutasi-stok",
+        featureId: "laporan.mutasi-stok",
+        label: "Laporan Mutasi Stok",
+        href: "/laporan/mutasi-stok",
+        requiredPermissions: ["laporan_inventaris:view"],
+      },
+      {
+        id: "lap-valuasi-stok",
+        featureId: "laporan.valuasi-stok",
+        label: "Laporan Valuasi Stok",
+        href: "/laporan/valuasi-stok",
+        requiredPermissions: ["laporan_valuasi:view"],
+      },
+      {
+        id: "lap-stok-opname",
+        featureId: "laporan.stok-opname",
+        label: "Laporan Stok Opname",
+        href: "/laporan/stok-opname",
+        requiredPermissions: ["laporan_inventaris:view"],
+      },
+      {
+        id: "lap-pembelian",
+        featureId: "laporan.pembelian",
+        label: "Laporan Pembelian",
+        href: "/laporan/pembelian",
+        requiredPermissions: ["laporan_pembelian:view"],
+      },
+      {
+        id: "lap-penjualan",
+        featureId: "laporan.penjualan",
+        label: "Laporan Penjualan",
+        href: "/laporan/penjualan",
+        requiredPermissions: ["laporan_penjualan:view"],
+      },
+      {
+        id: "lap-pemasok",
+        featureId: "laporan.pemasok",
+        label: "Laporan Pemasok",
+        href: "/laporan/pemasok",
+        requiredPermissions: ["laporan_pembelian:view"],
+      },
+      {
+        id: "lap-pelanggan",
+        featureId: "laporan.pelanggan",
+        label: "Laporan Pelanggan",
+        href: "/laporan/pelanggan",
+        requiredPermissions: ["laporan_penjualan:view"],
+      },
+      {
+        id: "lap-gudang",
+        featureId: "laporan.gudang",
+        label: "Laporan Gudang",
+        href: "/laporan/gudang",
+        requiredPermissions: ["laporan_inventaris:view"],
+      },
     ],
   },
   {
@@ -627,6 +699,20 @@ export const NAV_MENUS: readonly NavMenuDefinition[] = [
         href: "/log-aktivitas/inventaris",
         requiredPermissions: ["log_aktivitas:view"],
       },
+      {
+        id: "log-dokumen",
+        featureId: "log-aktivitas.dokumen",
+        label: "Log Dokumen Operasional",
+        href: "/log-aktivitas/dokumen",
+        requiredPermissions: ["log_aktivitas:view"],
+      },
+      {
+        id: "log-sistem",
+        featureId: "log-aktivitas.sistem",
+        label: "Log Sistem",
+        href: "/log-aktivitas/sistem",
+        requiredPermissions: ["log_aktivitas:view"],
+      },
     ],
   },
   {
@@ -683,6 +769,13 @@ export const NAV_MENUS: readonly NavMenuDefinition[] = [
         featureId: "pengaturan.pembelian",
         label: "Pembelian",
         href: "/pengaturan/pembelian",
+        requiredPermissions: ["pengaturan:view"],
+      },
+      {
+        id: "pengaturan-notifikasi",
+        featureId: "pengaturan.notifikasi",
+        label: "Notifikasi",
+        href: "/pengaturan/notifikasi",
         requiredPermissions: ["pengaturan:view"],
       },
       {
@@ -1242,6 +1335,26 @@ const ROUTE_PERMISSION_RULES: readonly RoutePermissionRule[] = [
   {
     pattern: /^\/persetujuan(\/.*)?$/,
     requiredPermissions: ["persetujuan:view"],
+  },
+  {
+    pattern: /^\/laporan\/(sisa-stok|mutasi-stok|stok-opname|gudang)$/,
+    requiredPermissions: ["laporan_inventaris:view"],
+  },
+  {
+    pattern: /^\/laporan\/valuasi-stok$/,
+    requiredPermissions: ["laporan_valuasi:view"],
+  },
+  {
+    pattern: /^\/laporan\/(pembelian|pemasok)$/,
+    requiredPermissions: ["laporan_pembelian:view"],
+  },
+  {
+    pattern: /^\/laporan\/(penjualan|pelanggan)$/,
+    requiredPermissions: ["laporan_penjualan:view"],
+  },
+  {
+    pattern: /^\/notifikasi$/,
+    requiredPermissions: ["beranda:view"],
   },
   { pattern: /^\/pengguna$/, requiredPermissions: ["pengguna:view"] },
   { pattern: /^\/pengguna\/tambah$/, requiredPermissions: ["pengguna:create"] },

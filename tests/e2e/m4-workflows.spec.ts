@@ -182,8 +182,8 @@ test.describe("Milestone 4 E2E Workflows (PR -> Approval -> PO -> Partial INB ->
     const sidebar = page.getByTestId("desktop-sidebar");
     await expect(sidebar).toContainText("Pembelian");
     await expect(sidebar).toContainText("Persetujuan");
-    await expect(sidebar).not.toContainText("Laporan & Analitik");
-    await expect(sidebar).not.toContainText("Notifikasi");
+    await expect(sidebar).toContainText("Laporan & Analitik");
+    await expect(sidebar).toContainText("Notifikasi");
 
     await sidebar.getByRole("button", { name: "Pembelian" }).click();
     await expect(
@@ -208,7 +208,9 @@ test.describe("Milestone 4 E2E Workflows (PR -> Approval -> PO -> Partial INB ->
     await expect(
       sidebar.getByRole("link", { name: "Pembelian" })
     ).toBeVisible();
-    await expect(sidebar).not.toContainText("Cadangan & Pemulihan");
+    await expect(
+      sidebar.getByRole("link", { name: "Cadangan & Pemulihan" })
+    ).toBeVisible();
 
     // Verify Pengaturan Pembelian & Pengaturan Inventaris load cleanly
     await page.goto(`${BASE_URL}/pengaturan/pembelian`);

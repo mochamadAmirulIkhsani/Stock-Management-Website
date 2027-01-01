@@ -92,14 +92,15 @@ describe("CLI Admin Password Recovery (admin:reset-password)", () => {
 
     const db = getDb();
     const logs = await db.select().from(auditLog);
-    expect(logs).toHaveLength(1);
-    expect(logs[0]).toMatchObject({
+    const resetLogs = logs.filter((l) => l.action === "PASSWORD_RESET");
+    expect(resetLogs).toHaveLength(1);
+    expect(resetLogs[0]).toMatchObject({
       actorUserId: null,
       actorUsername: "CLI (admin:reset-password)",
       action: "PASSWORD_RESET",
       targetUsername: "admin_utama",
     });
-    expect(logs[0]?.createdAt).toBeInstanceOf(Date);
+    expect(resetLogs[0]?.createdAt).toBeInstanceOf(Date);
   });
 
   it("rejects non-Admin users and missing users with non-zero exit status", () => {

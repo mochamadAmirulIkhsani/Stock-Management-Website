@@ -28,7 +28,7 @@ function makeUser(
 }
 
 describe("Navigation RBAC & Progressive Disclosure", () => {
-  it("hides all Milestone 2-5 modules via active-feature registry even for Super Admin", () => {
+  it("activates all 16 sidebar modules and all M1-M5 submenus with zero hidden placeholders for Super Admin", () => {
     const superAdmin = makeUser(
       SYSTEM_ROLE_SLUGS.SUPER_ADMIN,
       ALL_PERMISSION_CODES,
@@ -41,7 +41,7 @@ describe("Navigation RBAC & Progressive Disclosure", () => {
       s.menus.flatMap((m) => m.submenus.map((sub) => sub.id))
     );
 
-    // M1 + M2.2 + M2.3 + M2.4 + M3.2 + M3.3 + M4.1 + M4.2 shipped modules are visible
+    // All 16 sidebar modules (M1 through M5) are visible
     expect(allMenuIds).toEqual([
       "beranda",
       "barang",
@@ -53,26 +53,44 @@ describe("Navigation RBAC & Progressive Disclosure", () => {
       "pelanggan",
       "gudang",
       "persetujuan",
+      "laporan",
+      "notifikasi",
       "manajemen-pengguna",
       "peran-hak-akses",
       "log-aktivitas",
       "pengaturan",
     ]);
+    expect(allMenuIds).toHaveLength(16);
 
-    // Unshipped M5 modules remain hidden (zero placeholder pages)
-    expect(allMenuIds).not.toContain("laporan");
-    expect(allMenuIds).not.toContain("notifikasi");
-
-    // "Manajemen" section is now visible via M4.1 Persetujuan
     expect(nav.map((s) => s.id)).toEqual([
       "menu-utama",
       "manajemen",
       "administrasi-sistem",
     ]);
 
-    // Unshipped M5 submenus inside active parents are still hidden until shipped
-    expect(allSubmenuIds).not.toContain("cadangan-pemulihan");
-    expect(allSubmenuIds).not.toContain("log-inventaris");
+    // M5 Laporan & Analitik (all 9 submenus)
+    expect(allSubmenuIds).toContain("lap-sisa-stok");
+    expect(allSubmenuIds).toContain("lap-mutasi-stok");
+    expect(allSubmenuIds).toContain("lap-valuasi-stok");
+    expect(allSubmenuIds).toContain("lap-stok-opname");
+    expect(allSubmenuIds).toContain("lap-pembelian");
+    expect(allSubmenuIds).toContain("lap-penjualan");
+    expect(allSubmenuIds).toContain("lap-pemasok");
+    expect(allSubmenuIds).toContain("lap-pelanggan");
+    expect(allSubmenuIds).toContain("lap-gudang");
+
+    // M5 Notifikasi
+    expect(allSubmenuIds).toContain("semua-notifikasi");
+
+    // M5 Log Aktivitas (all 4 streams)
+    expect(allSubmenuIds).toContain("log-pengguna");
+    expect(allSubmenuIds).toContain("log-inventaris");
+    expect(allSubmenuIds).toContain("log-dokumen");
+    expect(allSubmenuIds).toContain("log-sistem");
+
+    // M5 Pengaturan (Notifikasi + Cadangan & Pemulihan)
+    expect(allSubmenuIds).toContain("pengaturan-notifikasi");
+    expect(allSubmenuIds).toContain("cadangan-pemulihan");
 
     // M4.1 + M4.2 + M4.4 + M4.5 Persetujuan, Pengaturan Pembelian, Pembelian, & Kinerja Pemasok submenus are present
     expect(allSubmenuIds).toContain("permintaan-pembelian");
@@ -108,7 +126,6 @@ describe("Navigation RBAC & Progressive Disclosure", () => {
     expect(allSubmenuIds).toContain("kapasitas-gudang");
     expect(allSubmenuIds).toContain("semua-pengguna");
     expect(allSubmenuIds).toContain("semua-peran");
-    expect(allSubmenuIds).toContain("log-pengguna");
     expect(allSubmenuIds).toContain("pengaturan-umum");
     expect(allSubmenuIds).toContain("profil-usaha");
     expect(allSubmenuIds).toContain("pengaturan-keamanan");
@@ -118,7 +135,7 @@ describe("Navigation RBAC & Progressive Disclosure", () => {
     expect(ACTIVE_FEATURE_IDS.size).toBeGreaterThan(0);
   });
 
-  it("hides Administrasi Sistem completely for Admin and shows only permitted operational submenus", () => {
+  it("hides Administrasi Sistem completely for Admin and shows only permitted operational & management submenus", () => {
     const admin = makeUser(
       SYSTEM_ROLE_SLUGS.ADMIN,
       DEFAULT_ROLE_PERMISSIONS.admin
@@ -138,7 +155,13 @@ describe("Navigation RBAC & Progressive Disclosure", () => {
       "pelanggan",
       "gudang",
     ]);
-    expect(nav[1].menus.map((m) => m.id)).toEqual(["persetujuan"]);
+    expect(nav[1].menus.map((m) => m.id)).toEqual([
+      "persetujuan",
+      "laporan",
+      "notifikasi",
+    ]);
+    const adminLaporan = nav[1].menus.find((m) => m.id === "laporan");
+    expect(adminLaporan?.submenus).toHaveLength(9);
 
     const barang = nav[0].menus.find((m) => m.id === "barang");
     expect(barang?.submenus.map((s) => s.id)).toEqual([
@@ -149,13 +172,45 @@ describe("Navigation RBAC & Progressive Disclosure", () => {
     ]);
   });
 
-  it("hides empty parent groups and unpermitted submenus for Staf Gudang and Pemantau", () => {
+  it("shows accurate RBAC visibility for Manajer Gudang, Staf Gudang, Staf Pembelian, and Pemantau", () => {
+    const manager = makeUser(
+      SYSTEM_ROLE_SLUGS.WAREHOUSE_MANAGER,
+      DEFAULT_ROLE_PERMISSIONS.warehouse_manager
+    );
+    const managerNav = getVisibleNavigation(manager);
+    expect(managerNav.map((s) => s.id)).toEqual(["menu-utama", "manajemen"]);
+    const managerLaporan = managerNav[1].menus.find((m) => m.id === "laporan");
+    expect(managerLaporan?.submenus.map((s) => s.id)).toEqual([
+      "lap-sisa-stok",
+      "lap-mutasi-stok",
+      "lap-stok-opname",
+      "lap-gudang",
+    ]);
+
+    const purchasing = makeUser(
+      SYSTEM_ROLE_SLUGS.PURCHASING_STAFF,
+      DEFAULT_ROLE_PERMISSIONS.purchasing_staff
+    );
+    const purchasingNav = getVisibleNavigation(purchasing);
+    expect(purchasingNav.map((s) => s.id)).toEqual(["menu-utama", "manajemen"]);
+    expect(purchasingNav[1].menus.map((m) => m.id)).toEqual([
+      "laporan",
+      "notifikasi",
+    ]);
+    const purchasingLaporan = purchasingNav[1].menus.find(
+      (m) => m.id === "laporan"
+    );
+    expect(purchasingLaporan?.submenus.map((s) => s.id)).toEqual([
+      "lap-pembelian",
+      "lap-pemasok",
+    ]);
+
     const staff = makeUser(
       SYSTEM_ROLE_SLUGS.WAREHOUSE_STAFF,
       DEFAULT_ROLE_PERMISSIONS.warehouse_staff
     );
     const staffNav = getVisibleNavigation(staff);
-    expect(staffNav.map((s) => s.id)).toEqual(["menu-utama"]);
+    expect(staffNav.map((s) => s.id)).toEqual(["menu-utama", "manajemen"]);
     const staffBarang = staffNav[0].menus.find((m) => m.id === "barang");
     expect(staffBarang?.submenus.map((s) => s.id)).toEqual(["semua-barang"]);
     expect(staffNav[0].menus.map((m) => m.id)).toEqual([
@@ -165,13 +220,14 @@ describe("Navigation RBAC & Progressive Disclosure", () => {
       "barang-masuk",
       "barang-keluar",
     ]);
+    expect(staffNav[1].menus.map((m) => m.id)).toEqual(["notifikasi"]);
 
     const viewer = makeUser(
       SYSTEM_ROLE_SLUGS.VIEWER,
       DEFAULT_ROLE_PERMISSIONS.viewer
     );
     const viewerNav = getVisibleNavigation(viewer);
-    expect(viewerNav.map((s) => s.id)).toEqual(["menu-utama"]);
+    expect(viewerNav.map((s) => s.id)).toEqual(["menu-utama", "manajemen"]);
     // Viewer has stok:view & valuasi_stok:view -> sees Inventaris (Ringkasan Sisa Stok & Valuasi Stok), not Gudang
     expect(viewerNav[0].menus.map((m) => m.id)).toEqual([
       "beranda",
@@ -183,6 +239,12 @@ describe("Navigation RBAC & Progressive Disclosure", () => {
       "sisa-stok",
       "valuasi-stok",
     ]);
+    expect(viewerNav[1].menus.map((m) => m.id)).toEqual([
+      "laporan",
+      "notifikasi",
+    ]);
+    const viewerLaporan = viewerNav[1].menus.find((m) => m.id === "laporan");
+    expect(viewerLaporan?.submenus).toHaveLength(9);
   });
 
   it("filters mobile bottom bar items strictly by RBAC permissions and routes + Masuk / - Keluar to M3 document forms", () => {
@@ -375,6 +437,21 @@ describe("Route RBAC authorization guards", () => {
     );
     expect(canAccessRoute(purchasing, "/pemasok/kinerja")).toBe(true);
     expect(canAccessRoute(purchasing, "/pembelian/riwayat")).toBe(true);
+    expect(canAccessRoute(purchasing, "/laporan/pembelian")).toBe(true);
+    expect(canAccessRoute(purchasing, "/laporan/pemasok")).toBe(true);
+    expect(canAccessRoute(purchasing, "/laporan/sisa-stok")).toBe(false);
+    expect(canAccessRoute(purchasing, "/laporan/valuasi-stok")).toBe(false);
+    expect(canAccessRoute(purchasing, "/laporan/penjualan")).toBe(false);
+    expect(canAccessRoute(purchasing, "/notifikasi")).toBe(true);
+    expect(canAccessRoute(staff, "/laporan/sisa-stok")).toBe(false);
+    expect(canAccessRoute(staff, "/notifikasi")).toBe(true);
+    expect(canAccessRoute(staff, "/pengaturan/notifikasi")).toBe(false);
+    expect(canAccessRoute(staff, "/pengaturan/cadangan")).toBe(false);
+    expect(canAccessRoute(viewer, "/laporan/valuasi-stok")).toBe(true);
+    expect(canAccessRoute(viewer, "/laporan/penjualan")).toBe(true);
+    expect(canAccessRoute(superAdmin, "/pengaturan/notifikasi")).toBe(true);
+    expect(canAccessRoute(superAdmin, "/pengaturan/cadangan")).toBe(true);
+    expect(canAccessRoute(superAdmin, "/log-aktivitas/sistem")).toBe(true);
   });
 
   it("aligns /peran and /peran/hak-akses for both peran:view-only and peran:manage-only users", () => {
