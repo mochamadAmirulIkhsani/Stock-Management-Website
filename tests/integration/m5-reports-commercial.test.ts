@@ -480,6 +480,52 @@ describe("M5.3 — 5 Commercial & Valuation Reports (#69)", () => {
       );
       expect(resDenied.status).toBe(403);
 
+      // Cancelled PO is excluded from default summary totals (when status filter is unset)
+      const cancelledPoRes = await testDb.pool.query<{ id: number }>(
+        `INSERT INTO pesanan_pembelian (
+           document_number, pemasok_id, gudang_id, po_date, expected_date,
+           ppn_percent, subtotal_net, ppn_amount, grand_total, status, created_by
+         )
+         VALUES (
+           'PO-202604-9999', $1, $2, '2026-04-07T10:00:00+07:00', '2026-04-12T10:00:00+07:00',
+           11.00, 9000000.00, 990000.00, 9990000.00, 'DIBATALKAN', $3
+         )
+         RETURNING id`,
+        [pemasokAktifId, gudangUtamaId, adminId]
+      );
+      await testDb.pool.query(
+        `INSERT INTO pesanan_pembelian_items (
+           pesanan_pembelian_id, barang_id, quantity_ordered, quantity_received, quantity_returned,
+           unit_price, net_unit_price, line_subtotal_net
+         )
+         VALUES ($1, $2, 100.00, 0.00, 0.00, 90000.0000, 90000.0000, 9000000.00)`,
+        [cancelledPoRes.rows[0].id, barangBernilaiId]
+      );
+
+      const resWithCancelled = await getPembelianReport(
+        new Request(
+          "http://localhost/api/laporan/pembelian?startDate=2026-04-01&endDate=2026-04-15",
+          { headers: { cookie: adminCookie } }
+        )
+      );
+      expect(resWithCancelled.status).toBe(200);
+      const bodyWithCancelled = await resWithCancelled.json();
+      expect(bodyWithCancelled.summary.totalNilaiBersihIdr).toBe("1500000.00");
+      expect(bodyWithCancelled.summary.totalPpnIdr).toBe("110000.00");
+      expect(bodyWithCancelled.summary.totalPembelianBersihIdr).toBe("1410000.00");
+      expect(bodyWithCancelled.summary.fulfillmentRate).toBe(75);
+
+      // Explicit status=DIBATALKAN computes summary over those filtered rows
+      const resOnlyCancelled = await getPembelianReport(
+        new Request(
+          "http://localhost/api/laporan/pembelian?startDate=2026-04-01&endDate=2026-04-15&status=DIBATALKAN",
+          { headers: { cookie: adminCookie } }
+        )
+      );
+      expect(resOnlyCancelled.status).toBe(200);
+      const bodyOnlyCancelled = await resOnlyCancelled.json();
+      expect(bodyOnlyCancelled.summary.totalNilaiBersihIdr).toBe("9000000.00");
+
       // CSV export
       const csvRes = await getPembelianReport(
         new Request(

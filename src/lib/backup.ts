@@ -180,6 +180,11 @@ function validateSqlDumpSignature(sqlBuffer: Buffer): void {
       "File tidak memiliki tanda dump PostgreSQL yang valid."
     );
   }
+  if (/(^|\r?\n)\s*\\!/.test(sqlBuffer.toString("utf8"))) {
+    throw new BackupValidationError(
+      "File dump SQL ditolak karena mengandung perintah shell meta-command (\\!) yang tidak diizinkan."
+    );
+  }
 }
 
 function assertSafeArchiveEntryPath(entry: string): void {
@@ -280,6 +285,11 @@ async function runPsqlRestore(
       }
     });
 
+    child.stdin.on("error", (err: NodeJS.ErrnoException) => {
+      if (err.code !== "EPIPE") {
+        reject(err);
+      }
+    });
     child.stdin.write(sqlBuffer);
     child.stdin.end();
   });
@@ -331,6 +341,7 @@ export interface RestoreBackupInput {
   connectionString?: string;
   uploadsDir?: string;
   backupsDir?: string;
+  afterRestore?: (result: RestoreBackupResult) => Promise<void>;
 }
 
 export interface RestoreBackupResult {
@@ -375,10 +386,11 @@ export async function executeRestoreBackup(
   try {
     let sqlBuffer: Buffer;
     let uploadsSourceDir: string | null = null;
+    const maxOutputLength = Math.min(maxBytes * 10, 500 * 1024 * 1024);
 
     if (format === "sql.gz") {
       try {
-        sqlBuffer = await gunzipAsync(input.fileBuffer);
+        sqlBuffer = await gunzipAsync(input.fileBuffer, { maxOutputLength });
       } catch {
         throw new BackupValidationError(
           "File .sql.gz rusak atau tidak dapat didekompresi."
@@ -402,7 +414,9 @@ export async function executeRestoreBackup(
       }
 
       try {
-        sqlBuffer = await gunzipAsync(await fsp.readFile(dbGzPath));
+        sqlBuffer = await gunzipAsync(await fsp.readFile(dbGzPath), {
+          maxOutputLength,
+        });
       } catch {
         throw new BackupValidationError(
           "File db.sql.gz di dalam arsip rusak atau tidak dapat didekompresi."
@@ -454,12 +468,18 @@ export async function executeRestoreBackup(
       );
     }
 
-    return {
+    const result: RestoreBackupResult = {
       format,
       safetySnapshotFilename,
       safetySnapshotPath,
       restoredUploadsCount,
     };
+
+    if (input.afterRestore) {
+      await input.afterRestore(result);
+    }
+
+    return result;
   } finally {
     globalThis.__stockRestoreInProgress = false;
     await fsp.rm(tempRoot, { recursive: true, force: true }).catch(() => undefined);

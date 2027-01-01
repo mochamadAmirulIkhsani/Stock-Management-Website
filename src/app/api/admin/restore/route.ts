@@ -12,6 +12,7 @@ import {
   BackupValidationError,
   RestoreInProgressError,
   executeRestoreBackup,
+  getMaxRestoreBytes,
 } from "@/lib/backup";
 import { verifyPassword } from "@/lib/password";
 
@@ -78,43 +79,62 @@ export async function POST(req: Request) {
     );
   }
 
+  const maxBytes = getMaxRestoreBytes();
+  if (fileEntry.size > maxBytes) {
+    return NextResponse.json(
+      {
+        error: `Ukuran file cadangan melebihi batas maksimal ${Math.round(maxBytes / (1024 * 1024))} MB.`,
+      },
+      { status: 400 }
+    );
+  }
+
   try {
     const fileBuffer = Buffer.from(await fileEntry.arrayBuffer());
     const result = await executeRestoreBackup({
       fileBuffer,
       filename: fileEntry.name,
-    });
+      afterRestore: async (restoreResult) => {
+        // Revoke all active sessions in the restored database while restore lock is held
+        const restoredDb = getDb();
+        await restoredDb.update(users).set({
+          sessionVersion: sql`${users.sessionVersion} + 1`,
+        });
 
-    // Revoke all active sessions in the restored database
-    const restoredDb = getDb();
-    await restoredDb.update(users).set({
-      sessionVersion: sql`${users.sessionVersion} + 1`,
-    });
+        // Check if acting user ID still exists in restored DB to avoid FK violation
+        const [restoredActor] = await restoredDb
+          .select({ id: users.id })
+          .from(users)
+          .where(eq(users.id, actor.id))
+          .limit(1);
 
-    // Check if acting user ID still exists in restored DB to avoid FK violation
-    const [restoredActor] = await restoredDb
-      .select({ id: users.id })
-      .from(users)
-      .where(eq(users.id, actor.id))
-      .limit(1);
-
-    await recordAuditLog(
-      {
-        actorUserId: restoredActor ? actor.id : null,
-        actorUsername: actor.username,
-        action: "BACKUP_RESTORE",
-        stream: "SYSTEM",
-        ipAddress: extractClientIp(req),
-        metadata: {
-          format: result.format,
-          filename: fileEntry.name,
-          safetySnapshotFilename: result.safetySnapshotFilename,
-          restoredUploadsCount: result.restoredUploadsCount,
-        },
-        details: `Pemulihan cadangan (${fileEntry.name}) berhasil; snapshot pengaman: ${result.safetySnapshotFilename}`,
+        try {
+          await recordAuditLog(
+            {
+              actorUserId: restoredActor ? actor.id : null,
+              actorUsername: actor.username,
+              action: "BACKUP_RESTORE",
+              stream: "SYSTEM",
+              ipAddress: extractClientIp(req),
+              metadata: {
+                format: restoreResult.format,
+                filename: fileEntry.name,
+                safetySnapshotFilename: restoreResult.safetySnapshotFilename,
+                restoredUploadsCount: restoreResult.restoredUploadsCount,
+              },
+              details: `Pemulihan cadangan (${fileEntry.name}) berhasil; snapshot pengaman: ${restoreResult.safetySnapshotFilename}`,
+            },
+            restoredDb
+          );
+        } catch (auditErr) {
+          // Restoring a pre-0020 v1 schema may lack new audit_log columns; keep session revocation intact
+          console.warn(
+            "Gagal mencatat audit BACKUP_RESTORE pada skema hasil pemulihan:",
+            auditErr
+          );
+        }
       },
-      restoredDb
-    );
+    });
 
     const res = NextResponse.json(
       {

@@ -24,7 +24,10 @@ import {
   type TransferMode,
 } from "@/lib/gudang-constants";
 import { escapeIlike } from "@/lib/sql-utils";
-import { formatSettingsDiff } from "@/lib/system-settings";
+import {
+  buildSettingsDiffMetadata,
+  formatSettingsDiff,
+} from "@/lib/system-settings";
 
 export {
   computeCapacityUtilization,
@@ -534,6 +537,13 @@ export async function updateGudangSettings(
         actorUserId: actor.id,
         actorUsername: actor.username,
         action: "SETTINGS_UPDATE",
+        entityType: "SETTINGS",
+        entityId: "gudang",
+        metadata: buildSettingsDiffMetadata(
+          "gudang",
+          previous as unknown as Record<string, unknown>,
+          input as unknown as Record<string, unknown>
+        ),
         details: formatSettingsDiff(
           "Pengaturan Gudang",
           previous as unknown as Record<string, unknown>,

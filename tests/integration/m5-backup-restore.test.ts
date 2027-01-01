@@ -13,6 +13,7 @@ import { hashPassword } from "@/lib/password";
 import { GET as getBackup } from "@/app/api/admin/backup/route";
 import { GET as getBackupHistory } from "@/app/api/admin/backup/history/route";
 import { POST as postRestore } from "@/app/api/admin/restore/route";
+import { POST as postKategori } from "@/app/api/kategori/route";
 import { setRestoreLockForTest } from "@/lib/backup";
 
 function buildTarGzBuffer(entries: Array<{ name: string; content: Buffer }>): Buffer {
@@ -372,7 +373,24 @@ describe("M5.6 Cadangan & Pemulihan In-App (#72)", () => {
       expect(absRes.status).toBe(400);
     });
 
-    it("returns 503 when another restore is already in progress", async () => {
+    it("rejects SQL dump containing psql shell-escape meta-command (\\!) with 400", async () => {
+      const evilSqlGz = zlib.gzipSync(
+        Buffer.from(
+          "-- PostgreSQL database dump\nSET statement_timeout = 0;\n\\! echo pwned\n"
+        )
+      );
+      const evilRes = await postRestore(
+        makeRestoreRequest({
+          cookie: adminCookie,
+          file: { name: "evil-meta.sql.gz", content: evilSqlGz },
+          confirmationText: "PULIHKAN",
+          password: adminPassword,
+        })
+      );
+      expect(evilRes.status).toBe(400);
+    });
+
+    it("returns 503 when another restore is already in progress and blocks concurrent mutating APIs", async () => {
       setRestoreLockForTest(true);
       try {
         const lockedRes = await postRestore(
@@ -384,6 +402,18 @@ describe("M5.6 Cadangan & Pemulihan In-App (#72)", () => {
           })
         );
         expect(lockedRes.status).toBe(503);
+
+        const concurrentWriteRes = await postKategori(
+          new Request("http://localhost/api/kategori", {
+            method: "POST",
+            headers: {
+              cookie: adminCookie,
+              "content-type": "application/json",
+            },
+            body: JSON.stringify({ name: "Blokir Saat Restore" }),
+          })
+        );
+        expect(concurrentWriteRes.status).toBe(503);
       } finally {
         setRestoreLockForTest(false);
       }

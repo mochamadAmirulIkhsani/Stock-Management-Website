@@ -59,6 +59,12 @@ export interface PembelianReportRow {
   fulfillmentRate: number | null;
 }
 
+const EXCLUDED_DEFAULT_SUMMARY_STATUSES = new Set<PoStatus>([
+  "DRAFT",
+  "DITOLAK",
+  "DIBATALKAN",
+]);
+
 function computeRatePercent(numerator: bigint, denominator: bigint): number | null {
   if (denominator <= 0n) return null;
   const scaled = (numerator * 10000n * 2n + denominator) / (denominator * 2n);
@@ -362,15 +368,19 @@ export async function GET(req: Request) {
       const retValCents = retValByPo.get(po.id) ?? 0n;
       const netPurchaseCents = grandTotalCents - retValCents;
 
-      sumSubtotalCents += subtotalCents;
-      sumPpnCents += ppnCents;
-      sumGrandTotalCents += grandTotalCents;
-      sumLinkedRetValCents += retValCents;
-      sumOrderedCents += orderedCents;
-      sumReceivedCents += receivedCents;
-      sumInbCount += inbCount;
-
       const status = po.status as PoStatus;
+      const includeInSummary =
+        Boolean(rawStatus) || !EXCLUDED_DEFAULT_SUMMARY_STATUSES.has(status);
+      if (includeInSummary) {
+        sumSubtotalCents += subtotalCents;
+        sumPpnCents += ppnCents;
+        sumGrandTotalCents += grandTotalCents;
+        sumLinkedRetValCents += retValCents;
+        sumOrderedCents += orderedCents;
+        sumReceivedCents += receivedCents;
+        sumInbCount += inbCount;
+      }
+
       return {
         id: po.id,
         documentNumber: po.documentNumber,

@@ -17,8 +17,14 @@ export async function GET(req: Request) {
   const filter =
     rawFilter === "unread" || rawFilter === "read" ? rawFilter : "all";
   const group = url.searchParams.get("group") ?? undefined;
-  const page = Number(url.searchParams.get("page") ?? "1") || 1;
-  const pageSize = Number(url.searchParams.get("pageSize") ?? "20") || 20;
+  const rawPage = Number(url.searchParams.get("page") ?? "1");
+  const rawPageSize = Number(url.searchParams.get("pageSize") ?? "20");
+  const page =
+    Number.isFinite(rawPage) && rawPage >= 1 ? Math.floor(rawPage) : 1;
+  const pageSize =
+    Number.isFinite(rawPageSize) && rawPageSize >= 1
+      ? Math.min(100, Math.floor(rawPageSize))
+      : 20;
 
   const result = await listUserNotifications(session.id, {
     filter,

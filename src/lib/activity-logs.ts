@@ -6,6 +6,7 @@ import {
   type ActivityLogItem,
   type AuditStream,
 } from "@/lib/audit-constants";
+import { escapeIlike } from "@/lib/sql-utils";
 import { getKeamananSettings, type AuditRetention } from "@/lib/system-settings";
 
 const DATE_ONLY_REGEX = /^\d{4}-\d{2}-\d{2}$/;
@@ -157,7 +158,7 @@ export async function listActivityLogs(
 
   const q = params.q?.trim();
   if (q) {
-    const pattern = `%${q}%`;
+    const pattern = `%${escapeIlike(q)}%`;
     conditions.push(
       or(
         ilike(auditLog.documentNumber, pattern),

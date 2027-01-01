@@ -751,8 +751,12 @@ export async function listUserNotifications(
   totalPages: number;
   unreadCount: number;
 }> {
-  const page = Math.max(1, options.page ?? 1);
-  const pageSize = Math.min(100, Math.max(1, options.pageSize ?? 20));
+  const rawPage = Number(options.page ?? 1);
+  const rawPageSize = Number(options.pageSize ?? 20);
+  const page = Number.isFinite(rawPage) ? Math.max(1, Math.floor(rawPage)) : 1;
+  const pageSize = Number.isFinite(rawPageSize)
+    ? Math.min(100, Math.max(1, Math.floor(rawPageSize)))
+    : 20;
 
   const conditions = [eq(notifications.recipientUserId, userId)];
   if (options.filter === "unread") {

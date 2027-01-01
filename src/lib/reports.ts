@@ -275,8 +275,18 @@ async function readPdfSupportedLogo(logoPath: string | null): Promise<Buffer | n
   }
 }
 
+const CSV_FORMULA_PREFIX_REGEX = /^[=+\-@\t\r]/;
+
 function escapeCsvCell(value: string | number | null | undefined): string {
-  const str = value === null || value === undefined ? "" : String(value);
+  if (value === null || value === undefined) return "";
+  let str = String(value);
+  if (
+    typeof value === "string" &&
+    (CSV_FORMULA_PREFIX_REGEX.test(str) ||
+      CSV_FORMULA_PREFIX_REGEX.test(str.trimStart()))
+  ) {
+    str = `'${str}`;
+  }
   if (/[",\r\n]/.test(str)) {
     return `"${str.replace(/"/g, '""')}"`;
   }

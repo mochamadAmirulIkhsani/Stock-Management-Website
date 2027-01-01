@@ -41,6 +41,7 @@ export interface NavSubmenuDefinition {
   label: string;
   href: string;
   requiredPermissions: readonly PermissionCode[];
+  requireAllPermissions?: boolean;
 }
 
 export interface NavMenuDefinition {
@@ -551,7 +552,8 @@ export const NAV_MENUS: readonly NavMenuDefinition[] = [
         featureId: "laporan.valuasi-stok",
         label: "Laporan Valuasi Stok",
         href: "/laporan/valuasi-stok",
-        requiredPermissions: ["laporan_valuasi:view"],
+        requiredPermissions: ["laporan_valuasi:view", "valuasi_stok:view"],
+        requireAllPermissions: true,
       },
       {
         id: "lap-stok-opname",
@@ -941,14 +943,24 @@ export const LEGACY_ROUTE_REDIRECTS: Readonly<Record<string, string>> = {
   "/admin/settings": "/pengaturan/profil-usaha",
 };
 
-function subjectHasAnyPermission(
+function subjectSatisfiesPermissions(
   user: PermissionSubject,
-  required: readonly PermissionCode[]
+  required: readonly PermissionCode[],
+  requireAll = false
 ): boolean {
   if (user.isSuperAdmin || user.roleSlug === SYSTEM_ROLE_SLUGS.SUPER_ADMIN) {
     return true;
   }
-  return required.some((perm) => user.permissions.includes(perm));
+  return requireAll
+    ? required.every((perm) => user.permissions.includes(perm))
+    : required.some((perm) => user.permissions.includes(perm));
+}
+
+function subjectHasAnyPermission(
+  user: PermissionSubject,
+  required: readonly PermissionCode[]
+): boolean {
+  return subjectSatisfiesPermissions(user, required, false);
 }
 
 export function getVisibleNavigation(
@@ -984,7 +996,11 @@ export function getVisibleNavigation(
       const visibleSubmenus = menu.submenus.filter(
         (sub) =>
           isFeatureActive(sub.featureId) &&
-          subjectHasAnyPermission(user, sub.requiredPermissions)
+          subjectSatisfiesPermissions(
+            user,
+            sub.requiredPermissions,
+            sub.requireAllPermissions
+          )
       );
 
       if (visibleSubmenus.length > 0) {
@@ -1199,6 +1215,7 @@ export function resolveBreadcrumbs(
 interface RoutePermissionRule {
   pattern: RegExp;
   requiredPermissions: readonly PermissionCode[];
+  requireAllPermissions?: boolean;
 }
 
 const ROUTE_PERMISSION_RULES: readonly RoutePermissionRule[] = [
@@ -1342,7 +1359,8 @@ const ROUTE_PERMISSION_RULES: readonly RoutePermissionRule[] = [
   },
   {
     pattern: /^\/laporan\/valuasi-stok$/,
-    requiredPermissions: ["laporan_valuasi:view"],
+    requiredPermissions: ["laporan_valuasi:view", "valuasi_stok:view"],
+    requireAllPermissions: true,
   },
   {
     pattern: /^\/laporan\/(pembelian|pemasok)$/,
@@ -1413,9 +1431,14 @@ export function canAccessRoute(
   if (normalized.startsWith("/akun/")) {
     return true;
   }
-  const required = getRequiredPermissionsForRoute(normalized);
-  if (!required) {
-    return true;
+  for (const rule of ROUTE_PERMISSION_RULES) {
+    if (rule.pattern.test(normalized)) {
+      return subjectSatisfiesPermissions(
+        user,
+        rule.requiredPermissions,
+        rule.requireAllPermissions
+      );
+    }
   }
-  return subjectHasAnyPermission(user, required);
+  return true;
 }

@@ -5,7 +5,9 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { closePool, getDb } from "@/db";
 import { runMigrations } from "@/db/migrate";
 import { createSessionToken, SESSION_COOKIE_NAME } from "@/lib/auth";
+import { sanitizeAuditMetadata } from "@/lib/audit";
 import { hashPassword } from "@/lib/password";
+import { buildCsvResponse } from "@/lib/reports";
 import { resetAdminPassword } from "@/lib/admin-recovery";
 import {
   cleanupExpiredAuditLogs,
@@ -514,6 +516,33 @@ describe("M5.4 — 4-Stream Log Aktivitas, Migration 0020 Backfill, Export, & Re
       totalPages: 2,
     });
     expect(page1Body.items[0].documentNumber).toBe("OUT-202604-0003");
+
+    // Invalid actorUserId returns 400 on export (matching list route)
+    const badActorExportRes = await logAktivitasExportRoute.GET(
+      new Request(
+        "http://localhost/api/log-aktivitas/export?format=csv&actorUserId=abc",
+        { headers: { cookie: superAdminCookie } }
+      )
+    );
+    expect(badActorExportRes.status).toBe(400);
+
+    // sanitizeAuditMetadata strips secret-named keys recursively inside arrays
+    expect(
+      sanitizeAuditMetadata({
+        items: [{ label: "safe", apiKey: "secret-123", nested: { password: "pw" } }],
+      })
+    ).toEqual({
+      items: [{ label: "safe", nested: {} }],
+    });
+
+    // buildCsvResponse neutralizes formula-leading strings while keeping raw numbers numeric
+    const formulaCsvRes = buildCsvResponse(
+      ["Text", "Trimmed", "Num"],
+      [["=SUM(A1:A2)", " +1+1", -42.5]],
+      "test.csv"
+    );
+    const formulaCsv = await formulaCsvRes.text();
+    expect(formulaCsv).toContain("'=SUM(A1:A2),' +1+1,-42.5");
 
     // CSV export
     const csvRes = await logAktivitasExportRoute.GET(

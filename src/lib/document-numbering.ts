@@ -21,7 +21,10 @@ import {
   type NumberingResetCadence,
   type NumberingSeparator,
 } from "@/lib/document-numbering-constants";
-import { DEFAULT_UMUM_SETTINGS } from "@/lib/system-settings";
+import {
+  buildSettingsDiffMetadata,
+  DEFAULT_UMUM_SETTINGS,
+} from "@/lib/system-settings";
 
 export type DbOrTx = Pick<AppDatabase, "select" | "insert" | "update" | "execute">;
 
@@ -230,6 +233,8 @@ export async function updateDocumentNumberingConfigs(
     }
 
     const diffs: string[] = [];
+    const beforeMap: Record<string, string> = {};
+    const afterMap: Record<string, string> = {};
     const now = new Date();
 
     for (const item of updates) {
@@ -238,6 +243,9 @@ export async function updateDocumentNumberingConfigs(
 
       const prevDesc = `${prev.prefix}|${prev.separator}|${prev.dateToken}|pad:${prev.seqPadding}|${prev.resetCadence}`;
       const nextDesc = `${next.prefix}|${next.separator}|${next.dateToken}|pad:${next.seqPadding}|${next.resetCadence}`;
+
+      beforeMap[item.docType] = prevDesc;
+      afterMap[item.docType] = nextDesc;
 
       if (prevDesc !== nextDesc) {
         diffs.push(`${item.docType}: ${prevDesc} -> ${nextDesc}`);
@@ -275,6 +283,13 @@ export async function updateDocumentNumberingConfigs(
         actorUserId: actor.id,
         actorUsername: actor.username,
         action: "SETTINGS_UPDATE",
+        entityType: "SETTINGS",
+        entityId: "penomoran_dokumen",
+        metadata: buildSettingsDiffMetadata(
+          "penomoran_dokumen",
+          beforeMap,
+          afterMap
+        ),
         details:
           diffs.length > 0
             ? `Penomoran Dokumen: ${diffs.join("; ")}`

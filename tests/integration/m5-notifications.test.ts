@@ -791,5 +791,17 @@ describe("M5.5 — Notifikasi In-App: 4 Pemicu Terdeduplikasi, Polling, & Pengat
       securityEnabled: true,
       approvalMandatory: true,
     });
+
+    // Fractional page/pageSize must be floored cleanly without 500 PG error
+    const fracRes = await getNotifikasi(
+      makeReq(
+        "http://localhost/api/notifikasi?page=1.5&pageSize=10.5",
+        staffCookie
+      )
+    );
+    expect(fracRes.status).toBe(200);
+    const fracJson = await fracRes.json();
+    expect(fracJson.page).toBe(1);
+    expect(fracJson.pageSize).toBe(10);
   });
 });

@@ -449,6 +449,30 @@ describe("Route RBAC authorization guards", () => {
     expect(canAccessRoute(staff, "/pengaturan/cadangan")).toBe(false);
     expect(canAccessRoute(viewer, "/laporan/valuasi-stok")).toBe(true);
     expect(canAccessRoute(viewer, "/laporan/penjualan")).toBe(true);
+
+    // Laporan Valuasi Stok requires BOTH laporan_valuasi:view and valuasi_stok:view
+    const onlyLapVal = makeUser("custom_lap_val", ["laporan_valuasi:view"]);
+    const onlyValStok = makeUser("custom_val_stok", ["valuasi_stok:view"]);
+    const bothVal = makeUser("custom_both_val", [
+      "laporan_valuasi:view",
+      "valuasi_stok:view",
+    ]);
+    expect(canAccessRoute(onlyLapVal, "/laporan/valuasi-stok")).toBe(false);
+    expect(canAccessRoute(onlyValStok, "/laporan/valuasi-stok")).toBe(false);
+    expect(canAccessRoute(bothVal, "/laporan/valuasi-stok")).toBe(true);
+    expect(
+      getVisibleNavigation(onlyLapVal)
+        .flatMap((s) => s.menus)
+        .flatMap((m) => m.submenus)
+        .some((sub) => sub.id === "lap-valuasi-stok")
+    ).toBe(false);
+    expect(
+      getVisibleNavigation(bothVal)
+        .flatMap((s) => s.menus)
+        .flatMap((m) => m.submenus)
+        .some((sub) => sub.id === "lap-valuasi-stok")
+    ).toBe(true);
+
     expect(canAccessRoute(superAdmin, "/pengaturan/notifikasi")).toBe(true);
     expect(canAccessRoute(superAdmin, "/pengaturan/cadangan")).toBe(true);
     expect(canAccessRoute(superAdmin, "/log-aktivitas/sistem")).toBe(true);

@@ -236,17 +236,23 @@ export function sanitizeAuditMetadata(
 ): Record<string, unknown> | null {
   if (!value || typeof value !== "object") return null;
 
+  const sanitizeValue = (val: unknown): unknown => {
+    if (Array.isArray(val)) {
+      return val.map(sanitizeValue);
+    }
+    if (val && typeof val === "object") {
+      return sanitizeObject(val as Record<string, unknown>);
+    }
+    return val;
+  };
+
   const sanitizeObject = (obj: Record<string, unknown>): Record<string, unknown> => {
     const out: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(obj)) {
       if (SECRET_METADATA_KEY_PATTERN.test(k)) {
         continue;
       }
-      if (v && typeof v === "object" && !Array.isArray(v)) {
-        out[k] = sanitizeObject(v as Record<string, unknown>);
-      } else {
-        out[k] = v;
-      }
+      out[k] = sanitizeValue(v);
     }
     return out;
   };

@@ -43,6 +43,12 @@ export async function GET(req: Request) {
     const actorUserId = actorUserIdRaw
       ? parsePositiveIntId(actorUserIdRaw)
       : null;
+    if (actorUserIdRaw && !actorUserId) {
+      return NextResponse.json(
+        { error: "Parameter actorUserId tidak valid." },
+        { status: 400 }
+      );
+    }
     const action = url.searchParams.get("action");
     const q = url.searchParams.get("q");
 
