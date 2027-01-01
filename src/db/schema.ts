@@ -1,6 +1,7 @@
 import {
   type AnyPgColumn,
   boolean,
+  index,
   integer,
   jsonb,
   numeric,
@@ -133,20 +134,32 @@ export const barang = pgTable("barang", {
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
-export const auditLog = pgTable("audit_log", {
-  id: serial("id").primaryKey(),
-  actorUserId: integer("actor_user_id").references(() => users.id, {
-    onDelete: "set null",
-  }),
-  actorUsername: text("actor_username").notNull(),
-  action: text("action").notNull(),
-  targetUserId: integer("target_user_id").references(() => users.id, {
-    onDelete: "set null",
-  }),
-  targetUsername: text("target_username"),
-  details: text("details"),
-  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-});
+export const auditLog = pgTable(
+  "audit_log",
+  {
+    id: serial("id").primaryKey(),
+    stream: text("stream").notNull().default("SYSTEM"),
+    actorUserId: integer("actor_user_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    actorUsername: text("actor_username").notNull(),
+    action: text("action").notNull(),
+    entityType: text("entity_type"),
+    entityId: text("entity_id"),
+    documentNumber: text("document_number"),
+    metadata: jsonb("metadata").$type<Record<string, unknown> | null>(),
+    ipAddress: text("ip_address"),
+    targetUserId: integer("target_user_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    targetUsername: text("target_username"),
+    details: text("details"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("audit_log_stream_created_at_idx").on(table.stream, table.createdAt),
+  ]
+);
 
 export const gudang = pgTable("gudang", {
   id: serial("id").primaryKey(),

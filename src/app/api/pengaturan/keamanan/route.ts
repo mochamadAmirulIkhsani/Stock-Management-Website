@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { cleanupExpiredAuditLogs } from "@/lib/activity-logs";
 import { authErrorResponse, requirePermission } from "@/lib/auth";
 import {
   getKeamananSettings,
@@ -48,6 +49,10 @@ export async function PATCH(req: Request) {
       id: actor.id,
       username: actor.username,
     });
+
+    if (saved.auditRetention !== "PERMANENT") {
+      await cleanupExpiredAuditLogs({ force: true }).catch(() => undefined);
+    }
 
     return NextResponse.json(saved, { status: 200 });
   } catch (err) {

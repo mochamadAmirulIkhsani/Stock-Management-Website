@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getDb } from "@/db";
 import { gudang } from "@/db/schema";
+import { extractClientIp, recordAuditLog } from "@/lib/audit";
 import { authErrorResponse, requirePermission } from "@/lib/auth";
 import {
   GudangDomainError,
@@ -46,7 +47,7 @@ export async function GET(req: Request) {
 
 export async function POST(req: Request) {
   try {
-    await requirePermission("gudang:manage", req);
+    const actor = await requirePermission("gudang:manage", req);
 
     let body: unknown;
     try {
@@ -86,11 +87,28 @@ export async function POST(req: Request) {
           })
           .returning();
 
-        if (parsed.data.isDefault) {
-          return reassignDefaultGudangInTx(tx, inserted!.id);
-        }
+        const result = parsed.data.isDefault
+          ? await reassignDefaultGudangInTx(tx, inserted!.id)
+          : inserted!;
 
-        return inserted!;
+        await recordAuditLog(
+          {
+            actorUserId: actor.id,
+            actorUsername: actor.username,
+            action: "GUDANG_CREATE",
+            entityType: "GUDANG",
+            entityId: result.id,
+            ipAddress: extractClientIp(req),
+            metadata: {
+              kodeGudang: result.kodeGudang,
+              namaGudang: result.namaGudang,
+            },
+            details: `Tambah Gudang ${result.kodeGudang} — ${result.namaGudang}.`,
+          },
+          tx
+        );
+
+        return result;
       });
 
       return NextResponse.json({ item: created }, { status: 201 });

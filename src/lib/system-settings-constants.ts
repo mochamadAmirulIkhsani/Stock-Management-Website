@@ -11,6 +11,22 @@ export const SUPPORTED_DATE_FORMATS = [
   "DD MMM YYYY",
 ] as const;
 
+export const AUDIT_RETENTION_VALUES = [
+  "PERMANENT",
+  "1_YEAR",
+  "2_YEARS",
+  "5_YEARS",
+] as const;
+
+export type AuditRetention = (typeof AUDIT_RETENTION_VALUES)[number];
+
+export const AUDIT_RETENTION_LABELS: Record<AuditRetention, string> = {
+  PERMANENT: "Permanen",
+  "1_YEAR": "1 Tahun",
+  "2_YEARS": "2 Tahun",
+  "5_YEARS": "5 Tahun",
+};
+
 export type UmumSettings = {
   currency: (typeof SUPPORTED_CURRENCIES)[number];
   timezone: (typeof SUPPORTED_TIMEZONES)[number];

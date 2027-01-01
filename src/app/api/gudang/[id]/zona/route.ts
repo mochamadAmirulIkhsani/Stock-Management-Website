@@ -2,6 +2,7 @@ import { asc, eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { getDb } from "@/db";
 import { gudang, zonaGudang } from "@/db/schema";
+import { extractClientIp, recordAuditLog } from "@/lib/audit";
 import {
   authErrorResponse,
   requireAnyPermission,
@@ -66,7 +67,7 @@ export async function POST(
   context: { params: Promise<{ id: string }> }
 ) {
   try {
-    await requirePermission("lokasi_gudang:manage", req);
+    const actor = await requirePermission("lokasi_gudang:manage", req);
     const { id: rawId } = await context.params;
     const gudangId = parsePositiveIntId(rawId);
     if (!gudangId) {
@@ -123,6 +124,17 @@ export async function POST(
           notes: parsed.data.notes ?? null,
         })
         .returning();
+
+      await recordAuditLog({
+        actorUserId: actor.id,
+        actorUsername: actor.username,
+        action: "ZONA_GUDANG_CREATE",
+        entityType: "ZONA_GUDANG",
+        entityId: created.id,
+        ipAddress: extractClientIp(req),
+        metadata: { gudangId, kodeZona: created.kodeZona, namaZona: created.namaZona },
+        details: `Tambah Zona Gudang ${created.kodeZona} — ${created.namaZona}.`,
+      });
 
       return NextResponse.json({ item: created }, { status: 201 });
     } catch (err) {

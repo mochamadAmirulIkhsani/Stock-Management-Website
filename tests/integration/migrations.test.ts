@@ -75,14 +75,33 @@ describe("Database migrations (idempotent startup)", () => {
     expect(auditCols.rows.map((r) => r.column_name)).toEqual(
       expect.arrayContaining([
         "id",
+        "stream",
         "actor_user_id",
         "actor_username",
         "action",
+        "entity_type",
+        "entity_id",
+        "document_number",
+        "metadata",
+        "ip_address",
         "target_user_id",
         "target_username",
         "details",
         "created_at",
       ])
     );
+
+    const auditIndexes = await testDb.pool.query<{ indexname: string }>(`
+      SELECT indexname FROM pg_indexes
+      WHERE schemaname = 'public' AND tablename = 'audit_log'
+    `);
+    expect(auditIndexes.rows.map((r) => r.indexname)).toContain(
+      "audit_log_stream_created_at_idx"
+    );
+
+    const keamananSetting = await testDb.pool.query<{ value: Record<string, unknown> }>(`
+      SELECT value FROM system_settings WHERE key = 'keamanan'
+    `);
+    expect(keamananSetting.rows[0]?.value?.auditRetention).toBe("PERMANENT");
   });
 });
