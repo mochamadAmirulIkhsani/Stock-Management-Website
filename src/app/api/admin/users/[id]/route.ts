@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { getDb } from "@/db";
 import { permissions, rolePermissions, roles, users } from "@/db/schema";
 import { recordAuditLog } from "@/lib/audit";
+import { notifyAccountSecurityInTx } from "@/lib/notifications";
 import { authErrorResponse, requirePermission } from "@/lib/auth";
 import { parsePositiveIntId } from "@/lib/master-data";
 import { SYSTEM_ROLE_SLUGS } from "@/lib/rbac";
@@ -287,6 +288,16 @@ export async function PATCH(
           },
           tx
         );
+
+        if (targetRow.roleId !== saved.roleId) {
+          await notifyAccountSecurityInTx(tx, {
+            kind: "ROLE_CHANGED",
+            targetUserId: saved.id,
+            actorUsername: actor.username,
+            previousRoleName: currentRole.name,
+            newRoleName: nextRole.name,
+          });
+        }
       }
 
       return {

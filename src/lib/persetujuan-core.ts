@@ -1,6 +1,7 @@
 import { and, eq, sql } from "drizzle-orm";
 import type { AppDatabase } from "@/db";
 import { persetujuanHistory, persetujuanRequests } from "@/db/schema";
+import { notifyApprovalSubmittedInTx } from "@/lib/notifications";
 import {
   getApprovalDomain,
   type ApprovalDocumentType,
@@ -80,6 +81,16 @@ export async function createApprovalRequestInTx(
     actorId: input.submittedBy,
     note: input.note ?? null,
     createdAt: now,
+  });
+
+  await notifyApprovalSubmittedInTx(tx, {
+    domain,
+    documentType: input.documentType,
+    documentId: input.documentId,
+    documentNumber: input.documentNumber,
+    submittedBy: input.submittedBy,
+    cycleNumber: nextCycle,
+    isResubmission: action === "DIAJUKAN_ULANG",
   });
 
   return { id: req!.id, cycleNumber: nextCycle };

@@ -103,5 +103,29 @@ describe("Database migrations (idempotent startup)", () => {
       SELECT value FROM system_settings WHERE key = 'keamanan'
     `);
     expect(keamananSetting.rows[0]?.value?.auditRetention).toBe("PERMANENT");
+
+    expect(tableNames).toContain("notifications");
+    expect(tableNames).toContain("notification_alert_states");
+    expect(tableNames).toContain("user_notification_preferences");
+
+    const notifIndexes = await testDb.pool.query<{ indexname: string }>(`
+      SELECT indexname FROM pg_indexes
+      WHERE schemaname = 'public' AND tablename = 'notifications'
+    `);
+    const notifIndexNames = notifIndexes.rows.map((r) => r.indexname);
+    expect(notifIndexNames).toContain("notifications_recipient_read_created_idx");
+    expect(notifIndexNames).toContain("notifications_dedup_key_idx");
+
+    const notifikasiSetting = await testDb.pool.query<{
+      value: Record<string, unknown>;
+    }>(`
+      SELECT value FROM system_settings WHERE key = 'notifikasi'
+    `);
+    expect(notifikasiSetting.rows[0]?.value).toEqual({
+      lowStock: true,
+      approval: true,
+      operational: true,
+      security: true,
+    });
   });
 });

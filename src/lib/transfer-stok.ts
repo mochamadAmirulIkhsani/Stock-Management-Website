@@ -12,6 +12,7 @@ import {
   users,
 } from "@/db/schema";
 import { recordAuditLog } from "@/lib/audit";
+import { notifyTransferDispatchedInTx } from "@/lib/notifications";
 import { generateDocumentNumber } from "@/lib/document-numbering";
 import { getGudangSettings } from "@/lib/gudang";
 import {
@@ -331,6 +332,13 @@ async function dispatchInTx(
       updatedAt: now,
     })
     .where(eq(transferStok.id, transfer.id));
+
+  await notifyTransferDispatchedInTx(tx, {
+    transferId: transfer.id,
+    documentNumber: transfer.documentNumber,
+    sourceGudangId: transfer.sourceGudangId,
+    destGudangId: transfer.destGudangId,
+  });
 }
 
 async function terimaLangsungInTx(

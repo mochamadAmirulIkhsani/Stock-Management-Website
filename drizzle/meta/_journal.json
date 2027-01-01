@@ -148,6 +148,13 @@
       "when": 1799800000000,
       "tag": "0020_m5_audit_log_streams",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1799900000000,
+      "tag": "0021_m5_notifications",
+      "breakpoints": true
     }
   ]
 }
