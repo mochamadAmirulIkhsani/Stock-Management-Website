@@ -6,9 +6,24 @@ import { NextResponse } from "next/server";
 import PDFDocument from "pdfkit";
 import { getDb } from "@/db";
 import { storeSettings } from "@/db/schema";
+import {
+  hasPermission,
+  requireAllPermissions,
+  requirePermission,
+  type SessionUser,
+} from "@/lib/auth";
+import type { PermissionCode } from "@/lib/rbac";
 import { getUploadsDir } from "@/lib/uploads";
+import { formatIdrCurrency } from "@/lib/valuasi-stok-constants";
 
 export type ReportFormat = "csv" | "xlsx" | "pdf";
+
+export const REPORT_TIMEZONE = "Asia/Jakarta";
+export const REPORT_CSV_XLSX_MAX_ROWS = 50_000;
+export const REPORT_PDF_MAX_ROWS = 2_000;
+export const REPORT_EXPORT_BATCH_SIZE = 2_000;
+export const REPORT_DEFAULT_PAGE_SIZE = 25;
+export const REPORT_MAX_PAGE_SIZE = 100;
 
 export interface StoreIdentity {
   businessName: string;
@@ -22,6 +37,27 @@ export interface PdfColumn {
   align?: "left" | "right" | "center";
 }
 
+export interface ReportColumnDef<TRow> {
+  key: string;
+  header: string;
+  /** Base width in PDF points; auto-scaled to fit page content width when valuation columns are omitted. */
+  pdfWidth: number;
+  align?: "left" | "right" | "center";
+  /** Automatically omitted from CSV, XLSX, and PDF when caller lacks valuasi_stok:view. */
+  valuationOnly?: boolean;
+  /** Value for CSV & XLSX (use toRawExportNumber for numeric/monetary cells — never include "Rp "). */
+  exportValue: (row: TRow) => string | number | null | undefined;
+  /** Value for PDF (e.g. formatted IDR). Defaults to exportValue if omitted. */
+  pdfValue?: (row: TRow) => string | number | null | undefined;
+}
+
+export interface AuthorizedReportContext {
+  session: SessionUser;
+  format: ReportFormat | null;
+  includeValuation: boolean;
+  canExport: boolean;
+}
+
 export function parseReportFormat(raw: string | null): ReportFormat | null {
   const normalized = (raw ?? "").trim().toLowerCase();
   if (normalized === "csv" || normalized === "xlsx" || normalized === "pdf") {
@@ -30,16 +66,178 @@ export function parseReportFormat(raw: string | null): ReportFormat | null {
   return null;
 }
 
+export function getWibTodayDateString(now = new Date()): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: REPORT_TIMEZONE,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(now);
+}
+
+export function getWibDaysAgoDateString(daysAgo: number, now = new Date()): string {
+  const todayStr = getWibTodayDateString(now);
+  const baseUtc = new Date(`${todayStr}T00:00:00.000Z`);
+  baseUtc.setUTCDate(baseUtc.getUTCDate() - daysAgo);
+  return baseUtc.toISOString().slice(0, 10);
+}
+
+function isValidYmd(dateStr: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return false;
+  const [y, m, d] = dateStr.split("-").map(Number);
+  const check = new Date(Date.UTC(y, m - 1, d));
+  return (
+    check.getUTCFullYear() === y &&
+    check.getUTCMonth() === m - 1 &&
+    check.getUTCDate() === d
+  );
+}
+
+export function parseWibDateStart(dateStr: string): Date | null {
+  const trimmed = dateStr.trim();
+  if (!isValidYmd(trimmed)) return null;
+  return new Date(`${trimmed}T00:00:00.000+07:00`);
+}
+
+export function parseWibDateEnd(dateStr: string): Date | null {
+  const trimmed = dateStr.trim();
+  if (!isValidYmd(trimmed)) return null;
+  return new Date(`${trimmed}T23:59:59.999+07:00`);
+}
+
+export function parseWibDateRange(
+  searchParams: URLSearchParams,
+  options?: { defaultDaysAgo?: number; now?: Date }
+):
+  | { ok: true; startDate: string; endDate: string; startAt: Date; endAt: Date }
+  | { ok: false; error: string } {
+  const now = options?.now ?? new Date();
+  const defaultDays = options?.defaultDaysAgo ?? 30;
+  const rawStart = searchParams.get("startDate")?.trim() || "";
+  const rawEnd = searchParams.get("endDate")?.trim() || "";
+
+  const endDate = rawEnd || getWibTodayDateString(now);
+  const startDate = rawStart || getWibDaysAgoDateString(defaultDays, now);
+
+  const startAt = parseWibDateStart(startDate);
+  if (!startAt) {
+    return { ok: false, error: "Format tanggal mulai tidak valid (gunakan YYYY-MM-DD)." };
+  }
+  const endAt = parseWibDateEnd(endDate);
+  if (!endAt) {
+    return { ok: false, error: "Format tanggal akhir tidak valid (gunakan YYYY-MM-DD)." };
+  }
+  if (startAt.getTime() > endAt.getTime()) {
+    return { ok: false, error: "Tanggal mulai tidak boleh melebihi tanggal akhir." };
+  }
+
+  return { ok: true, startDate, endDate, startAt, endAt };
+}
+
+export function parseReportPagination(searchParams: URLSearchParams): {
+  page: number;
+  pageSize: number;
+  offset: number;
+} {
+  const rawPage = Number(searchParams.get("page") ?? "1");
+  const rawSize = Number(
+    searchParams.get("pageSize") ?? String(REPORT_DEFAULT_PAGE_SIZE)
+  );
+  const page = Number.isInteger(rawPage) && rawPage >= 1 ? rawPage : 1;
+  const pageSize =
+    Number.isInteger(rawSize) && rawSize >= 1
+      ? Math.min(rawSize, REPORT_MAX_PAGE_SIZE)
+      : REPORT_DEFAULT_PAGE_SIZE;
+  return { page, pageSize, offset: (page - 1) * pageSize };
+}
+
 export function formatReportDateSlug(date = new Date()): string {
-  return date.toISOString().slice(0, 10);
+  return getWibTodayDateString(date);
+}
+
+export function formatIndonesianDate(date: Date): string {
+  return new Intl.DateTimeFormat("id-ID", {
+    dateStyle: "medium",
+    timeZone: REPORT_TIMEZONE,
+  }).format(date);
 }
 
 export function formatIndonesianDateTime(date: Date): string {
   return new Intl.DateTimeFormat("id-ID", {
     dateStyle: "medium",
     timeStyle: "short",
-    timeZone: "Asia/Jakarta",
+    timeZone: REPORT_TIMEZONE,
   }).format(date);
+}
+
+export function formatReportIdr(
+  value: string | number | null | undefined,
+  options?: { maxFractionDigits?: number; minFractionDigits?: number }
+): string {
+  return formatIdrCurrency(value, options);
+}
+
+export function formatReportNumber(
+  value: string | number | null | undefined
+): string {
+  if (value === null || value === undefined || value === "") return "—";
+  const num = typeof value === "number" ? value : Number(value);
+  if (!Number.isFinite(num)) return String(value);
+  return num.toLocaleString("id-ID", {
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 2,
+  });
+}
+
+export function toRawExportNumber(
+  value: string | number | null | undefined
+): number | "" {
+  if (value === null || value === undefined || value === "") return "";
+  const num = typeof value === "number" ? value : Number(value);
+  return Number.isFinite(num) ? num : "";
+}
+
+/**
+ * Authorizes a Milestone 5 report request:
+ * - JSON preview (no `format` param): requires `viewPermission`
+ * - Export (`format=csv|xlsx|pdf`): requires both `viewPermission` and `laporan:export`
+ * - Invalid `format` param: returns 400 after authenticating `viewPermission`
+ */
+export async function authorizeReportRequest(
+  req: Request,
+  viewPermission: PermissionCode
+): Promise<AuthorizedReportContext | NextResponse> {
+  const url = new URL(req.url);
+  const rawFormat = url.searchParams.get("format");
+
+  if (rawFormat !== null && rawFormat.trim() !== "") {
+    const parsedFormat = parseReportFormat(rawFormat);
+    if (!parsedFormat) {
+      await requirePermission(viewPermission, req);
+      return NextResponse.json(
+        { error: "Format laporan harus csv, xlsx, atau pdf." },
+        { status: 400 }
+      );
+    }
+    const session = await requireAllPermissions(
+      [viewPermission, "laporan:export"],
+      req
+    );
+    return {
+      session,
+      format: parsedFormat,
+      includeValuation: hasPermission(session, "valuasi_stok:view"),
+      canExport: true,
+    };
+  }
+
+  const session = await requirePermission(viewPermission, req);
+  return {
+    session,
+    format: null,
+    includeValuation: hasPermission(session, "valuasi_stok:view"),
+    canExport: hasPermission(session, "laporan:export"),
+  };
 }
 
 export async function getStoreIdentity(): Promise<StoreIdentity> {
@@ -358,5 +556,139 @@ export async function buildWhiteLabelPdfResponse(options: {
       "Content-Type": "application/pdf",
       "Content-Disposition": `attachment; filename="${filename}"`,
     },
+  });
+}
+
+function scalePdfColumns(
+  columns: readonly { header: string; pdfWidth: number; align?: "left" | "right" | "center" }[],
+  landscape: boolean
+): PdfColumn[] {
+  // A4 portrait = 595.28pt - 80pt margins = 515pt; landscape = 841.89pt - 80pt = 761pt
+  const targetWidth = landscape ? 761 : 515;
+  const totalBase = columns.reduce((sum, c) => sum + c.pdfWidth, 0);
+  if (totalBase <= 0) {
+    const equal = Math.floor(targetWidth / Math.max(columns.length, 1));
+    return columns.map((c) => ({ header: c.header, width: equal, align: c.align }));
+  }
+  const factor = targetWidth / totalBase;
+  return columns.map((c) => ({
+    header: c.header,
+    width: Math.floor(c.pdfWidth * factor),
+    align: c.align,
+  }));
+}
+
+export async function buildUniformReportExport<TRow>(options: {
+  format: ReportFormat;
+  filenameBase: string;
+  sheetName: string;
+  title: string;
+  subtitle?: string;
+  landscape?: boolean;
+  includeValuation: boolean;
+  columns: readonly ReportColumnDef<TRow>[];
+  totalCount: number;
+  rows?: TRow[];
+  fetchBatch?: (offset: number, limit: number) => Promise<TRow[]>;
+}): Promise<NextResponse> {
+  const {
+    format,
+    filenameBase,
+    sheetName,
+    title,
+    subtitle,
+    landscape = false,
+    includeValuation,
+    columns,
+    totalCount,
+    rows: preloadedRows,
+    fetchBatch,
+  } = options;
+
+  if (format === "pdf" && totalCount > REPORT_PDF_MAX_ROWS) {
+    return NextResponse.json(
+      {
+        error: `Ekspor PDF dibatasi maksimal ${REPORT_PDF_MAX_ROWS.toLocaleString("id-ID")} baris (ditemukan ${totalCount.toLocaleString("id-ID")} baris). Persempit rentang tanggal atau filter, atau gunakan format CSV/XLSX.`,
+      },
+      { status: 422 }
+    );
+  }
+
+  if (
+    (format === "csv" || format === "xlsx") &&
+    totalCount > REPORT_CSV_XLSX_MAX_ROWS
+  ) {
+    return NextResponse.json(
+      {
+        error: `Ekspor ${format.toUpperCase()} dibatasi maksimal ${REPORT_CSV_XLSX_MAX_ROWS.toLocaleString("id-ID")} baris (ditemukan ${totalCount.toLocaleString("id-ID")} baris). Persempit rentang tanggal atau filter.`,
+      },
+      { status: 422 }
+    );
+  }
+
+  const activeColumns = columns.filter(
+    (col) => !col.valuationOnly || includeValuation
+  );
+
+  let allRows: TRow[];
+  if (preloadedRows !== undefined) {
+    allRows = preloadedRows;
+  } else if (fetchBatch) {
+    allRows = [];
+    for (let offset = 0; offset < totalCount; offset += REPORT_EXPORT_BATCH_SIZE) {
+      const batch = await fetchBatch(offset, REPORT_EXPORT_BATCH_SIZE);
+      if (batch.length === 0) break;
+      allRows.push(...batch);
+      if (batch.length < REPORT_EXPORT_BATCH_SIZE) break;
+    }
+  } else {
+    allRows = [];
+  }
+
+  const dateSlug = formatReportDateSlug();
+  const filename = `${filenameBase}-${dateSlug}.${format}`;
+  const headers = activeColumns.map((col) => col.header);
+
+  if (format === "csv") {
+    const csvRows = allRows.map((row) =>
+      activeColumns.map((col) => col.exportValue(row))
+    );
+    return buildCsvResponse(headers, csvRows, filename);
+  }
+
+  const store = await getStoreIdentity();
+
+  if (format === "xlsx") {
+    const xlsxRows = allRows.map((row) =>
+      activeColumns.map((col) => col.exportValue(row))
+    );
+    return buildXlsxResponse({
+      sheetName,
+      title,
+      store,
+      headers,
+      rows: xlsxRows,
+      filename,
+    });
+  }
+
+  const pdfRows = allRows.map((row) =>
+    activeColumns.map((col) =>
+      col.pdfValue ? col.pdfValue(row) : col.exportValue(row)
+    )
+  );
+  const pdfColumns = scalePdfColumns(activeColumns, landscape);
+  const fullSubtitle = subtitle
+    ? `${subtitle} — Total ${allRows.length.toLocaleString("id-ID")} baris`
+    : `Total ${allRows.length.toLocaleString("id-ID")} baris`;
+
+  return buildWhiteLabelPdfResponse({
+    title,
+    subtitle: fullSubtitle,
+    store,
+    columns: pdfColumns,
+    rows: pdfRows,
+    filename,
+    landscape,
   });
 }
