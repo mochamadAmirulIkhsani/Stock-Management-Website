@@ -4,6 +4,10 @@ import { getDb, type AppDatabase } from "@/db";
 import { systemSettings } from "@/db/schema";
 import { recordAuditLog } from "@/lib/audit";
 import {
+  DEFAULT_NOTIFIKASI_SETTINGS,
+  type NotifikasiSettings,
+} from "@/lib/notifications-constants";
+import {
   AUDIT_RETENTION_VALUES,
   AUDIT_RETENTION_LABELS,
   DEFAULT_INVENTARIS_APPROVAL_SETTINGS,
@@ -581,6 +585,88 @@ export async function updateInventarisApprovalSettings(
           previous,
           input,
           INVENTARIS_APPROVAL_FIELD_LABELS
+        ),
+      },
+      tx
+    );
+  });
+
+  return input;
+}
+
+export const notifikasiSettingsSchema = z.object({
+  lowStock: z.boolean(),
+  approval: z.boolean(),
+  operational: z.boolean(),
+  security: z.boolean(),
+});
+
+const NOTIFIKASI_FIELD_LABELS: Record<keyof NotifikasiSettings, string> = {
+  lowStock: "Stok Menipis & Habis",
+  approval: "Siklus Persetujuan",
+  operational: "Tonggak Operasional",
+  security: "Keamanan Akun Pribadi",
+};
+
+export async function getNotifikasiSettings(
+  db: Pick<AppDatabase, "select"> = getDb()
+): Promise<NotifikasiSettings> {
+  const [row] = await db
+    .select({ value: systemSettings.value })
+    .from(systemSettings)
+    .where(eq(systemSettings.key, "notifikasi"))
+    .limit(1);
+
+  if (!row) {
+    return { ...DEFAULT_NOTIFIKASI_SETTINGS };
+  }
+
+  const parsed = notifikasiSettingsSchema.safeParse({
+    ...DEFAULT_NOTIFIKASI_SETTINGS,
+    ...(typeof row.value === "object" && row.value !== null ? row.value : {}),
+  });
+
+  return parsed.success ? parsed.data : { ...DEFAULT_NOTIFIKASI_SETTINGS };
+}
+
+export async function updateNotifikasiSettings(
+  input: NotifikasiSettings,
+  actor: { id: number; username: string },
+  db: AppDatabase = getDb()
+): Promise<NotifikasiSettings> {
+  const previous = await getNotifikasiSettings(db);
+
+  await db.transaction(async (tx) => {
+    await tx
+      .insert(systemSettings)
+      .values({
+        key: "notifikasi",
+        value: input,
+        updatedAt: new Date(),
+        updatedBy: actor.id,
+      })
+      .onConflictDoUpdate({
+        target: systemSettings.key,
+        set: {
+          value: input,
+          updatedAt: new Date(),
+          updatedBy: actor.id,
+        },
+      });
+
+    await recordAuditLog(
+      {
+        actorUserId: actor.id,
+        actorUsername: actor.username,
+        action: "SETTINGS_UPDATE",
+        entityType: "SETTINGS",
+        entityId: "notifikasi",
+        metadata: buildSettingsDiffMetadata("notifikasi", previous, input),
+        details: formatSettingsDiff(
+          "Pengaturan Notifikasi",
+          previous,
+          input,
+          NOTIFIKASI_FIELD_LABELS
         ),
       },
       tx

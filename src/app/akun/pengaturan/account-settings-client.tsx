@@ -2,16 +2,24 @@
 
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
-import { ArrowLeft, KeyRound, ShieldCheck } from "lucide-react";
+import { ArrowLeft, Bell, KeyRound, Lock, Save, ShieldCheck } from "lucide-react";
+import {
+  DEFAULT_USER_NOTIFICATION_PREFERENCES,
+  NOTIFICATION_GROUP_DESCRIPTIONS,
+  NOTIFICATION_GROUP_LABELS,
+  type UserNotificationPreferencesView,
+} from "@/lib/notifications-constants";
 
 interface AccountSettingsClientProps {
   username: string;
   namaLengkap: string | null;
+  initialNotificationPrefs?: UserNotificationPreferencesView;
 }
 
 export function AccountSettingsClient({
   username,
   namaLengkap,
+  initialNotificationPrefs = DEFAULT_USER_NOTIFICATION_PREFERENCES,
 }: AccountSettingsClientProps) {
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
@@ -19,6 +27,13 @@ export function AccountSettingsClient({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
+
+  const [notifPrefs, setNotifPrefs] = useState<UserNotificationPreferencesView>(
+    initialNotificationPrefs
+  );
+  const [savingNotif, setSavingNotif] = useState(false);
+  const [notifError, setNotifError] = useState<string | null>(null);
+  const [notifSuccess, setNotifSuccess] = useState<string | null>(null);
 
   async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -188,6 +203,182 @@ export function AccountSettingsClient({
           >
             <KeyRound className="h-4 w-4" />
             {submitting ? "Menyimpan..." : "Simpan Kata Sandi"}
+          </button>
+        </div>
+      </form>
+
+      <form
+        onSubmit={async (e) => {
+          e.preventDefault();
+          setSavingNotif(true);
+          setNotifError(null);
+          setNotifSuccess(null);
+          try {
+            const res = await fetch("/api/akun/notifikasi", {
+              method: "PUT",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                lowStockEnabled: notifPrefs.lowStockEnabled,
+                operationalEnabled: notifPrefs.operationalEnabled,
+                securityEnabled: notifPrefs.securityEnabled,
+              }),
+            });
+            const data = (await res.json().catch(() => ({}))) as
+              | (UserNotificationPreferencesView & { error?: string })
+              | { error?: string };
+            if (!res.ok) {
+              setNotifError(
+                data.error ?? "Gagal menyimpan preferensi notifikasi."
+              );
+              return;
+            }
+            if ("lowStockEnabled" in data) {
+              setNotifPrefs(data);
+            }
+            setNotifSuccess("Preferensi notifikasi pribadi berhasil disimpan.");
+          } catch {
+            setNotifError("Terjadi kesalahan jaringan.");
+          } finally {
+            setSavingNotif(false);
+          }
+        }}
+        className="space-y-4 rounded-2xl border border-[#2C2C2E] bg-[#1E1E1E] p-6"
+      >
+        <div className="flex items-center gap-2">
+          <Bell className="h-4 w-4 text-[#00E5FF]" />
+          <h2 className="text-base font-semibold text-white">
+            Preferensi Notifikasi Pribadi
+          </h2>
+        </div>
+        <p className="text-xs text-[#98989D]">
+          Pilih kelompok notifikasi in-app yang ingin Anda terima. Notifikasi
+          Persetujuan bersifat wajib bagi penyetuju dan tidak dapat dinonaktifkan.
+        </p>
+
+        {notifError && (
+          <div
+            role="alert"
+            className="rounded-lg border border-[#FF453A]/40 bg-[#3A1C1C] px-4 py-3 text-sm text-[#FF453A]"
+          >
+            {notifError}
+          </div>
+        )}
+
+        {notifSuccess && (
+          <div
+            role="status"
+            className="rounded-lg border border-[#32D74B]/40 bg-[#121212] px-4 py-3 text-sm text-[#32D74B]"
+          >
+            {notifSuccess}
+          </div>
+        )}
+
+        <div className="space-y-3">
+          <label className="flex cursor-pointer items-start justify-between gap-4 rounded-xl border border-[#2C2C2E] bg-[#121212] p-4">
+            <div className="space-y-1">
+              <div className="text-sm font-medium text-white">
+                {NOTIFICATION_GROUP_LABELS.LOW_STOCK}
+              </div>
+              <p className="text-xs text-[#98989D]">
+                {NOTIFICATION_GROUP_DESCRIPTIONS.LOW_STOCK}
+              </p>
+            </div>
+            <input
+              type="checkbox"
+              data-testid="personal-notif-low-stock"
+              checked={notifPrefs.lowStockEnabled}
+              disabled={savingNotif}
+              onChange={(e) =>
+                setNotifPrefs((prev) => ({
+                  ...prev,
+                  lowStockEnabled: e.target.checked,
+                }))
+              }
+              className="mt-1 h-4 w-4 shrink-0 accent-[#00E5FF]"
+            />
+          </label>
+
+          <div className="flex items-start justify-between gap-4 rounded-xl border border-[#2C2C2E] bg-[#121212]/70 p-4">
+            <div className="space-y-1">
+              <div className="flex items-center gap-2 text-sm font-medium text-white">
+                {NOTIFICATION_GROUP_LABELS.APPROVAL}
+                <span className="inline-flex items-center gap-1 rounded bg-[#00E5FF]/15 px-2 py-0.5 text-[10px] font-semibold text-[#00E5FF]">
+                  <Lock className="h-3 w-3" />
+                  Wajib
+                </span>
+              </div>
+              <p className="text-xs text-[#98989D]">
+                {NOTIFICATION_GROUP_DESCRIPTIONS.APPROVAL}
+              </p>
+            </div>
+            <input
+              type="checkbox"
+              data-testid="personal-notif-approval"
+              checked={true}
+              disabled
+              aria-label="Siklus Persetujuan (wajib aktif)"
+              className="mt-1 h-4 w-4 shrink-0 accent-[#00E5FF] opacity-60"
+            />
+          </div>
+
+          <label className="flex cursor-pointer items-start justify-between gap-4 rounded-xl border border-[#2C2C2E] bg-[#121212] p-4">
+            <div className="space-y-1">
+              <div className="text-sm font-medium text-white">
+                {NOTIFICATION_GROUP_LABELS.OPERATIONAL}
+              </div>
+              <p className="text-xs text-[#98989D]">
+                {NOTIFICATION_GROUP_DESCRIPTIONS.OPERATIONAL}
+              </p>
+            </div>
+            <input
+              type="checkbox"
+              data-testid="personal-notif-operational"
+              checked={notifPrefs.operationalEnabled}
+              disabled={savingNotif}
+              onChange={(e) =>
+                setNotifPrefs((prev) => ({
+                  ...prev,
+                  operationalEnabled: e.target.checked,
+                }))
+              }
+              className="mt-1 h-4 w-4 shrink-0 accent-[#00E5FF]"
+            />
+          </label>
+
+          <label className="flex cursor-pointer items-start justify-between gap-4 rounded-xl border border-[#2C2C2E] bg-[#121212] p-4">
+            <div className="space-y-1">
+              <div className="text-sm font-medium text-white">
+                {NOTIFICATION_GROUP_LABELS.SECURITY}
+              </div>
+              <p className="text-xs text-[#98989D]">
+                {NOTIFICATION_GROUP_DESCRIPTIONS.SECURITY}
+              </p>
+            </div>
+            <input
+              type="checkbox"
+              data-testid="personal-notif-security"
+              checked={notifPrefs.securityEnabled}
+              disabled={savingNotif}
+              onChange={(e) =>
+                setNotifPrefs((prev) => ({
+                  ...prev,
+                  securityEnabled: e.target.checked,
+                }))
+              }
+              className="mt-1 h-4 w-4 shrink-0 accent-[#00E5FF]"
+            />
+          </label>
+        </div>
+
+        <div className="flex justify-end border-t border-[#2C2C2E] pt-4">
+          <button
+            type="submit"
+            disabled={savingNotif}
+            data-testid="save-personal-notif-btn"
+            className="inline-flex items-center gap-2 rounded-lg bg-[#00E5FF] px-4 py-2 text-sm font-medium text-[#121212] hover:bg-[#33ECFF] disabled:opacity-60"
+          >
+            <Save className="h-4 w-4" />
+            {savingNotif ? "Menyimpan..." : "Simpan Preferensi"}
           </button>
         </div>
       </form>

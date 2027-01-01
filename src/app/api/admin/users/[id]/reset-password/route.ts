@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { getDb } from "@/db";
 import { roles, users } from "@/db/schema";
 import { recordAuditLog } from "@/lib/audit";
+import { notifyAccountSecurityInTx } from "@/lib/notifications";
 import { authErrorResponse, requirePermission } from "@/lib/auth";
 import { parsePositiveIntId } from "@/lib/master-data";
 import { hashPassword } from "@/lib/password";
@@ -110,6 +111,12 @@ export async function POST(
       },
       tx
     );
+
+    await notifyAccountSecurityInTx(tx, {
+      kind: "PASSWORD_RESET",
+      targetUserId: existing.id,
+      actorUsername: actor.username,
+    });
   });
 
   return NextResponse.json({ ok: true }, { status: 200 });
